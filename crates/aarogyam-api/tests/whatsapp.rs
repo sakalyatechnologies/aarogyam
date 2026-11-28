@@ -1,6 +1,7 @@
 //! `WhatsApp` on a real database, against recorded and fake payloads only (never Meta): the
-//! webhook's handshake and signature, statuses in any order, STOP replies that are never
-//! stored or logged, the switched-off channel, Meta's permanent errors, and the template routes.
+//! webhook's handshake and signature, statuses in any order, STOP replies that are kept only
+//! in the clinic's thread and never logged, the switched-off channel, Meta's permanent errors,
+//! and the template routes.
 #![expect(
     clippy::unwrap_used,
     reason = "tests fail loudly instead of returning errors"
@@ -423,7 +424,7 @@ async fn rows_containing(app: &TestApp, needle: &str) -> Vec<String> {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
-async fn stop_opts_out_at_the_clinic_replied_to_and_its_text_is_never_kept() {
+async fn stop_opts_out_at_the_clinic_replied_to_and_its_text_is_never_logged() {
     let logs = Logs::default();
     let writer = logs.clone();
     let subscriber = tracing_subscriber::fmt()
@@ -460,12 +461,13 @@ async fn stop_opts_out_at_the_clinic_replied_to_and_its_text_is_never_kept() {
         vec![(asha.clone(), "whatsapp".into(), true, "stop_keyword".into())]
     );
     let _ = asha_beta;
-    for needle in ["xyzzy-private-42", "थांबवा"] {
-        assert_eq!(
-            rows_containing(&app, needle).await,
-            Vec::<String>::new(),
-            "{needle}"
-        );
+    // The chat message had no clinic to go to (nothing quoted, nothing sent yet): dropped. The
+    // STOP quotes Alpha's message, so it is kept in Alpha's patient thread, and only there.
+    for (needle, kept) in [
+        ("xyzzy-private-42", vec![]),
+        ("थांबवा", vec!["aarogyam.patient_thread_messages".to_owned()]),
+    ] {
+        assert_eq!(rows_containing(&app, needle).await, kept, "{needle}");
         let written = String::from_utf8_lossy(&logs.0.lock().unwrap()).to_string();
         assert!(!written.contains(needle), "{needle} reached the logs");
         assert!(

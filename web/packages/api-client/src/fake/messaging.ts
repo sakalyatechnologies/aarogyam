@@ -29,6 +29,8 @@ export interface FakeConversation {
   kind: "direct" | "group" | "channel";
   title: string | null;
   created_at: string;
+  /** Set while the group is archived. */
+  archived_at?: string | null;
   members: { membership_id: string; role: "member" | "admin"; muted: boolean; last_read_message_id: string | null }[];
 }
 
@@ -520,10 +522,11 @@ function unreadOf(state: MessagingStore, conversation: FakeConversation, members
   return Math.min(unread, 100);
 }
 
-export function listConversations(state: MessagingStore, who: Who, now: Date, limit = 50): C.ConversationList {
+export function listConversations(state: MessagingStore, who: Who, now: Date, limit = 50, includeArchived = false): C.ConversationList {
   ensureChat(state, who.clinic_id, now);
   const items = (state.conversations ?? [])
     .filter((c) => c.clinic_id === who.clinic_id && c.members.some((m) => m.membership_id === who.membership_id))
+    .filter((c) => includeArchived || c.archived_at == null)
     .map((c): { item: C.ConversationItem; last: string } => {
       const me = c.members.find((m) => m.membership_id === who.membership_id);
       const messages = (state.chatMessages ?? []).filter((m) => m.conversation_id === c.id);
@@ -539,6 +542,7 @@ export function listConversations(state: MessagingStore, who: Who, now: Date, li
           unread: unreadOf(state, c, who.membership_id),
           created_at: c.created_at,
           title: c.title,
+          archived_at: c.archived_at ?? null,
           last_message_at: last?.created_at ?? null,
           last_message_id: last?.id ?? null,
           last_read_message_id: me?.last_read_message_id ?? null,
@@ -619,6 +623,7 @@ function wireMessage(m: FakeChatMessage): C.ChatMessage {
 export function postChatMessage(state: MessagingStore, who: Who, id: string, input: C.NewChatMessage, now: Date): C.ChatMessage | Refusal {
   const conversation = mineOf(state, who, id);
   if (conversation === undefined) return missing;
+  if (conversation.archived_at != null) return new Refusal(409, "conflict", "the conversation is archived");
   const body = input.body.trim();
   if (body === "" || body.length > 4000) return bad("body", "1 to 4000 characters");
   if (input.client_id.trim() === "") return bad("client_id", "needed");
@@ -671,7 +676,7 @@ export function getConversation(state: MessagingStore, who: Who, id: string): C.
     id: conversation.id,
     kind: conversation.kind,
     title: conversation.title,
-    archived_at: null,
+    archived_at: conversation.archived_at ?? null,
     created_at: conversation.created_at,
     members: conversation.members.map((m) => ({ membership_id: m.membership_id, role: m.role, joined_at: conversation.created_at, name: nameOf(state, m.membership_id) })),
     pinned_notice: notice === undefined ? null : wireMessage(notice),
@@ -710,6 +715,22 @@ export function muteConversation(state: MessagingStore, who: Who, id: string, mu
   const me = conversation?.members.find((m) => m.membership_id === who.membership_id);
   if (me === undefined) return missing;
   me.muted = muted;
+  return null;
+}
+
+/** Renames, archives or unarchives a group: a group admin or a settings manager, as the API. */
+export function editConversation(state: MessagingStore, who: Who, id: string, input: C.EditConversation, now: Date, manager: boolean): null | Refusal {
+  const conversation = mineOf(state, who, id);
+  if (conversation === undefined) return missing;
+  if (conversation.kind !== "group") return new Refusal(409, "conflict", "only a group is renamed or archived");
+  const me = conversation.members.find((m) => m.membership_id === who.membership_id);
+  if (me?.role !== "admin" && !manager) return new Refusal(403, "forbidden", "only a group admin or a settings manager changes it");
+  const title = input.title?.trim();
+  if (title === undefined && input.archived == null) return bad("title", "give a title, archived, or both");
+  if (title !== undefined && (title === "" || title.length > 80)) return bad("title", "must be 1 to 80 characters");
+  if (title !== undefined) conversation.title = title;
+  if (input.archived === true) conversation.archived_at ??= now.toISOString();
+  if (input.archived === false) conversation.archived_at = null;
   return null;
 }
 

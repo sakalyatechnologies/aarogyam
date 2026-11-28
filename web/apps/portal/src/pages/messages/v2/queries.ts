@@ -69,11 +69,12 @@ export function useAudiencePreview(filter: AudienceFilter | null) {
   });
 }
 
-export function useConversations(enabled: boolean) {
+/** The caller's conversations; archived groups only with `includeArchived`. */
+export function useConversations(enabled: boolean, includeArchived = false) {
   const { api, access } = useClinic();
   return useQuery({
-    queryKey: ["messages", access.org_id, "conversations"],
-    queryFn: ({ signal }) => unwrap(api.listConversations(undefined, { signal })),
+    queryKey: ["messages", access.org_id, "conversations", { includeArchived }],
+    queryFn: ({ signal }) => unwrap(api.listConversations(undefined, { signal }, includeArchived ? { include_archived: true } : undefined)),
     enabled,
     staleTime: 0,
     gcTime: 5 * 60_000,
@@ -137,5 +138,18 @@ export function useMessageStats(enabled: boolean) {
     queryFn: ({ signal }) => unwrap(api.getMessageStats({ signal })),
     enabled,
     ...SCHEDULE,
+  });
+}
+
+/** Patients' WhatsApp conversations, unread first, asked again every poll. Needs `messages.send`. */
+export function usePatientThreads(enabled: boolean) {
+  const { api, access } = useClinic();
+  return useQuery({
+    queryKey: ["messages", access.org_id, "patient-threads"],
+    queryFn: ({ signal }) => unwrap(api.listPatientThreads({ signal })),
+    enabled,
+    staleTime: 0,
+    gcTime: 5 * 60_000,
+    refetchInterval: POLL_MS,
   });
 }

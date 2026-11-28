@@ -1,12 +1,14 @@
 //! The `WhatsApp` half of the patient message step: claim due `WhatsApp` messages within the
 //! number's daily budget, skip them all with `channel_disabled` when the channel is off, else
 //! decide each at send time (consent, opt-outs, the `WhatsApp` opt-in, an approved template,
-//! quiet hours) and send the approved template with its parameters. Logs carry ids only.
+//! quiet hours) and send the approved template with its parameters, or a patient thread's reply
+//! as free text. Logs carry ids only.
 
 use aarogyam_dal::message_worker::{self as dal, ClaimedMessage, Dispatch};
 use aarogyam_domain::consent::Purpose;
 use aarogyam_domain::messaging::{SkipReason, Verdict, decide, placeholders};
 use aarogyam_domain::outbox::MessageKind;
+use aarogyam_domain::patient_thread::REPLY_KIND;
 use aarogyam_domain::whatsapp::{MetaOutcome, TemplateCategory};
 use sakalya_db::{Db, DbError};
 use serde_json::Value;
@@ -109,8 +111,12 @@ impl Notifier {
         let Ok(purpose) = Purpose::parse(&message.purpose) else {
             return self.skip(db, &claimed, "unsupported", report).await;
         };
-        // Free text never goes on WhatsApp (the table refuses it too).
-        let blocked = if message.body.is_some() {
+        // Free text goes on WhatsApp only as a reply in a patient thread, which the patient
+        // opened by writing (no opt-in or template needed; the table refuses it otherwise).
+        let reply = message.kind == REPLY_KIND;
+        let blocked = if reply {
+            message.body.is_none().then_some(SkipReason::Unsupported)
+        } else if message.body.is_some() {
             Some(SkipReason::Unsupported)
         } else if message.whatsapp_opted_in {
             template_block(&message)
@@ -141,6 +147,26 @@ impl Notifier {
         now: OffsetDateTime,
         report: &mut MessageReport,
     ) -> Result<(), DbError> {
+        if message.kind == REPLY_KIND {
+            let (Some(to), Some(body)) = (message.address.as_deref(), message.body.as_deref())
+            else {
+                return self.skip(db, claimed, "unsupported", report).await;
+            };
+            // Replies inside the customer-service window are free.
+            let outcome = match meta.send_text(to, body).await {
+                Ok(wamid) => Ok(("meta", Some(wamid), Some(0))),
+                Err(failure) => match failure.outcome {
+                    MetaOutcome::Skip(reason) => {
+                        return self.skip(db, claimed, reason.as_str(), report).await;
+                    }
+                    MetaOutcome::Retry => Err(Failure::retryable(failure.reason)),
+                    MetaOutcome::Fail => Err(Failure::permanent(failure.reason)),
+                },
+            };
+            return self
+                .settle(db, claimed, &message.kind, outcome, now, report)
+                .await;
+        }
         let (Some(to), Some(name), Some(language)) = (
             message.address.as_deref(),
             message.template_ref.as_deref(),

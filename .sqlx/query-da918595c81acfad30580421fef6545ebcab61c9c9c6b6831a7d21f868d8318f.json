@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select app.whatsapp_inbound($1, $2, $3, $4, $5, $6, $7, $8) as \"outcome!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "outcome!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "da918595c81acfad30580421fef6545ebcab61c9c9c6b6831a7d21f868d8318f"
+}

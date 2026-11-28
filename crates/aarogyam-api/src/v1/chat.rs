@@ -3,8 +3,8 @@
 //! conversation's active members see it (404 for anyone else). Message text is never logged.
 
 use aarogyam_app::chat::{
-    self as app, ChatFile, ChatUpload, ConversationDetail, ConversationSummary, MessageView,
-    NewChatMessage, NewConversation,
+    self as app, ChatFile, ChatUpload, ConversationDetail, ConversationSummary, GroupEdit,
+    MessageView, NewChatMessage, NewConversation,
 };
 use aarogyam_app::files::DownloadRefusal;
 use aarogyam_domain::chat::{Cursor, MAX_ATTACHMENT_BYTES};
@@ -109,6 +109,9 @@ pub struct ConversationList {
 pub struct ListParams {
     /// 1 to 100 (default 50).
     pub limit: Option<u32>,
+    /// `true` also lists archived groups (left out by default).
+    #[serde(default)]
+    pub include_archived: bool,
 }
 
 /// The caller's conversations with the newest message time and unread count of each: one
@@ -118,7 +121,10 @@ pub struct ListParams {
     path = "/api/v1/conversations",
     operation_id = "listConversations",
     tag = "chat",
-    params(("limit" = Option<u32>, Query, description = "1 to 100 (default 50)")),
+    params(
+        ("limit" = Option<u32>, Query, description = "1 to 100 (default 50)"),
+        ("include_archived" = Option<bool>, Query, description = "Also list archived groups (default false)")
+    ),
     security(("bearer" = [])),
     responses(
         (status = 200, body = ConversationList),
@@ -131,7 +137,14 @@ pub(crate) async fn list(
     Require { request, .. }: Require<ChatUse>,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Json<ConversationList>, ApiFailure> {
-    let items = app::list(state.db(), &request.actor, request.request_id, params.limit).await?;
+    let items = app::list(
+        state.db(),
+        &request.actor,
+        request.request_id,
+        params.limit,
+        params.include_archived,
+    )
+    .await?;
     Ok(Json(ConversationList {
         items: items.into_iter().map(ConversationItem::from).collect(),
     }))
@@ -458,6 +471,50 @@ pub(crate) async fn mute(
         body.muted,
     )
     .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A change to a group; give either field or both.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EditGroup {
+    /// A new title: 1 to 80 characters on one line.
+    pub title: Option<String>,
+    /// `true` archives the group (no new messages, out of the default list); `false` brings it
+    /// back.
+    pub archived: Option<bool>,
+}
+
+/// Renames a group, or archives or unarchives it. Only a group admin (its creator starts as
+/// one), or a member holding `settings.manage`, may.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/conversations/{id}",
+    operation_id = "editConversation",
+    tag = "chat",
+    params(("id" = String, Path, description = "The group")),
+    request_body = EditGroup,
+    security(("bearer" = [])),
+    responses(
+        (status = 204, description = "Saved"),
+        (status = 400, description = "A bad title, or nothing to change"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "The role lacks chat.use, or the caller is neither a group admin nor holds settings.manage"),
+        (status = 404, description = "No such conversation the caller is in"),
+        (status = 409, description = "A direct conversation or a channel")
+    )
+)]
+pub(crate) async fn edit(
+    State(state): State<AppState>,
+    Require { request, .. }: Require<ChatUse>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<EditGroup>,
+) -> Result<StatusCode, ApiFailure> {
+    let edit = GroupEdit {
+        title: body.title,
+        archived: body.archived,
+    };
+    let id = ConversationId::from_uuid(id);
+    app::edit_group(state.db(), &request.actor, request.request_id, id, edit).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

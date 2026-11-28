@@ -722,6 +722,7 @@ async fn drain(config: Config, every: Option<u64>) -> anyhow::Result<()> {
             Ok(deleted) => tracing::info!(deleted, "self check-in requests swept"),
             Err(error) => tracing::warn!(error = %error, "could not sweep self check-in requests"),
         }
+        purge_chat_messages(&db).await;
         // Follow-ups that fell due and patients who have waited: alert staff once each.
         match aarogyam_notify::flag_alerts(&db, time::OffsetDateTime::now_utc()).await {
             Ok(report) if report != aarogyam_notify::FlagReport::default() => {
@@ -779,6 +780,15 @@ async fn refresh_review_demo(db: &Db) {
         ),
         Ok(_) => {}
         Err(error) => tracing::warn!(error = %error, "could not refresh the review demo"),
+    }
+}
+
+/// Staff chat messages past their retention (365 days): delete them in every clinic.
+async fn purge_chat_messages(db: &Db) {
+    match aarogyam_notify::purge_chat_messages(db, time::OffsetDateTime::now_utc()).await {
+        Ok(0) => {}
+        Ok(deleted) => tracing::info!(deleted, "old chat messages purged"),
+        Err(error) => tracing::warn!(error = %error, "could not purge old chat messages"),
     }
 }
 
@@ -845,8 +855,8 @@ async fn remind_bookings(notifier: &Notifier, db: &Db) {
     }
 }
 
-/// Every new staff notification, whoever wrote it, pushed to the staff app (a no-op until push
-/// keys are configured, but it still marks them pushed).
+/// Every new staff notification, whoever wrote it, and every new chat message pushed to the staff
+/// app (a no-op until push keys are configured, but it still marks them pushed).
 async fn push_staff(notifier: &Notifier, db: &Db) {
     match notifier
         .push()
@@ -863,6 +873,21 @@ async fn push_staff(notifier: &Notifier, db: &Db) {
         ),
         Ok(_) => {}
         Err(error) => tracing::warn!(error = %error, "could not push staff notifications"),
+    }
+    match notifier
+        .push()
+        .run_chat(db, time::OffsetDateTime::now_utc())
+        .await
+    {
+        Ok(report) if report.claimed > 0 => tracing::info!(
+            claimed = report.claimed,
+            sent = report.sent,
+            cleared = report.cleared,
+            failed = report.failed,
+            "chat messages pushed"
+        ),
+        Ok(_) => {}
+        Err(error) => tracing::warn!(error = %error, "could not push chat messages"),
     }
 }
 

@@ -80,6 +80,7 @@ fn summary(row: ConversationRow) -> Result<ConversationSummary, AppError> {
 }
 
 /// The caller's conversations, most recent activity first, with unread counts. One statement.
+/// Archived groups are left out unless `include_archived`.
 ///
 /// # Errors
 /// [`AppError::Denied`] without `chat.use`; [`AppError::Db`] on database failures.
@@ -88,11 +89,19 @@ pub async fn list(
     actor: &ClinicActor,
     request_id: Option<Uuid>,
     limit: Option<u32>,
+    include_archived: bool,
 ) -> Result<Vec<ConversationSummary>, AppError> {
     actor.require(Permission::ChatUse)?;
     let me = actor.membership_id.uuid();
     db.scoped(&scope(actor, request_id), async |tx| {
-        let rows = dal::conversations(tx.conn(), me, UNREAD_CAP, page_size(limit)).await?;
+        let rows = dal::conversations(
+            tx.conn(),
+            me,
+            UNREAD_CAP,
+            page_size(limit),
+            include_archived,
+        )
+        .await?;
         rows.into_iter().map(summary).collect()
     })
     .await
@@ -389,6 +398,68 @@ pub async fn set_muted(
     let me = actor.membership_id.uuid();
     db.scoped(&scope(actor, request_id), async |tx| {
         if dal::set_muted(tx.conn(), id.uuid(), me, muted).await? {
+            Ok(())
+        } else {
+            Err(AppError::NotFound("conversation"))
+        }
+    })
+    .await
+}
+
+/// A change to a group: a new title, archiving or unarchiving, or both.
+#[derive(Debug, Clone, Default)]
+pub struct GroupEdit {
+    /// 1 to 80 characters.
+    pub title: Option<String>,
+    /// `true` archives (no new messages, out of the default list); `false` brings it back.
+    pub archived: Option<bool>,
+}
+
+/// Renames, archives or unarchives a group. Only a group admin (its creator starts as one), or
+/// a member holding `settings.manage`, may; the caller must be in it.
+///
+/// # Errors
+/// [`AppError::Invalid`] for a bad title or an empty change; [`AppError::NotFound`] when the
+/// caller isn't in it; [`AppError::Conflict`] for a direct conversation or a channel;
+/// [`AppError::Forbidden`] for anyone else in it.
+pub async fn edit_group(
+    db: &Db,
+    actor: &ClinicActor,
+    request_id: Option<Uuid>,
+    id: ConversationId,
+    edit: GroupEdit,
+) -> Result<(), AppError> {
+    actor.require(Permission::ChatUse)?;
+    let title = edit
+        .title
+        .as_deref()
+        .map(group_title)
+        .transpose()
+        .map_err(|message| AppError::Invalid {
+            field: "title",
+            message: message.into(),
+        })?;
+    if title.is_none() && edit.archived.is_none() {
+        return Err(AppError::Invalid {
+            field: "title",
+            message: "give a title, archived, or both".into(),
+        });
+    }
+    let manager = actor.require(Permission::SettingsManage).is_ok();
+    let me = actor.membership_id.uuid();
+    db.scoped(&scope(actor, request_id), async |tx| {
+        let place = dal::place(tx.conn(), id.uuid(), me)
+            .await?
+            .ok_or(AppError::NotFound("conversation"))?;
+        if place.kind != ConversationKind::Group.as_str() {
+            return Err(AppError::Conflict("only a group is renamed or archived"));
+        }
+        if place.role != MemberRole::Admin.as_str() && !manager {
+            return Err(AppError::Forbidden(
+                "only a group admin or a settings manager changes it",
+            ));
+        }
+        if dal::edit_group(tx.conn(), id.uuid(), title.as_deref(), edit.archived).await? {
             Ok(())
         } else {
             Err(AppError::NotFound("conversation"))

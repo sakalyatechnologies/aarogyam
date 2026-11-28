@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update aarogyam.patient_threads\n           set last_message_at = greatest(last_message_at, $2), unread_count = 0,\n               last_read_at = $2\n           where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a539ed941d4e91c4071bb936fe677704500970a135e2c378c76a2a6e0e45f316"
+}

@@ -98,6 +98,7 @@ pub mod outbox;
 pub mod patient;
 pub mod patient_app;
 pub mod patient_intake;
+pub mod patient_thread;
 pub mod permission;
 pub mod pincode;
 pub mod prescription;

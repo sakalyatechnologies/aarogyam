@@ -218,6 +218,55 @@ describe("Staff chat", () => {
     await user.click(await screen.findByRole("button", { name: "Leave chat" }));
     await waitFor(() => { expect(screen.queryByRole("button", { name: /Lab runs/ })).toBeNull(); });
   });
+
+  it("renames and archives a group its admin started, and unarchives it from the archived list", async () => {
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha });
+    await user.click(await screen.findByRole("button", { name: "Staff chat" }));
+    await user.click(await screen.findByRole("button", { name: /New chat/ }));
+    await user.click(await screen.findByRole("button", { name: "Group" }));
+    await user.type(screen.getByLabelText("Group name"), "Lab runs");
+    const [firstMember] = await screen.findAllByRole("checkbox");
+    if (firstMember === undefined) throw new Error("no colleagues");
+    await user.click(firstMember);
+    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await screen.findByRole("log", { name: "Messages in Lab runs" });
+
+    await user.click(screen.getByRole("button", { name: /Rename/ }));
+    const name = within(screen.getByRole("form", { name: "Rename Lab runs" })).getByLabelText("Group name");
+    await user.clear(name);
+    await user.type(name, "Lab and stock");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await screen.findByRole("log", { name: "Messages in Lab and stock" });
+
+    // Archived: it leaves the list, and comes back under Show archived.
+    await user.click(screen.getByRole("button", { name: /^Archive$/ }));
+    await waitFor(() => { expect(screen.queryByRole("button", { name: /Lab and stock/ })).toBeNull(); });
+    await user.click(screen.getByRole("button", { name: /Show archived/ }));
+    const archived = await screen.findByRole("button", { name: /Lab and stock/ });
+    expect(within(archived).getByText("Archived")).toBeTruthy();
+    await user.click(archived);
+    await screen.findByText(/This group is archived/);
+    expect(screen.getByLabelText("Message Lab and stock")).toHaveProperty("disabled", true);
+    await user.click(screen.getByRole("button", { name: /Unarchive/ }));
+    await waitFor(() => { expect(screen.queryByText(/This group is archived/)).toBeNull(); });
+    expect(within(screen.getByRole("button", { name: /Lab and stock/ })).queryByText("Archived")).toBeNull();
+  });
+
+  it("offers rename and archive only to a group admin or a settings manager", async () => {
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.farah, backend: withChannel(["chat.use"]) });
+    await user.click(await screen.findByRole("button", { name: /Alpha team/ }));
+    await screen.findByRole("log", { name: "Messages in Alpha team" });
+    expect(screen.getByRole("button", { name: /Leave/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Rename/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Archive$/ })).toBeNull();
+    // The API refuses her too.
+    const backend = withChannel(["chat.use"]);
+    const farah = backend.client({ host: SUNRISE, getToken: () => fakeTokenFor({ id: PEOPLE.farah }), now: () => NOW });
+    const refused = await farah.editConversation("00000000-0000-7000-8000-00000000a001", { title: "Mine" });
+    expect(refused.ok).toBe(false);
+  });
 });
 
 const CHANNEL_ID = "00000000-0000-7000-8000-00000000a002";
@@ -464,6 +513,80 @@ describe("Messages to patients: this month's numbers", () => {
   });
 });
 
+describe("Patient conversations", () => {
+  it("lists conversations unread first, reads the opened one and appends a reply", async () => {
+    const read: string[] = [];
+    const wrap = (client: ApiClient): ApiClient => ({
+      ...client,
+      readPatientThread: (id, options) => {
+        read.push(id);
+        return client.readPatientThread(id, options);
+      },
+    });
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha, wrap });
+    await user.click(await screen.findByRole("button", { name: "Inbox (1)" }));
+    const list = await screen.findByRole("list", { name: "Patient conversations" });
+    const [first, second] = await within(list).findAllByRole("button");
+    if (first === undefined || second === undefined) throw new Error("no conversations");
+    expect(within(first).getByLabelText("2 unread")).toBeTruthy();
+    expect(second.textContent).toContain("Not linked to a patient");
+
+    await user.click(first);
+    const name = first.querySelector(".ms-conv-title")?.textContent ?? "";
+    const log = await screen.findByRole("log", { name: `Messages with ${name}` });
+    await within(log).findByText(/open on Sunday/);
+    await waitFor(() => { expect(read).toHaveLength(1); });
+    await waitFor(() => { expect(within(screen.getByRole("list", { name: "Patient conversations" })).queryByLabelText(/unread/)).toBeNull(); });
+    expect(screen.getByRole("button", { name: "Inbox" })).toBeTruthy();
+
+    await user.type(screen.getByLabelText(`Reply to ${name}`), "Yes, 10 am works{enter}");
+    await within(log).findByText(/Yes, 10 am works/);
+  });
+
+  it("offers no reply box once the 24-hour window has closed or for an unlinked number", async () => {
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha });
+    await user.click(await screen.findByRole("button", { name: "Inbox (1)" }));
+    await user.click(await screen.findByRole("button", { name: /Ravi/ }));
+    await within(await screen.findByRole("log", { name: "Messages with Ravi" })).findByText("Do you do braces?");
+    expect(screen.getByRole("note").textContent).toMatch(/isn't linked to a patient/);
+    expect(screen.queryByLabelText("Reply to Ravi")).toBeNull();
+  });
+
+  it("says why a reply was refused", async () => {
+    const wrap = (client: ApiClient): ApiClient => ({
+      ...client,
+      replyPatientThread: () => Promise.resolve(failure({ status: 409, code: "window_closed", message: "Send an approved template instead." })),
+    });
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha, wrap });
+    await user.click(await screen.findByRole("button", { name: "Inbox (1)" }));
+    const list = await screen.findByRole("list", { name: "Patient conversations" });
+    const [first] = await within(list).findAllByRole("button");
+    if (first === undefined) throw new Error("no conversations");
+    await user.click(first);
+    const name = first.querySelector(".ms-conv-title")?.textContent ?? "";
+    await user.type(await screen.findByLabelText(`Reply to ${name}`), "Hello{enter}");
+    await screen.findByText("Send an approved template instead.");
+  });
+
+  it("hides the Inbox from a role without messages.send", async () => {
+    renderPortal("/messages", { as: PEOPLE.farah, backend: farahWith(["chat.use"]) });
+    await screen.findByRole("heading", { name: "Conversations" });
+    expect(screen.queryByRole("button", { name: /^Inbox/ })).toBeNull();
+  });
+
+  it("has no axe violations on an open conversation", async () => {
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha });
+    await user.click(await screen.findByRole("button", { name: "Inbox (1)" }));
+    await user.click(await screen.findByRole("button", { name: /Ravi/ }));
+    await within(await screen.findByRole("log", { name: "Messages with Ravi" })).findByText("Do you do braces?");
+    expect(problems(await axe.run(document.body, AXE))).toEqual([]);
+  });
+});
+
 describe("What each role sees", () => {
   it("hides Offer and Staff chat from someone who may only message patients", async () => {
     renderPortal("/messages", { as: PEOPLE.farah, backend: farahWith(["messages.send", "patients.read"]) });
@@ -535,7 +658,7 @@ describe("Messages accessibility", () => {
 });
 
 describe("Inbox", () => {
-  it("lists the booking requests waiting and hides the tab without appointments.read", async () => {
+  it("lists the booking requests waiting, and without appointments.read shows only patient conversations", async () => {
     const user = userEvent.setup();
     renderPortal("/messages", { as: PEOPLE.asha });
     await user.click(await screen.findByRole("button", { name: "Inbox" }));
@@ -544,7 +667,7 @@ describe("Inbox", () => {
     expect(within(list).getAllByText(/Booking request/).length).toBeGreaterThan(0);
     cleanup();
     renderPortal("/messages", { as: PEOPLE.farah, backend: farahWith(["messages.send", "patients.read"]) });
-    await screen.findByRole("group", { name: "Patients" });
-    expect(screen.queryByRole("button", { name: "Inbox" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: /^Inbox/ }));
+    expect(screen.queryByText("Booking requests")).toBeNull();
   });
 });

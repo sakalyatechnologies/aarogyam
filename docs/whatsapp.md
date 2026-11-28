@@ -39,7 +39,7 @@ The API and the outbox job both need them: the API for the webhook, the job for 
 - `POST` is checked with `X-Hub-Signature-256` (HMAC-SHA256 of the raw body with the app secret, constant-time compare, 1 MB cap; 401 otherwise) and answers 200 straight after recording:
   - **Statuses** (`sent`, `delivered`, `read`, `failed`) by the message's `wamid`: each once, the furthest one kept whatever the order.
   - **Template reviews**: `APPROVED`, `REJECTED` (and `DISABLED`), `PAUSED` (and `FLAGGED`) update every clinic copy with that name and language that was submitted.
-  - **Inbound messages** are checked for a STOP keyword and dropped. Their text is never stored, logged or passed on.
+  - **Inbound messages** are checked for a STOP keyword and stored in the clinic's patient thread (Messages > Inbox; `docs/decisions.md`, "Two-way patient threads"). Their text is never logged or passed on.
 
 ## STOP
 
@@ -56,7 +56,7 @@ Every patient at that clinic with the phone opts out of WhatsApp for all purpose
 ## Opt-in and the 24-hour window
 
 - **Opt-in.** Meta requires the patient's opt-in before a business messages them. A WhatsApp message is sent only when the patient has `whatsapp_opt_in_at` on a WhatsApp preference, recorded by staff with `whatsapp_opt_in: true`; otherwise it is skipped with `no_opt_in`. Consent for the purpose (`app.may_contact`) and opt-outs still apply.
-- **The 24-hour window.** Free-form text is allowed by Meta only within 24 hours of the patient's last message. Aarogyam never sends free text on WhatsApp: only approved templates, which work at any time. `POST /messages` refuses a `body` on WhatsApp, and the table refuses it too.
+- **The 24-hour window.** Free-form text is allowed by Meta only within 24 hours of the patient's last message. Aarogyam sends free text on WhatsApp only as a reply in a patient thread (`POST /patient-threads/{id}/replies`), which the API refuses with `409 window_closed` outside the window; everything else is an approved template, which works at any time. `POST /messages` refuses a `body` on WhatsApp, and the table allows one only for kind `conversation.reply`.
 
 ## Templates
 

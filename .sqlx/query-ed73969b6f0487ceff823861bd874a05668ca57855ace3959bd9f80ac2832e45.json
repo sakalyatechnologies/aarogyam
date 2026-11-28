@@ -1,0 +1,156 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select t.id, t.phone_e164, t.patient_id as \"patient_id?\",\n                  p.full_name as \"patient_name?\", p.number as \"patient_number?\",\n                  t.contact_name as \"contact_name?\", t.last_inbound_at as \"last_inbound_at?\",\n                  t.last_message_at, t.unread_count,\n                  left(l.body, 120) as \"last_body?\", l.direction as \"last_direction?\",\n                  l.content_kind as \"last_content_kind?\"\n           from aarogyam.patient_threads t\n           left join aarogyam.patients p on p.org_id = t.org_id and p.id = t.patient_id\n           left join lateral (\n             select m.body, m.direction, m.content_kind\n             from aarogyam.patient_thread_messages m\n             where m.org_id = t.org_id and m.thread_id = t.id\n             order by m.sent_at desc, m.id desc\n             limit 1\n           ) l on true\n           where t.patient_id is null or app.patient_in_reach(t.patient_id, $1)\n           order by (t.unread_count > 0) desc, t.last_message_at desc, t.id desc\n           limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "phone_e164",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "phone_e164"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "patient_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "patient_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "patient_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patients",
+            "name": "full_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "patient_number?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patients",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "contact_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "contact_name"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_inbound_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "last_inbound_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_message_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "last_message_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "unread_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_threads",
+            "name": "unread_count"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "last_body?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "last_direction?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "direction"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "last_content_kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "content_kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "ed73969b6f0487ceff823861bd874a05668ca57855ace3959bd9f80ac2832e45"
+}

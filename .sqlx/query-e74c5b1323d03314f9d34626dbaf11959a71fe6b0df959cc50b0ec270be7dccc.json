@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select c.id, c.kind, c.title, c.archived_at, c.created_at, me.role, me.muted,\n                  me.last_read_message_id, last.id as \"last_message_id?\",\n                  last.created_at as \"last_message_at?\",\n                  (select count(*) from (\n                     select 1 from aarogyam.chat_messages m\n                     where m.org_id = c.org_id and m.conversation_id = c.id\n                       and m.deleted_at is null and m.author_membership_id <> me.membership_id\n                       and (me.last_read_message_id is null or m.id > me.last_read_message_id)\n                     limit $2) u) as \"unread!\",\n                  other.membership_id as \"other_membership_id?\", other.display_name as \"other_name?\"\n           from aarogyam.conversation_members me\n           join aarogyam.conversations c on c.org_id = me.org_id and c.id = me.conversation_id\n           left join lateral (\n             select m.id, m.created_at from aarogyam.chat_messages m\n             where m.org_id = c.org_id and m.conversation_id = c.id\n             order by m.id desc limit 1) last on true\n           left join lateral (\n             select o.membership_id, coalesce(om.display_name, u.display_name) as display_name from aarogyam.conversation_members o\n             join aarogyam.memberships om on om.org_id = o.org_id and om.id = o.membership_id\n             join aarogyam.users u on u.id = om.user_id\n             where c.kind = 'direct' and o.org_id = c.org_id and o.conversation_id = c.id\n               and o.membership_id <> me.membership_id\n             limit 1) other on true\n           where me.membership_id = $1 and me.left_at is null\n           order by coalesce(last.created_at, c.created_at) desc, c.id desc\n           limit $3",
+  "query": "select c.id, c.kind, c.title, c.archived_at, c.created_at, me.role, me.muted,\n                  me.last_read_message_id, last.id as \"last_message_id?\",\n                  last.created_at as \"last_message_at?\",\n                  (select count(*) from (\n                     select 1 from aarogyam.chat_messages m\n                     where m.org_id = c.org_id and m.conversation_id = c.id\n                       and m.deleted_at is null and m.author_membership_id <> me.membership_id\n                       and (me.last_read_message_id is null or m.id > me.last_read_message_id)\n                     limit $2) u) as \"unread!\",\n                  other.membership_id as \"other_membership_id?\", other.display_name as \"other_name?\"\n           from aarogyam.conversation_members me\n           join aarogyam.conversations c on c.org_id = me.org_id and c.id = me.conversation_id\n           left join lateral (\n             select m.id, m.created_at from aarogyam.chat_messages m\n             where m.org_id = c.org_id and m.conversation_id = c.id\n             order by m.id desc limit 1) last on true\n           left join lateral (\n             select o.membership_id, coalesce(om.display_name, u.display_name) as display_name from aarogyam.conversation_members o\n             join aarogyam.memberships om on om.org_id = o.org_id and om.id = o.membership_id\n             join aarogyam.users u on u.id = om.user_id\n             where c.kind = 'direct' and o.org_id = c.org_id and o.conversation_id = c.id\n               and o.membership_id <> me.membership_id\n             limit 1) other on true\n           where me.membership_id = $1 and me.left_at is null and ($4 or c.archived_at is null)\n           order by coalesce(last.created_at, c.created_at) desc, c.id desc\n           limit $3",
   "describe": {
     "columns": [
       {
@@ -141,7 +141,8 @@
       "Left": [
         "Uuid",
         "Int8",
-        "Int8"
+        "Int8",
+        "Bool"
       ]
     },
     "nullable": [
@@ -160,5 +161,5 @@
       null
     ]
   },
-  "hash": "8266c52d4557868deb71a41c013e4bedad22d1e90ce60ae4f96befcbd469a681"
+  "hash": "e74c5b1323d03314f9d34626dbaf11959a71fe6b0df959cc50b0ec270be7dccc"
 }

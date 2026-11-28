@@ -864,11 +864,17 @@ export type ConversationItem = Schemas["ConversationItem"];
 export type ConversationList = Schemas["ConversationList"];
 export type NewConversation = Schemas["NewConversationBody"];
 export type ConversationStarted = Schemas["ConversationStarted"];
+export type EditConversation = Schemas["EditGroup"];
 export type ChatMessage = Schemas["ChatMessage"];
 export type ChatAttachment = Schemas["ChatAttachment"];
 export type Conversation = Schemas["Conversation"];
 export type MessageStats = Schemas["MessageStats"];
 export type ChannelMessageStats = Schemas["ChannelMessageStats"];
+export type PatientThread = Schemas["PatientThread"];
+export type PatientThreadList = Schemas["PatientThreadList"];
+export type PatientThreadMessage = Schemas["PatientThreadMessage"];
+export type PatientThreadDetail = Schemas["PatientThreadDetail"];
+export type NewPatientThreadReply = Schemas["NewPatientThreadReply"];
 export type ChatMessageList = Schemas["ChatMessageList"];
 export type NewChatMessage = Schemas["NewChatMessageBody"];
 

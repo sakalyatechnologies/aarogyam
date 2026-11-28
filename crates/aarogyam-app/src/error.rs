@@ -110,6 +110,9 @@ pub enum AppError {
     /// `400` by the refusal; its code is the problem code).
     #[error(transparent)]
     Promo(#[from] aarogyam_domain::promo::Refusal),
+    /// A patient thread can't take a free-form reply now (`409`, the refusal's code).
+    #[error(transparent)]
+    ThreadRefused(#[from] aarogyam_domain::patient_thread::Refusal),
     /// Something that should be impossible happened, such as a random number generator failure.
     #[error("internal error: {0}")]
     Internal(&'static str),

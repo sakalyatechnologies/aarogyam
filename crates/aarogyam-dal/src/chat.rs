@@ -4,7 +4,7 @@
 //! written, never logged.
 
 use sakalya_db::DbError;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -40,6 +40,7 @@ pub struct ConversationRow {
 }
 
 /// The caller's conversations, most recent activity first, with unread counts: one statement.
+/// Archived groups only with `include_archived`.
 ///
 /// # Errors
 /// [`DbError`] on a database failure.
@@ -48,6 +49,7 @@ pub async fn conversations(
     me: Uuid,
     unread_cap: i64,
     limit: i64,
+    include_archived: bool,
 ) -> Result<Vec<ConversationRow>, DbError> {
     let rows = sqlx::query_as!(
         ConversationRow,
@@ -74,12 +76,13 @@ pub async fn conversations(
              where c.kind = 'direct' and o.org_id = c.org_id and o.conversation_id = c.id
                and o.membership_id <> me.membership_id
              limit 1) other on true
-           where me.membership_id = $1 and me.left_at is null
+           where me.membership_id = $1 and me.left_at is null and ($4 or c.archived_at is null)
            order by coalesce(last.created_at, c.created_at) desc, c.id desc
            limit $3"#,
         me,
         unread_cap,
-        limit
+        limit,
+        include_archived
     )
     .fetch_all(conn)
     .await?;
@@ -899,4 +902,75 @@ pub async fn attachment(
     .fetch_optional(conn)
     .await?;
     Ok(row)
+}
+
+/// Renames a group (`title`) and archives or unarchives it (`archived`); either may be absent.
+/// An archive keeps the first time it was archived. `false` when nothing was there to change.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn edit_group(
+    conn: &mut PgConnection,
+    conversation_id: Uuid,
+    title: Option<&str>,
+    archived: Option<bool>,
+) -> Result<bool, DbError> {
+    let done = sqlx::query(
+        "update aarogyam.conversations
+         set title = coalesce($2, title),
+             archived_at = case when $3 is null then archived_at
+                                when $3 then coalesce(archived_at, now())
+                                else null end
+         where id = $1 and kind = 'group'",
+    )
+    .bind(conversation_id)
+    .bind(title)
+    .bind(archived)
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
+/// Deletes staff chat messages posted before `cutoff` in every clinic, except those carrying a
+/// file, and moves read pointers off them (`app.purge_chat_messages`); returns how many went.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn purge(pool: &PgPool, cutoff: OffsetDateTime) -> Result<i32, DbError> {
+    let deleted: i32 = sqlx::query_scalar("select app.purge_chat_messages($1)")
+        .bind(cutoff)
+        .fetch_one(pool)
+        .await?;
+    Ok(deleted)
+}
+
+/// A conversation with new messages, and the users to push about it.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ChatPush {
+    /// Its clinic.
+    pub org_id: Uuid,
+    /// The conversation.
+    pub conversation_id: Uuid,
+    /// Its members to push to: not the author, not muted, the group not archived.
+    pub user_ids: Vec<Uuid>,
+}
+
+/// Claims messages of the last 30 minutes not pushed yet across clinics (at most `limit`), marks
+/// them pushed at `now`, and returns who to push to per conversation (`app.claim_chat_push`).
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn claim_push(
+    pool: &PgPool,
+    now: OffsetDateTime,
+    limit: i32,
+) -> Result<Vec<ChatPush>, DbError> {
+    let rows = sqlx::query_as::<_, ChatPush>(
+        "select org_id, conversation_id, user_ids from app.claim_chat_push($1, $2)",
+    )
+    .bind(now)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
 }

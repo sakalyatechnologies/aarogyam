@@ -1,6 +1,7 @@
 //! `WhatsApp` through Meta's Cloud API: `POST {graph}/{phone_number_id}/messages` with
 //! `type=template`, the approved template's name and language, and its body parameters in order.
-//! Free text is never sent. Errors are classified by `aarogyam_domain::whatsapp::classify`.
+//! Free text goes only as a reply in a patient thread (`type=text`), which Meta allows within 24
+//! hours of the patient's last message. Errors are classified by `aarogyam_domain::whatsapp::classify`.
 
 use std::time::Duration;
 
@@ -127,6 +128,17 @@ pub(crate) fn request(send: &TemplateSend<'_>) -> Value {
     })
 }
 
+/// The request body of a free-text reply (no link preview).
+pub(crate) fn text_request(to: &str, body: &str) -> Value {
+    json!({
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": to.trim_start_matches('+'),
+        "type": "text",
+        "text": { "preview_url": false, "body": body },
+    })
+}
+
 /// Reads Meta's answer: the message id (`wamid...`), or why it failed.
 pub(crate) fn read_answer(status: u16, body: &[u8]) -> Result<String, MetaFailure> {
     if (200..300).contains(&status) {
@@ -187,12 +199,21 @@ impl Meta {
 
     /// Sends a template; Meta's message id on success.
     pub(crate) async fn send(&self, send: &TemplateSend<'_>) -> Result<String, MetaFailure> {
+        self.post(&request(send)).await
+    }
+
+    /// Sends a free-text reply; Meta's message id on success.
+    pub(crate) async fn send_text(&self, to: &str, body: &str) -> Result<String, MetaFailure> {
+        self.post(&text_request(to, body)).await
+    }
+
+    async fn post(&self, request: &Value) -> Result<String, MetaFailure> {
         let url = format!("{}/{}/messages", self.graph, self.phone_number_id);
         let response = self
             .client
             .post(url)
             .bearer_auth(self.access_token.expose_secret())
-            .json(&request(send))
+            .json(request)
             .send()
             .await
             .map_err(|_| MetaFailure {
@@ -227,6 +248,11 @@ mod tests {
             "Free check-up"
         );
         assert!(body.get("text").is_none());
+        let reply = text_request("+919876543210", "See you at 5");
+        assert_eq!(reply["type"], "text");
+        assert_eq!(reply["text"]["body"], "See you at 5");
+        assert_eq!(reply["text"]["preview_url"], false);
+        assert_eq!(reply["to"], "919876543210");
     }
 
     /// Answers recorded from Meta's documentation.

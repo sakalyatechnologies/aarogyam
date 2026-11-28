@@ -60,6 +60,7 @@ pub(crate) mod patient_message;
 pub(crate) mod patient_notes;
 pub(crate) mod patient_photos;
 pub(crate) mod patient_sessions;
+pub(crate) mod patient_threads;
 pub(crate) mod patient_visits;
 pub(crate) mod patients;
 pub(crate) mod payments;
@@ -348,6 +349,16 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
         // Messages to patients: staff send, the patient's list and contact preferences.
         .route("/messages", post(messages::send))
         .route("/messages/stats", get(messages::stats))
+        .route("/patient-threads", get(patient_threads::list))
+        .route("/patient-threads/{id}", get(patient_threads::get))
+        .route(
+            "/patient-threads/{id}/replies",
+            post(patient_threads::reply),
+        )
+        .route(
+            "/patient-threads/{id}/read",
+            post(patient_threads::mark_read),
+        )
         .route("/patients/{id}/messages", get(messages::list))
         .route(
             "/patients/{id}/contact-preferences",
@@ -806,7 +817,7 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
         .route("/notifications/{id}/read", post(notifications::read))
         .route("/inbox", get(notifications::inbox))
         .route("/conversations", get(chat::list).post(chat::start))
-        .route("/conversations/{id}", get(chat::detail))
+        .route("/conversations/{id}", get(chat::detail).patch(chat::edit))
         .route("/conversations/{id}/members", post(chat::add_members))
         .route(
             "/conversations/{id}/members/{membership_id}",

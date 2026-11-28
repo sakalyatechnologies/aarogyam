@@ -23,6 +23,7 @@
 //! reminds labs of work due ([`remind_labs`], in `lab.rs`).
 
 mod addresses;
+mod chat_retention;
 pub mod cloudflare;
 pub mod hub_signature;
 mod lab;
@@ -48,6 +49,7 @@ use secrecy::SecretString;
 use time::OffsetDateTime;
 
 pub use addresses::{AddressReport, PortalAddresses, WorkersDev};
+pub use chat_retention::purge_chat_messages;
 pub use lab::{LabReminderReport, remind_labs};
 pub use messages::MessageReport;
 pub use push::{Push, PushReport, PushSetup};

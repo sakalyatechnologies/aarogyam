@@ -194,6 +194,7 @@ import {
 } from "./schemas.js";
 import { ownDentalTerm, ownDentalTermList, supportActionList, supportGrantList, supportGrantView } from "./schemas.js";
 import { sterilisationCycle, sterilisationCycleList } from "./schemas.js";
+import { patientThreadDetail, patientThreadList } from "./schemas.js";
 import { myTasks, task, taskHistory, taskList, taskOccurrence, taskPreview, taskProofUploaded } from "./schemas.js";
 import { checkedIn, duplicateList, merged, consentLink, consentRequested, consentSigned, familyLink, familyList, patientsSummary, phoneMatches, quickPicks, startedVisit, walkIn } from "./schemas.js";
 import { conversation, labReminders, messageStats } from "./schemas.js";
@@ -800,14 +801,23 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "POST", path: `/api/v1/campaigns/${encodeURIComponent(id)}/schedule`, schema: campaign, body: input, signal: opts?.signal }),
     cancelCampaign: (id, opts) =>
       call({ method: "POST", path: `/api/v1/campaigns/${encodeURIComponent(id)}/cancel`, schema: campaign, signal: opts?.signal }),
-    listConversations: (limit, opts) =>
-      call({ method: "GET", path: "/api/v1/conversations", schema: conversationList, query: { limit }, signal: opts?.signal }),
+    listConversations: (limit, opts, query) =>
+      call({ method: "GET", path: "/api/v1/conversations", schema: conversationList, query: { limit, ...(query?.include_archived === true ? { include_archived: "true" } : {}) }, signal: opts?.signal }),
+    editConversation: (id, input, opts) =>
+      call({ method: "PATCH", path: `/api/v1/conversations/${encodeURIComponent(id)}`, schema: voidResponse, body: input, signal: opts?.signal }),
     getConversation: (id, opts) => call({ method: "GET", path: `/api/v1/conversations/${encodeURIComponent(id)}`, schema: conversation, signal: opts?.signal }),
     postChatAttachment: (id, form, opts) =>
       call({ method: "POST", path: `/api/v1/conversations/${encodeURIComponent(id)}/attachments`, schema: chatMessage, body: form, signal: opts?.signal }),
     getChatAttachmentDownloadLink: (id, opts) =>
       call({ method: "GET", path: `/api/v1/chat-attachments/${encodeURIComponent(id)}/download`, schema: downloadLink, signal: opts?.signal }),
     getMessageStats: (opts) => call({ method: "GET", path: "/api/v1/messages/stats", schema: messageStats, signal: opts?.signal }),
+    listPatientThreads: (opts) => call({ method: "GET", path: "/api/v1/patient-threads", schema: patientThreadList, signal: opts?.signal }),
+    getPatientThread: (id, opts) =>
+      call({ method: "GET", path: `/api/v1/patient-threads/${encodeURIComponent(id)}`, schema: patientThreadDetail, signal: opts?.signal }),
+    replyPatientThread: (id, input, opts) =>
+      call({ method: "POST", path: `/api/v1/patient-threads/${encodeURIComponent(id)}/replies`, schema: patientThreadDetail, body: input, signal: opts?.signal }),
+    readPatientThread: (id, opts) =>
+      call({ method: "POST", path: `/api/v1/patient-threads/${encodeURIComponent(id)}/read`, schema: voidResponse, signal: opts?.signal }),
     startConversation: (input, opts) =>
       call({ method: "POST", path: "/api/v1/conversations", schema: conversationStarted, body: input, signal: opts?.signal }),
     listChatMessages: (id, query, opts) =>

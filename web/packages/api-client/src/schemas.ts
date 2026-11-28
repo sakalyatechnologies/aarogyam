@@ -4742,6 +4742,52 @@ export const messageStats = z.object({
 }) satisfies z.ZodType<C.MessageStats>;
 export type MessageStats = z.output<typeof messageStats>;
 
+/** A WhatsApp conversation with one phone: names the patient when exactly one has the number, else unmatched. */
+export const patientThread = z.object({
+  id: z.string().min(1),
+  phone: z.string().min(1),
+  patient_id: z.string().nullable().exactOptional(),
+  patient_name: z.string().nullable().exactOptional(),
+  patient_number: z.string().nullable().exactOptional(),
+  contact_name: z.string().nullable().exactOptional(),
+  unread_count: count,
+  last_message_at: timestamp,
+  last_inbound_at: timestamp.nullable().exactOptional(),
+  reply_open_until: timestamp.nullable().exactOptional(),
+  can_reply: z.boolean(),
+  last_body: z.string().nullable().exactOptional(),
+  last_direction: z.string().nullable().exactOptional(),
+  last_content_kind: z.string().nullable().exactOptional(),
+}) satisfies z.ZodType<C.PatientThread>;
+export type PatientThread = z.output<typeof patientThread>;
+
+export const patientThreadList = z.object({
+  items: z.array(patientThread),
+  unread_threads: count,
+}) satisfies z.ZodType<C.PatientThreadList>;
+export type PatientThreadList = z.output<typeof patientThreadList>;
+
+export const patientThreadMessage = z.object({
+  id: z.string().min(1),
+  direction: z.string(),
+  content_kind: z.string(),
+  body: z.string().nullable().exactOptional(),
+  sent_at: timestamp,
+  sent_by_name: z.string().nullable().exactOptional(),
+  status: z.string().nullable().exactOptional(),
+  skip_reason: z.string().nullable().exactOptional(),
+  delivery: z.string().nullable().exactOptional(),
+}) satisfies z.ZodType<C.PatientThreadMessage>;
+export type PatientThreadMessage = z.output<typeof patientThreadMessage>;
+
+export const patientThreadDetail = z.object({
+  thread: patientThread,
+  messages: z.array(patientThreadMessage),
+}) satisfies z.ZodType<C.PatientThreadDetail>;
+export type PatientThreadDetail = z.output<typeof patientThreadDetail>;
+
+export type NewPatientThreadReply = C.NewPatientThreadReply;
+
 export const labPaymentProof = z.object({
   mime_type: z.string(),
   size_bytes: z.number().int(),

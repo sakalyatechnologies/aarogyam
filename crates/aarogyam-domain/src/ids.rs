@@ -88,6 +88,10 @@ entities! {
     SterilisationCycle, SterilisationCycleId;
     /// A free-text note on a tooth.
     ToothNote, ToothNoteId;
+    /// A `WhatsApp` conversation between the clinic and one phone.
+    PatientThread, PatientThreadId;
+    /// One message in a patient thread, either way.
+    PatientThreadMessage, PatientThreadMessageId;
 }
 
 entities! {

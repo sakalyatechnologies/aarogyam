@@ -2506,6 +2506,13 @@
      "nullable": false,
      "ref": null,
      "note": "QR check-in: enabled, key (the QR's capability, replaced by New QR; migration 0759)"
+    },
+    {
+     "name": "whatsapp_phone_number_id",
+     "type": "text",
+     "nullable": true,
+     "ref": null,
+     "note": "Meta's id of the clinic's own WhatsApp number (migration 0770); inbound messages to it are the clinic's"
     }
    ],
    "referenced_by": [],
@@ -2934,6 +2941,7 @@
     "patient_consents.withdrawn_by",
     "patient_duplicates.resolved_by",
     "patient_links.decided_by",
+    "patient_thread_messages.sent_by",
     "payments.received_by",
     "payments.voided_by",
     "payroll_entries.membership_id",
@@ -3364,6 +3372,7 @@
     "patient_relations.patient_id",
     "patient_relations.related_patient_id",
     "patient_smile_shades.patient_id",
+    "patient_threads.patient_id",
     "patients.merged_into_id",
     "patients.referred_by_patient_id",
     "payment_allocations.patient_id",
@@ -10672,7 +10681,7 @@
    "partitioned": false,
    "lifecycle": "soft_delete",
    "schema": "aarogyam",
-   "notes": "Built (migration 0392). Body masked in the change history and never logged. Reading a message with a patient leaves an access-record entry (resource chat) once per reader, patient, conversation and day. Kept 365 days (retention class chat_messages).",
+   "notes": "Built (migration 0392). Body masked in the change history and never logged. Reading a message with a patient leaves an access-record entry (resource chat) once per reader, patient, conversation and day. Kept 365 days (retention class chat_messages): app.purge_chat_messages (0766) deletes older ones without a file, run by the worker.",
    "cols": [
     {
      "name": "conversation_id",
@@ -10729,6 +10738,13 @@
      "nullable": false,
      "ref": null,
      "note": "body may then be null (0638)"
+    },
+    {
+     "name": "pushed_at",
+     "type": "timestamptz",
+     "nullable": true,
+     "ref": null,
+     "note": "the push job claimed it (app.claim_chat_push, 0766): pushed to the other members who haven't muted it; excluded from the change history"
     }
    ],
    "referenced_by": [
@@ -11524,6 +11540,145 @@
    "offline": "server_only"
   },
   {
+   "name": "patient_threads",
+   "domain": "notify",
+   "purpose": "A WhatsApp conversation between the clinic and one phone (BK-8): what patients write and the desk's replies.",
+   "rls": "clinic",
+   "star": false,
+   "partitioned": false,
+   "lifecycle": "mutable",
+   "schema": "aarogyam",
+   "notes": "Built (migration 0770). Written by the webhook through app.whatsapp_inbound (definer; the clinic's own number, else the clinic quoted or that last wrote to the phone in 30 days). Staff with messages.send list, read and mark read (`/patient-threads`); the change history masks the phone and name. Erased with the patient.",
+   "cols": [
+    {
+     "name": "phone_e164",
+     "type": "text",
+     "nullable": false,
+     "ref": null,
+     "note": "the patient's WhatsApp number; unique per clinic"
+    },
+    {
+     "name": "patient_id",
+     "type": "uuid",
+     "nullable": true,
+     "ref": "patients",
+     "note": "set when exactly one patient of the clinic has the phone; null is an unmatched number"
+    },
+    {
+     "name": "contact_name",
+     "type": "text",
+     "nullable": true,
+     "ref": null,
+     "note": "the WhatsApp profile name"
+    },
+    {
+     "name": "last_inbound_at",
+     "type": "timestamptz",
+     "nullable": true,
+     "ref": null,
+     "note": "the patient's last message; free replies for 24 hours after"
+    },
+    {
+     "name": "last_message_at",
+     "type": "timestamptz",
+     "nullable": false,
+     "ref": null,
+     "note": ""
+    },
+    {
+     "name": "unread_count",
+     "type": "int",
+     "nullable": false,
+     "ref": null,
+     "note": "inbound messages since the desk last read it"
+    },
+    {
+     "name": "last_read_at",
+     "type": "timestamptz",
+     "nullable": true,
+     "ref": null,
+     "note": ""
+    }
+   ],
+   "referenced_by": [
+    "patient_thread_messages.thread_id"
+   ],
+   "sensitivity": "personal",
+   "offline": "server_only"
+  },
+  {
+   "name": "patient_thread_messages",
+   "domain": "notify",
+   "purpose": "One message in a patient thread, either way.",
+   "rls": "clinic",
+   "star": false,
+   "partitioned": false,
+   "lifecycle": "append_only",
+   "schema": "aarogyam",
+   "notes": "Built (migration 0770). Bodies are masked in the change history and never logged. Erased with the patient's thread.",
+   "cols": [
+    {
+     "name": "thread_id",
+     "type": "uuid",
+     "nullable": false,
+     "ref": "patient_threads",
+     "note": ""
+    },
+    {
+     "name": "direction",
+     "type": "text",
+     "nullable": false,
+     "ref": null,
+     "note": "inbound, outbound"
+    },
+    {
+     "name": "content_kind",
+     "type": "text",
+     "nullable": false,
+     "ref": null,
+     "note": "text, image, audio, video, document, sticker, location, contacts, button, interactive, reaction, other"
+    },
+    {
+     "name": "body",
+     "type": "text",
+     "nullable": true,
+     "ref": null,
+     "note": "the text or a media caption (media itself is not fetched)"
+    },
+    {
+     "name": "provider_message_id",
+     "type": "text",
+     "nullable": true,
+     "ref": null,
+     "note": "Meta's id of an inbound message, unique per clinic"
+    },
+    {
+     "name": "message_id",
+     "type": "uuid",
+     "nullable": true,
+     "ref": "messages",
+     "note": "an outbound reply's queued message (kind conversation.reply)"
+    },
+    {
+     "name": "sent_by",
+     "type": "uuid",
+     "nullable": true,
+     "ref": "memberships",
+     "note": "who replied"
+    },
+    {
+     "name": "sent_at",
+     "type": "timestamptz",
+     "nullable": false,
+     "ref": null,
+     "note": ""
+    }
+   ],
+   "referenced_by": [],
+   "sensitivity": "personal",
+   "offline": "server_only"
+  },
+  {
    "name": "messages",
    "domain": "notify",
    "purpose": "The queue of messages to patients: one row per recipient and channel, addressed and consent-checked when sent.",
@@ -11581,7 +11736,7 @@
      "type": "text",
      "nullable": true,
      "ref": null,
-     "note": "staff free text, email only"
+     "note": "staff free text: email, or a patient thread's WhatsApp reply (kind conversation.reply)"
     },
     {
      "name": "secret",
@@ -11711,7 +11866,8 @@
     }
    ],
    "referenced_by": [
-    "message_events.message_id"
+    "message_events.message_id",
+    "patient_thread_messages.message_id"
    ],
    "sensitivity": "personal",
    "offline": "server_only"

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, Bell, FileText, LogOut, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, BellOff, Bell, FileText, LogOut, Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { randomUuid, unwrap, type ChatMessage, type ConversationItem } from "@aarogyam/api-client";
@@ -23,7 +23,8 @@ const kb = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / (1024 
 export function ChatTab() {
   const { api, access } = useClinic();
   const queryClient = useQueryClient();
-  const conversations = useConversations(true);
+  const [showArchived, setShowArchived] = useState(false);
+  const conversations = useConversations(true, showArchived);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   // The clinic-wide channel comes first; the order from the server holds for the rest.
@@ -51,9 +52,14 @@ export function ChatTab() {
       <MkCard
         title="Conversations"
         action={
-          <button type="button" className="ms-link" aria-expanded={creating} onClick={() => { setCreating((v) => !v); }}>
-            <Plus aria-hidden="true" size={14} /> New chat
-          </button>
+          <span className="ms-actions">
+            <button type="button" className="ms-link" aria-pressed={showArchived} onClick={() => { setShowArchived((v) => !v); }}>
+              <Archive aria-hidden="true" size={14} /> {showArchived ? "Hide archived" : "Show archived"}
+            </button>
+            <button type="button" className="ms-link" aria-expanded={creating} onClick={() => { setCreating((v) => !v); }}>
+              <Plus aria-hidden="true" size={14} /> New chat
+            </button>
+          </span>
         }
       >
         {creating ? (
@@ -81,6 +87,7 @@ export function ChatTab() {
             <li key={c.id}>
               <button type="button" className="ms-conv" aria-current={c.id === openId ? "true" : undefined} onClick={() => { setOpenId(c.id); }}>
                 <span className="ms-conv-title">{titleOf(c)}</span>
+                {c.archived_at == null ? null : <span className="ms-tag">Archived</span>}
                 {c.muted ? <BellOff aria-label="Muted" size={13} /> : null}
                 {c.unread > 0 ? (
                   <span className="ms-unread" aria-label={`${String(c.unread)} unread`}>
@@ -104,6 +111,7 @@ export function ChatTab() {
           onMute={() => { mute.mutate({ id: open.id, muted: !open.muted }); }}
           onLeave={() => { leave.mutate(open.id); }}
           onRead={refresh}
+          onChanged={refresh}
           error={mute.error ?? leave.error}
         />
       )}
@@ -116,12 +124,14 @@ function Thread({
   onMute,
   onLeave,
   onRead,
+  onChanged,
   error,
 }: {
   conversation: ConversationItem;
   onMute: () => void;
   onLeave: () => void;
   onRead: () => Promise<unknown>;
+  onChanged: () => Promise<unknown>;
   error: unknown;
 }) {
   const { api, session, access, can } = useClinic();
@@ -132,6 +142,9 @@ function Thread({
   // The first page comes from the query; what arrives later (polls, our own sends) is kept beside it and merged.
   const [later, setLater] = useState<ChatMessage[]>([]);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // The new name while renaming; null when not.
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const renameId = useId();
   const [sendError, setSendError] = useState<string | null>(null);
   // A chosen file waits here until Send, so what is typed goes with it as its caption.
   const [staged, setStaged] = useState<File | null>(null);
@@ -263,6 +276,18 @@ function Thread({
   );
   const title = titleOf(conversation);
   const group = conversation.kind === "group";
+  const archived = conversation.archived_at != null;
+  // The API lets a group admin (its creator starts as one) or a settings manager rename or archive it.
+  const canEdit = group && (conversation.role === "admin" || can("settings.manage"));
+  const edit = useMutation({
+    mutationFn: (input: { title?: string; archived?: boolean }) => unwrap(api.editConversation(id, input)),
+    onSuccess: () => {
+      setRenaming(null);
+      void queryClient.invalidateQueries({ queryKey: ["messages", access.org_id, "conversation", id] });
+      return onChanged();
+    },
+  });
+  const newName = renaming?.trim() ?? "";
   const notice = detail.data?.pinned_notice;
 
   return (
@@ -274,6 +299,16 @@ function Thread({
           <button type="button" className="ms-link" aria-pressed={conversation.muted} onClick={onMute}>
             {conversation.muted ? <Bell aria-hidden="true" size={14} /> : <BellOff aria-hidden="true" size={14} />} {conversation.muted ? "Unmute" : "Mute"}
           </button>
+          {canEdit ? (
+            <>
+              <button type="button" className="ms-link" aria-expanded={renaming !== null} onClick={() => { setRenaming(renaming === null ? title : null); }}>
+                <Pencil aria-hidden="true" size={14} /> Rename
+              </button>
+              <button type="button" className="ms-link" disabled={edit.isPending} onClick={() => { edit.mutate({ archived: !archived }); }}>
+                {archived ? <ArchiveRestore aria-hidden="true" size={14} /> : <Archive aria-hidden="true" size={14} />} {archived ? "Unarchive" : "Archive"}
+              </button>
+            </>
+          ) : null}
           {group ? (
             <button type="button" className="ms-link" onClick={() => { setConfirmLeave(true); }}>
               <LogOut aria-hidden="true" size={14} /> Leave
@@ -293,6 +328,29 @@ function Thread({
           </button>
         </p>
       ) : null}
+      {renaming === null ? null : (
+        <form
+          className="ms-rename"
+          aria-label={`Rename ${title}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (newName !== "") edit.mutate({ title: newName });
+          }}
+        >
+          <label className="mk-flabel" htmlFor={renameId}>
+            Group name
+          </label>
+          <input id={renameId} className="mk-tin" maxLength={80} value={renaming} onChange={(e) => { setRenaming(e.target.value); }} />
+          <button type="submit" className="mk-btn mk-btn-primary" disabled={newName === "" || edit.isPending}>
+            {edit.isPending ? "Saving…" : "Save name"}
+          </button>
+          <button type="button" className="ms-link" onClick={() => { setRenaming(null); }}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {archived ? <p className="mk-hint">This group is archived: nobody can post until it is unarchived.</p> : null}
+      {edit.isError ? <p role="alert" className="ms-error">{why(edit.error)}</p> : null}
       {error != null ? <p role="alert" className="ms-error">{why(error)}</p> : null}
       {first.isPending ? <p className="mk-hint">Loading messages…</p> : null}
       {first.isError ? (
@@ -344,7 +402,7 @@ function Thread({
         }}
         {...(canNotice ? { flagOption: { label: "Post as notice", hint: "Pinned at the top for everyone in this chat" } } : {})}
         onAttach={() => { fileInput.current?.click(); }}
-        disabled={!loaded}
+        disabled={!loaded || archived}
         maxLength={4000}
         placeholder={`Message ${title}`}
         labels={{ message: `Message ${title}`, send: "Send message" }}

@@ -992,7 +992,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Renames a group, or archives or unarchives it. Only a group admin (its creator starts as
+         *     one), or a member holding `settings.manage`, may.
+         */
+        patch: operations["editConversation"];
         trace?: never;
     };
     "/api/v1/conversations/{id}/attachments": {
@@ -3295,6 +3299,83 @@ export interface paths {
         put?: never;
         /** Ends an active link: the record leaves the patient's app. */
         post: operations["revokePatientLinkByClinic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patient-threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The clinic's patient conversations on `WhatsApp`, unread first, then the latest. Threads of
+         *     patients outside the role's reach are left out; unmatched numbers are always shown.
+         */
+        get: operations["listPatientThreads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patient-threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One conversation and its latest messages. Doesn't mark it read. */
+        get: operations["getPatientThread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patient-threads/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks the conversation read for the whole desk. */
+        post: operations["readPatientThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patient-threads/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues a free-form `WhatsApp` reply to the thread's patient and returns the thread (marked
+         *     read). Allowed only within 24 hours of the patient's last message; outside it, `409
+         *     window_closed`: send an approved template from Messages instead. A thread that names no
+         *     patient is `409 thread_unmatched`. The outbox job sends it after the usual checks (consent
+         *     for care messages, opt-outs).
+         */
+        post: operations["replyPatientThread"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6974,8 +7055,10 @@ export interface paths {
         /**
          * Meta's `WhatsApp` events, signed with the app secret (`X-Hub-Signature-256: sha256=<hex>`
          *     over the raw body; 1 MB cap). Records statuses (sent, delivered, read, failed; each once, in
-         *     any order), template reviews, and STOP replies (the sender opts out of `WhatsApp`); every
-         *     other inbound message is dropped unread. Answers 200 for every authentic request.
+         *     any order), template reviews, STOP replies (the sender opts out of `WhatsApp`), and every
+         *     inbound message into the patient thread of the clinic it is for (its own number, else the
+         *     clinic quoted or that last wrote to the phone in 30 days; none, and it is dropped). Answers
+         *     200 for every authentic request.
          */
         post: operations["whatsappWebhook"];
         delete?: never;
@@ -9783,6 +9866,16 @@ export interface components {
             title: string;
             /** @description The clinic day (`YYYY-MM-DD`). */
             visited_on: string;
+        };
+        /** @description A change to a group; give either field or both. */
+        EditGroup: {
+            /**
+             * @description `true` archives the group (no new messages, out of the default list); `false` brings it
+             *     back.
+             */
+            archived?: boolean | null;
+            /** @description A new title: 1 to 80 characters on one line. */
+            title?: string | null;
         };
         /** @description Why a record is being marked entered in error. */
         EnteredInError: {
@@ -12737,6 +12830,13 @@ export interface components {
              */
             value?: number | null;
         };
+        /** @description A free-form reply. */
+        NewPatientThreadReply: {
+            /** @description 1 to 4096 characters. */
+            body: string;
+            /** @description Chosen by the client; sending it again after a lost answer queues nothing twice. */
+            client_id: string;
+        };
         /**
          * @description A payment to record. Send an `Idempotency-Key` header (a UUID per payment form); a retry
          *     with the same key returns the first payment instead of recording another.
@@ -14444,6 +14544,78 @@ export interface components {
         PatientSessionList: {
             /** @description Live sessions, most recently used first, at most 50. */
             items: components["schemas"]["PatientSession"][];
+        };
+        /** @description A conversation with one phone, as the inbox lists it. */
+        PatientThread: {
+            /** @description Whether a free-form reply may be sent now: a patient is linked and the window is open. */
+            can_reply: boolean;
+            /** @description The name on their `WhatsApp` profile. */
+            contact_name?: string | null;
+            /** @description Identifier. */
+            id: string;
+            /** @description The last message's text, cut to 120 characters (lists only). */
+            last_body?: string | null;
+            /** @description The last message's kind: `text`, `image`... (lists only). */
+            last_content_kind?: string | null;
+            /** @description The last message's direction, `inbound` or `outbound` (lists only). */
+            last_direction?: string | null;
+            /** @description The patient's last message (RFC 3339). */
+            last_inbound_at?: string | null;
+            /** @description The last message either way (RFC 3339). */
+            last_message_at: string;
+            /** @description The patient, when exactly one patient of the clinic has the number; else unmatched. */
+            patient_id?: string | null;
+            /** @description Their name. */
+            patient_name?: string | null;
+            /** @description Their clinic number (`SC-1042`). */
+            patient_number?: string | null;
+            /** @description The patient's `WhatsApp` number, E.164. */
+            phone: string;
+            /** @description Until when a free-form reply may be sent (RFC 3339); none when the patient never wrote. */
+            reply_open_until?: string | null;
+            /**
+             * Format: int32
+             * @description Inbound messages since the desk last read it.
+             */
+            unread_count: number;
+        };
+        /** @description A thread and its latest messages. */
+        PatientThreadDetail: {
+            /** @description Up to the latest 200 messages, oldest first. */
+            messages: components["schemas"]["PatientThreadMessage"][];
+            /** @description The thread. */
+            thread: components["schemas"]["PatientThread"];
+        };
+        /** @description The inbox. */
+        PatientThreadList: {
+            /** @description Up to 100 threads, unread first, then the latest. */
+            items: components["schemas"]["PatientThread"][];
+            /** @description Threads with unread messages among them. */
+            unread_threads: number;
+        };
+        /** @description One message in a thread. */
+        PatientThreadMessage: {
+            /** @description The text or caption. */
+            body?: string | null;
+            /**
+             * @description `text`, `image`, `audio`, `video`, `document`, `sticker`, `location`, `contacts`,
+             *     `button`, `interactive`, `reaction` or `other`. Media itself isn't kept, only a caption.
+             */
+            content_kind: string;
+            /** @description What `WhatsApp` last reported about a reply: `delivered`, `read`, `failed`. */
+            delivery?: string | null;
+            /** @description `inbound` (from the patient) or `outbound` (a reply). */
+            direction: string;
+            /** @description Identifier. */
+            id: string;
+            /** @description When it was sent (RFC 3339). */
+            sent_at: string;
+            /** @description Who replied. */
+            sent_by_name?: string | null;
+            /** @description Why a reply was skipped: `no_consent`, `opted_out`, `channel_disabled`... */
+            skip_reason?: string | null;
+            /** @description A reply's queue status: `queued`, `sending`, `sent`, `failed` or `skipped`. */
+            status?: string | null;
         };
         /** @description What a patient sees of one visit. */
         PatientVisitSummary: {
@@ -21630,6 +21802,8 @@ export interface operations {
             query?: {
                 /** @description 1 to 100 (default 50) */
                 limit?: number;
+                /** @description Also list archived groups (default false) */
+                include_archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -21758,6 +21932,66 @@ export interface operations {
             };
             /** @description No such conversation the caller is in */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    editConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The group */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditGroup"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A bad title, or nothing to change */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks chat.use, or the caller is neither a group admin nor holds settings.manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such conversation the caller is in */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A direct conversation or a channel */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28753,6 +28987,192 @@ export interface operations {
             };
             /** @description No active link with this id in this clinic */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPatientThreads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientThreadList"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks messages.send */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a clinic, or not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPatientThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The thread */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientThreadDetail"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks messages.send */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such thread in this clinic, or its patient is out of the role's reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readPatientThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The thread */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks messages.send */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such thread in this clinic, or its patient is out of the role's reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replyPatientThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The thread */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPatientThreadReply"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientThreadDetail"];
+                };
+            };
+            /** @description An empty or too long text, or a bad client_id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks messages.send */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such thread in this clinic, or its patient is out of the role's reach */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `window_closed` (use a template) or `thread_unmatched` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

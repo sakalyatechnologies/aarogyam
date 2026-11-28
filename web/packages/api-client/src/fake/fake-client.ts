@@ -101,6 +101,7 @@ import { QUICK_PICKS } from "./quick-picks.js";
 import { buildPage, checkChanges, cleanContent, isPhotoKind, parseDomain, photosOf, siteOf, wirePhoto, wireSettings, type FakePhoto } from "./website.js";
 import { createRandom, fakeUuid } from "./random.js";
 import * as M from "./messaging.js";
+import * as PT from "./patient-threads.js";
 import { CLINIC_STEPS, MEMBER_STEPS, applySetup, setupOf, wireSetup } from "./setup.js";
 import { MAX_PO_LINES, parseStockCsv, type FakeImportRow, type FakePoLine, type FakePurchaseOrder } from "./purchasing.js";
 import {
@@ -6420,8 +6421,15 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
         respond(S.campaign, opts?.signal, async () => withWho("campaigns.manage", (who) => M.scheduleCampaign(state, who, id, input, clock()))),
       cancelCampaign: (id, opts) =>
         respond(S.campaign, opts?.signal, async () => withWho("campaigns.manage", (who) => M.cancelCampaign(state, who, id, clock()))),
-      listConversations: (limit, opts) =>
-        respond(S.conversationList, opts?.signal, async () => withWho("chat.use", (who) => M.listConversations(state, who, clock(), limit))),
+      listConversations: (limit, opts, query) =>
+        respond(S.conversationList, opts?.signal, async () => withWho("chat.use", (who) => M.listConversations(state, who, clock(), limit, query?.include_archived === true))),
+      editConversation: (id, input, opts) =>
+        respond(S.voidResponse, opts?.signal, async () => {
+          const caller = await inClinic("chat.use");
+          if (!isCaller(caller)) return caller;
+          const manager = hasPermission(caller.membership.role.permissions, "settings.manage");
+          return withWho("chat.use", (who) => M.editConversation(state, who, id, input, clock(), manager));
+        }),
       getConversation: (id, opts) =>
         respond(S.conversation, opts?.signal, async () => withWho("chat.use", (who) => M.getConversation(state, who, id))),
       postChatAttachment: (id, form, opts) =>
@@ -6430,6 +6438,14 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
         respond(S.downloadLink, opts?.signal, async () => withWho("chat.use", (who) => M.chatAttachmentLink(state, who, id, clock()))),
       getMessageStats: (opts) =>
         respond(S.messageStats, opts?.signal, async () => withWho("messages.send", (who) => M.messageStats(state, who, clock()))),
+      listPatientThreads: (opts) =>
+        respond(S.patientThreadList, opts?.signal, async () => withWho("messages.send", (who) => PT.listPatientThreads(state, who, clock()))),
+      getPatientThread: (id, opts) =>
+        respond(S.patientThreadDetail, opts?.signal, async () => withWho("messages.send", (who) => PT.getPatientThread(state, who, id, clock()))),
+      replyPatientThread: (id, input, opts) =>
+        respond(S.patientThreadDetail, opts?.signal, async () => withWho("messages.send", (who) => PT.replyPatientThread(state, who, id, input, clock()))),
+      readPatientThread: (id, opts) =>
+        respond(S.voidResponse, opts?.signal, async () => withWho("messages.send", (who) => PT.readPatientThread(state, who, id, clock()))),
       startConversation: (input, opts) =>
         respond(S.conversationStarted, opts?.signal, async () =>
           withWho("chat.use", (who) => {

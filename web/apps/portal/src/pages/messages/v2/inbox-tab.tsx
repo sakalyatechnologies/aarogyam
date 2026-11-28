@@ -4,12 +4,23 @@ import { Link } from "react-router";
 import { Pills } from "@sakalya/ui";
 
 import { Empty, MkCard, Tag } from "../../../components/mk/index.js";
+import { PatientThreadsCard } from "./patient-threads.js";
 import { useInbox, why } from "./queries.js";
 
 const WHEN = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /** Booking requests waiting for the clinic: reminders for everyone who handles the appointment, escalations for the owners. */
-export function InboxTab() {
+/** The Inbox: patients' WhatsApp conversations (for those who message patients), then booking requests (for those who see appointments). */
+export function InboxTab({ threads, bookings }: { threads: boolean; bookings: boolean }) {
+  return (
+    <div className="ms-inbox">
+      {threads ? <PatientThreadsCard /> : null}
+      {bookings ? <BookingRequests /> : null}
+    </div>
+  );
+}
+
+function BookingRequests() {
   const [filter, setFilter] = useState<"open" | "all">("open");
   const inbox = useInbox(filter === "open", true);
   return (

@@ -48,6 +48,10 @@ pub enum Event {
     ContactOptedOut,
     /// A provider's webhook reported on a message.
     MessageEventReceived,
+    /// A patient's `WhatsApp` message was stored in a thread.
+    PatientThreadReceived,
+    /// Staff replied in a patient thread (queued).
+    PatientThreadReplied,
     /// Staff were reminded of a booking request nobody had answered.
     BookingReminded,
     /// The owners were told of a booking request still unanswered after the reminder.
@@ -307,6 +311,8 @@ impl Event {
             Self::MessagesQueued => "messages.queued",
             Self::ContactOptedOut => "contact.opted_out",
             Self::MessageEventReceived => "message.event_received",
+            Self::PatientThreadReceived => "patient_thread.received",
+            Self::PatientThreadReplied => "patient_thread.replied",
             Self::HandoffCreated => "handoff.created",
             Self::HandoffRedeemed => "handoff.redeemed",
             Self::HandoffRefused => "handoff.refused",

@@ -21,6 +21,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use aarogyam_app::push as recipients;
+use aarogyam_dal::chat as chat_dal;
 use aarogyam_dal::devices::{self as dal, Device};
 use aarogyam_domain::device::DevicePlatform;
 use aarogyam_domain::ids::ClinicId;
@@ -57,6 +58,10 @@ const BATCH: i32 = 200;
 /// The portal path of a notification with none. Reminders and escalations are about booking
 /// requests, which carry no `href` in the feed either.
 const NO_HREF: &str = "";
+/// The kind of a push about new staff chat messages; its `id` is the conversation.
+pub const CHAT_KIND: &str = "chat_message";
+/// Where a chat push opens in the portal.
+const CHAT_HREF: &str = "/messages";
 
 /// What a push says: IDs and kind codes only.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -513,6 +518,40 @@ impl Push {
         for (org_id, rows) in by_clinic {
             self.push_clinic(db, org_id, rows, &mut down, &mut report)
                 .await;
+        }
+        Ok(report)
+    }
+
+    /// The chat step: claims staff chat messages of the last 30 minutes not pushed yet and pushes
+    /// once per conversation to the staff devices of its members, leaving out the author, those
+    /// who muted it and archived groups (`app.claim_chat_push`). The payload is the kind
+    /// `chat_message`, the clinic and the conversation id: never the text, a name or the group's
+    /// title (the app shows "New team message").
+    ///
+    /// # Errors
+    /// [`DbError`] when the database fails; messages already marked stay marked.
+    pub async fn run_chat(&self, db: &Db, now: OffsetDateTime) -> Result<PushReport, DbError> {
+        let claimed = chat_dal::claim_push(db.pool(), now, BATCH).await?;
+        let mut report = PushReport {
+            claimed: claimed.len(),
+            ..PushReport::default()
+        };
+        if !self.enabled() {
+            return Ok(report);
+        }
+        let mut down = Down::default();
+        for row in claimed {
+            let devices = dal::push_devices(db.pool(), &row.user_ids).await?;
+            let message = PushMessage {
+                kind: CHAT_KIND.to_owned(),
+                org_id: row.org_id,
+                id: row.conversation_id,
+                href: CHAT_HREF.to_owned(),
+            };
+            for device in &devices {
+                self.send(db, device, &message, &mut down, &mut report)
+                    .await;
+            }
         }
         Ok(report)
     }

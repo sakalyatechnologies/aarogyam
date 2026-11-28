@@ -51,7 +51,7 @@ import type { MyTasks, NewSterilisationCycle, SterilisationCycle, SterilisationC
 import type { CompleteTask, NewTask, TaskChange } from "./contract.js";
 import type { CheckedIn, CheckInRequest, DuplicateList, MergeRequest, Merged } from "./schemas.js";
 import type { ImportChoices, ImportSession, ImportSessionId, IncompleteList, PatientGapId, SmartImportResult } from "./schemas.js";
-import type { Conversation, LabReminders, LabRemindersRequest, MessageStats } from "./schemas.js";
+import type { Conversation, LabReminders, LabRemindersRequest, MessageStats, NewPatientThreadReply, PatientThreadDetail, PatientThreadList } from "./schemas.js";
 import type { Allergy, FamilyLink, FamilyList, NewFamilyLink, ConsentLink, ConsentRequestInput, ConsentRequested, ConsentSigned, LabBalance, LabContact, LabContactLogEntry, LabContactValues, LabOrder, LabOrderChanges, LabOrderItemChanges, NewLabOrderItem, LabOrderList, LabOrderState, LabOrderStatusChange, LabPayment, LabPaymentList, LabReminderQueued, LabVendor, LabVendorList, LabVendorValues, MonthSummary, NewLabOrder, NewLabPayment, OpenLabOrderPage, PatientsSummary, PhoneMatchPage, QuickPicks, SignConsentInput, StartedVisit, WalkIn, WalkInRequest, ConflictPolicy, ConflictPolicyChange, MoveAppointment } from "./schemas.js";
 import type {
   AcceptInvitation,
@@ -645,8 +645,18 @@ export interface ApiClient {
   cancelCampaign(id: string, options?: RequestOptions): Promise<ApiResult<Campaign>>;
   /** Clinic host: this month's message numbers (sent, delivered and its share, failed, skipped, opt-outs), per channel too. Needs `messages.send`. */
   getMessageStats(options?: RequestOptions): Promise<ApiResult<MessageStats>>;
-  /** Clinic host: the caller's conversations with unread counts. Needs `chat.use`. */
-  listConversations(limit?: number, options?: RequestOptions): Promise<ApiResult<ConversationList>>;
+  /** Clinic host: patients' WhatsApp conversations, unread first, then the latest. Needs `messages.send`. */
+  listPatientThreads(options?: RequestOptions): Promise<ApiResult<PatientThreadList>>;
+  /** Clinic host: one conversation and its latest messages, oldest first; doesn't mark it read. Needs `messages.send`. */
+  getPatientThread(id: string, options?: RequestOptions): Promise<ApiResult<PatientThreadDetail>>;
+  /** Clinic host: queues a free-form WhatsApp reply, allowed only within 24 hours of the patient's last message (else `409 window_closed`: send a template; `409 thread_unmatched` when no patient is linked). Repeating a `client_id` queues nothing twice. Needs `messages.send`. */
+  replyPatientThread(id: string, input: NewPatientThreadReply, options?: RequestOptions): Promise<ApiResult<PatientThreadDetail>>;
+  /** Clinic host: marks a conversation read for the whole desk. Needs `messages.send`. */
+  readPatientThread(id: string, options?: RequestOptions): Promise<ApiResult<void>>;
+  /** Clinic host: the caller's conversations with unread counts; archived groups only with `include_archived`. Needs `chat.use`. */
+  listConversations(limit?: number, options?: RequestOptions, query?: { include_archived?: boolean }): Promise<ApiResult<ConversationList>>;
+  /** Clinic host: renames a group, or archives (no new messages, out of the default list) or unarchives it. A group admin or `settings.manage`. Needs `chat.use`. */
+  editConversation(id: string, input: C.EditConversation, options?: RequestOptions): Promise<ApiResult<void>>;
   /** Clinic host: one conversation with its members and its pinned notice (a channel such as Everyone has `kind: "channel"`). Needs `chat.use`. */
   getConversation(id: string, options?: RequestOptions): Promise<ApiResult<Conversation>>;
   /** Clinic host: posts a message with a file (a `FormData` with `client_id`, `file` of at most 5 MB as JPEG, PNG or PDF, and an optional `body`); repeating the `client_id` with the same file returns the same message. Needs `chat.use`. */

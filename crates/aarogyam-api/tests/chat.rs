@@ -1,6 +1,8 @@
 //! Staff chat on a real database: direct conversations are one per pair, only active members
 //! see a conversation (through the API and directly under row-level security), cursors page,
 //! unread counts and badges add up, and patient references stay within reach and are logged.
+//! Groups are renamed and archived by their admins or a settings manager; old messages are
+//! purged; new ones are claimed for push without the author or those who muted the chat.
 #![expect(
     clippy::unwrap_used,
     reason = "tests fail loudly instead of returning errors"
@@ -675,5 +677,247 @@ async fn a_group_holds_at_most_100_members_in_the_database() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{value}");
+    app.finish().await;
+}
+async fn patch(app: &TestApp, host: &str, token: &str, id: &str, body: Value) -> StatusCode {
+    let (status, _) = app
+        .send(
+            Method::PATCH,
+            host,
+            &format!("/api/v1/conversations/{id}"),
+            Some(token),
+            Some(body),
+        )
+        .await;
+    status
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_group_is_renamed_and_archived_by_an_admin_or_a_settings_manager() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let arun = app.token(ALPHA_ASSISTANT);
+    let farah = app.token(ALPHA_FRONT_DESK);
+    let asha_id = membership(&app, ALPHA, &owner, "Asha Owner").await;
+    let farah_id = membership(&app, ALPHA, &owner, "Farah Desk").await;
+    // Arun (no settings.manage) starts it and so is its admin; Farah is only a member.
+    let group = json!({ "kind": "group", "title": "Lab runs", "member_ids": [asha_id, farah_id] });
+    let (status, id) = start(&app, &arun, group).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let rename = |title: &str| json!({ "title": title });
+    assert_eq!(
+        patch(&app, ALPHA, &farah, &id, rename("Mine")).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        patch(&app, ALPHA, &arun, &id, rename(" Lab and stock ")).await,
+        StatusCode::NO_CONTENT
+    );
+    // The owner holds settings.manage.
+    assert_eq!(
+        patch(&app, ALPHA, &owner, &id, rename("Lab")).await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, detail) = get(&app, &farah, &format!("/api/v1/conversations/{id}")).await;
+    assert_eq!(detail["title"], "Lab");
+    assert_eq!(
+        patch(&app, ALPHA, &arun, &id, rename("  ")).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        patch(&app, ALPHA, &arun, &id, json!({})).await,
+        StatusCode::BAD_REQUEST
+    );
+
+    // Archived: out of the default list, no new messages, back on unarchiving.
+    assert_eq!(
+        patch(&app, ALPHA, &arun, &id, json!({ "archived": true })).await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, list) = get(&app, &farah, "/api/v1/conversations").await;
+    assert_eq!(ids(&list), Vec::<String>::new());
+    let (_, list) = get(&app, &farah, "/api/v1/conversations?include_archived=true").await;
+    assert_eq!(ids(&list), std::slice::from_ref(&id));
+    let archived = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id.as_str())
+        .unwrap();
+    assert!(archived["archived_at"].is_string());
+    let hello = json!({ "client_id": Uuid::now_v7(), "body": "hello" });
+    assert_eq!(post(&app, &farah, &id, hello).await.0, StatusCode::CONFLICT);
+    assert_eq!(
+        patch(&app, ALPHA, &owner, &id, json!({ "archived": false })).await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, list) = get(&app, &farah, "/api/v1/conversations").await;
+    assert_eq!(ids(&list), std::slice::from_ref(&id));
+
+    // Another clinic, and staff outside the group, get 404; a direct chat or channel is 409.
+    let beta = app.token(BETA_OWNER);
+    assert_eq!(
+        patch(&app, BETA, &beta, &id, rename("Theirs")).await,
+        StatusCode::NOT_FOUND
+    );
+    let (status, direct) = start(
+        &app,
+        &owner,
+        json!({ "kind": "direct", "membership_id": farah_id }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        patch(&app, ALPHA, &owner, &direct, json!({ "archived": true })).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        patch(&app, ALPHA, &arun, &direct, rename("x")).await,
+        StatusCode::NOT_FOUND
+    );
+    let (_, mine) = get(&app, &owner, "/api/v1/conversations").await;
+    let channel = mine["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "channel")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        patch(&app, ALPHA, &owner, &channel, rename("All")).await,
+        StatusCode::CONFLICT
+    );
+    // Without chat.use: refused.
+    assert_eq!(
+        patch(&app, ALPHA, &app.token(ALPHA_NOTHING), &id, rename("x")).await,
+        StatusCode::FORBIDDEN
+    );
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn old_chat_messages_are_purged_and_unread_counts_hold() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let arun = app.token(ALPHA_ASSISTANT);
+    let arun_id = membership(&app, ALPHA, &owner, "Arun Assistant").await;
+    let group = json!({ "kind": "group", "title": "Old news", "member_ids": [arun_id] });
+    let (_, id) = start(&app, &owner, group).await;
+    let first = say(&app, &owner, &id, "one").await;
+    let second = say(&app, &owner, &id, "two").await;
+    let third = say(&app, &owner, &id, "three").await;
+    let (status, _) = app
+        .send(
+            Method::POST,
+            ALPHA,
+            &format!("/api/v1/conversations/{id}/read"),
+            Some(&arun),
+            Some(json!({ "message_id": second })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    // The first two are 400 days old.
+    sqlx::query("alter table aarogyam.chat_messages disable trigger set_row_meta")
+        .execute(&app.owner)
+        .await
+        .unwrap();
+    sqlx::query(
+        "update aarogyam.chat_messages set created_at = now() - interval '400 days'
+         where id = any ($1::uuid[])",
+    )
+    .bind(vec![
+        first.parse::<Uuid>().unwrap(),
+        second.parse::<Uuid>().unwrap(),
+    ])
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    sqlx::query("alter table aarogyam.chat_messages enable trigger set_row_meta")
+        .execute(&app.owner)
+        .await
+        .unwrap();
+
+    let now = time::OffsetDateTime::now_utc();
+    let deleted = aarogyam_notify::purge_chat_messages(&app.api_db(), now)
+        .await
+        .unwrap();
+    assert_eq!(deleted, 2);
+    let (_, page) = get(&app, &arun, &format!("/api/v1/conversations/{id}/messages")).await;
+    let left: Vec<&str> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(left, vec![third.as_str()]);
+    let (_, list) = get(&app, &arun, "/api/v1/conversations").await;
+    let item = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id.as_str())
+        .unwrap();
+    assert_eq!(item["unread"], 1, "the read pointer moved, the count held");
+    assert_eq!(
+        aarogyam_notify::purge_chat_messages(&app.api_db(), now)
+            .await
+            .unwrap(),
+        0
+    );
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn new_chat_messages_are_claimed_for_push_without_the_author_or_muted_members() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let farah = app.token(ALPHA_FRONT_DESK);
+    let arun_id = membership(&app, ALPHA, &owner, "Arun Assistant").await;
+    let farah_id = membership(&app, ALPHA, &owner, "Farah Desk").await;
+    let group = json!({ "kind": "group", "title": "Pushy", "member_ids": [arun_id, farah_id] });
+    let (_, id) = start(&app, &owner, group).await;
+    let (status, _) = app
+        .send(
+            Method::PUT,
+            ALPHA,
+            &format!("/api/v1/conversations/{id}/mute"),
+            Some(&farah),
+            Some(json!({ "muted": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    say(&app, &owner, &id, "first").await;
+    say(&app, &owner, &id, "second").await;
+
+    let now = time::OffsetDateTime::now_utc();
+    let db = app.api_db();
+    let claimed = aarogyam_dal::chat::claim_push(db.pool(), now, 200)
+        .await
+        .unwrap();
+    let ours: Vec<_> = claimed
+        .iter()
+        .filter(|row| row.conversation_id.to_string() == id)
+        .collect();
+    assert_eq!(ours.len(), 1, "one push per conversation");
+    assert_eq!(ours[0].user_ids, vec![ARUN_USER]);
+    assert!(
+        aarogyam_dal::chat::claim_push(db.pool(), now, 200)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // With no provider the step still claims, and sends nothing.
+    say(&app, &owner, &id, "third").await;
+    let report = aarogyam_notify::Push::off()
+        .run_chat(&db, time::OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    assert_eq!((report.claimed, report.sent), (1, 0));
     app.finish().await;
 }

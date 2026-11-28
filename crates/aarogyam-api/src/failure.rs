@@ -227,6 +227,9 @@ impl From<AppError> for ApiFailure {
                 "id_conflict",
                 "That id is already used by a different record.",
             )),
+            AppError::ThreadRefused(refusal) => {
+                Self::Error(ApiError::conflict(refusal.code(), refusal.to_string()))
+            }
             AppError::MessageRefused(refusal) => {
                 Self::Error(ApiError::conflict(refusal.code(), refusal.to_string()))
             }

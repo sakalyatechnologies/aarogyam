@@ -1,0 +1,120 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select tm.id, tm.direction, tm.content_kind, tm.body as \"body?\", tm.sent_at,\n                  coalesce(ms.display_name, u.display_name) as \"sent_by_name?\",\n                  q.status as \"status?\", q.skip_reason as \"skip_reason?\",\n                  q.delivery as \"delivery?\"\n           from aarogyam.patient_thread_messages tm\n           left join aarogyam.memberships ms on ms.org_id = tm.org_id and ms.id = tm.sent_by\n           left join aarogyam.users u on u.id = ms.user_id\n           left join aarogyam.messages q on q.org_id = tm.org_id and q.id = tm.message_id\n           where tm.thread_id = $1\n           order by tm.sent_at desc, tm.id desc\n           limit $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "direction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "direction"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "content_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "content_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "sent_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patient_thread_messages",
+            "name": "sent_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "sent_by_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.messages",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "skip_reason?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.messages",
+            "name": "skip_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "delivery?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.messages",
+            "name": "delivery"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "c80c875c26936c7baa3228f8272f1332f0c1775631e597042b5d0f802bcc12ca"
+}

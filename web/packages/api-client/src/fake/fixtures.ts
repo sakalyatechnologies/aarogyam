@@ -836,6 +836,9 @@ export interface Fixtures {
   audiences?: import("./messaging.js").FakeAudience[];
   campaigns?: import("./messaging.js").FakeCampaign[];
   previewTokens?: Record<string, import("./messaging.js").FakePreviewToken>;
+  /** Patients' WhatsApp conversations, two demo ones per clinic made on first look (see `patient-threads.ts`). */
+  patientThreads?: import("./patient-threads.js").FakePatientThread[];
+  patientThreadsSeeded?: string[];
   /** Staff time off and the clinics' staff-operations settings, made on first use (see `time-off.ts`). */
   timeOff?: import("./time-off.js").FakeTimeOff[];
   staffOps?: import("./time-off.js").FakeStaffOps[];

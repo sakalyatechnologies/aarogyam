@@ -152,7 +152,7 @@ struct MainTabs: View {
                     }
                 }
                 .barAction(nav.action, walkIn: $walkIn, addExpense: $addExpense, permissions: clinic.permissions)
-                .homeBarIcons(permissions: clinic.permissions, onBook: { walkIn = true }, onQR: { qrTab = .checkIn; patientQR = true })
+                .homeBarIcons(onQR: { qrTab = .checkIn; patientQR = true })
                 .brandMark(onTap: goHome)
                 .patientDestination(graph: graph, clinic: clinic)
                 .navigationDestination(item: $todayVisit) { VisitScreen(graph: graph, clinic: clinic, route: $0) }

@@ -88,7 +88,6 @@
     <string name="checkin_in_line">%1$s: %2$s</string>
     <string name="address_change">बदलें</string>
     <string name="pqr_title">रोगी QR</string>
-    <string name="pqr_book_action">बुक करें</string>
     <string name="pqr_tab_checkin">चेक-इन</string>
     <string name="pqr_tab_book">अपॉइंटमेंट बुक करें</string>
     <string name="pqr_checkin_about">क्लिनिक में मौजूद मरीज़ों के लिए. वे स्कैन करते हैं, अपना विवरण भरते हैं, और आपके स्वीकार करने के लिए प्रतीक्षा में दिखते हैं.</string>

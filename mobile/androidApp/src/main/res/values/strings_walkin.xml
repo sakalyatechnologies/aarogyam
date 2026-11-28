@@ -87,7 +87,6 @@
     <string name="checkin_in_line">%1$s: %2$s</string>
     <string name="address_change">Change</string>
     <string name="pqr_title">Patient QR</string>
-    <string name="pqr_book_action">Book</string>
     <string name="pqr_tab_checkin">Check in</string>
     <string name="pqr_tab_book">Book appointment</string>
     <string name="pqr_checkin_about">For patients at the clinic now. They scan, fill in their details, and appear on Waiting for you to accept.</string>

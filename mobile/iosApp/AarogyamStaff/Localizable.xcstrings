@@ -9434,29 +9434,6 @@
         }
       }
     },
-    "home.book.title": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Book"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "बुक करें"
-          }
-        },
-        "mr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "बुक करा"
-          }
-        }
-      }
-    },
     "pqr.tab.checkin": {
       "extractionState": "manual",
       "localizations": {

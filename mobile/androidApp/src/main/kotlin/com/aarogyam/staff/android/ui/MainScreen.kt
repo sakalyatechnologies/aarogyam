@@ -191,7 +191,6 @@ private fun TabContent(
                     onTab(Tab.Schedule)
                 },
                 onAddExpense = nav::openExpenses,
-                onWalkIn = onWalkIn,
             )
         }
 

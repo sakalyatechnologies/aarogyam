@@ -43,7 +43,6 @@ import com.aarogyam.staff.nav.Home
 import com.aarogyam.staff.nav.homeChoiceOf
 import com.aarogyam.staff.nav.showsTasksOnHome
 import com.aarogyam.staff.pollWhileInFront
-import com.aarogyam.staff.settings.PatientQr
 import com.aarogyam.staff.settings.PatientQrTab
 
 /** What the Today tab shows, decided from permissions alone (iOS `TodayV10Logic`). */
@@ -71,12 +70,10 @@ fun TodayTab(
     onOpenSchedule: () -> Unit,
     onOpenOnline: () -> Unit,
     onAddExpense: () -> Unit,
-    onWalkIn: () -> Unit,
 ) {
     var notifications by rememberSaveable { mutableStateOf(false) }
     var tasksOpen by rememberSaveable { mutableStateOf(false) }
     var qr by rememberSaveable { mutableStateOf(false) }
-    val onBook = onWalkIn.takeIf { PatientQr.canBook(clinic.permissions) }
     var avatarSheet by rememberSaveable { mutableStateOf(false) }
     var avatar by remember {
         mutableStateOf(
@@ -114,7 +111,6 @@ fun TodayTab(
                 ) {
                     if (showsTasks) TasksButton(taskState.openCount, { tasksOpen = true }, Modifier)
                     IconWell("qr", stringResource(R.string.pqr_title), { qr = true })
-                    if (onBook != null) IconWell("cal", stringResource(R.string.pqr_book_action), onBook)
                 }
             } else {
                 val today = rememberHolder { graph.today(clinic, it) }
@@ -129,7 +125,6 @@ fun TodayTab(
                     onAddExpense = onAddExpense,
                     onEditAvatar = { avatarSheet = true },
                     onQr = { qr = true },
-                    onBook = onBook,
                     onNotifications = { notifications = true },
                     unread = counts.notifications > 0,
                     onTasks = { tasksOpen = true }.takeIf { showsTasks },

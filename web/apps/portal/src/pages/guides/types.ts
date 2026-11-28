@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import type { Permission } from "@aarogyam/api-client";
+
 /** What `pnpm guides:render` publishes under /guides (scripts/render-guides.mjs). */
 
 export type GuideRole = "getting-started" | "front-desk" | "doctor" | "billing" | "owner";
@@ -58,6 +60,19 @@ export const ROLE_GROUPS: readonly { role: GuideRole; label: string }[] = [
   { role: "billing", label: "Billing" },
   { role: "owner", label: "Clinic owner" },
 ];
+
+/**
+ * The guide groups a member sees in Settings → Guides, from what they may do: everyone gets "Getting started",
+ * the owner gets every group, booking staff get Front desk, clinicians get Doctor, and payment takers get Billing.
+ */
+export function guideRolesFor(can: (permission: Permission) => boolean): GuideRole[] {
+  if (can("settings.manage")) return ROLE_GROUPS.map((g) => g.role);
+  const roles: GuideRole[] = ["getting-started"];
+  if (can("appointments.write")) roles.push("front-desk");
+  if (can("clinical.write")) roles.push("doctor");
+  if (can("payments.collect")) roles.push("billing");
+  return roles;
+}
 
 /** "2 min" for a length in seconds, rounded to the nearest half minute below 3 minutes. */
 export function lengthLabel(seconds: number): string {

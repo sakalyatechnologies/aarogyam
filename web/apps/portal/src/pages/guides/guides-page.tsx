@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useDocumentTitle } from "@aarogyam/app-kit";
 
 import { PageHeader } from "../../components/mk/index.js";
-import { GUIDES_BASE, ROLE_GROUPS, lengthLabel, parseGuideIndex, type GuideIndexEntry } from "./types.js";
+import { GUIDES_BASE, ROLE_GROUPS, lengthLabel, parseGuideIndex, type GuideIndexEntry, type GuideRole } from "./types.js";
 import { useWatched } from "./watched.js";
 import "./guides.css";
 
@@ -14,6 +14,19 @@ type Loaded = { state: "loading" } | { state: "missing" } | { state: "ready"; gu
 /** /guides: the short narrated guides, grouped by who they are for, with "Start here" first. */
 export function GuidesPage({ base = GUIDES_BASE }: { base?: string }) {
   useDocumentTitle("Guides");
+  return (
+    <div className="mk-panel gl">
+      <PageHeader title="Guides" subtitle="Short narrated guides for every main job. Pause, skip, or go through them as slides." />
+      <GuideList base={base} />
+    </div>
+  );
+}
+
+/**
+ * The guide cards, grouped by role. `roles` keeps only those groups (Settings → Guides shows the viewer's own);
+ * without it every guide is listed.
+ */
+export function GuideList({ base = GUIDES_BASE, roles }: { base?: string; roles?: readonly GuideRole[] }) {
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   const watched = useWatched();
   useEffect(() => {
@@ -56,12 +69,11 @@ export function GuidesPage({ base = GUIDES_BASE }: { base?: string }) {
   );
 
   return (
-    <div className="mk-panel gl">
-      <PageHeader title="Guides" subtitle="Short narrated guides for every main job. Pause, skip, or go through them as slides." />
+    <>
       {loaded.state === "loading" ? <p className="gp-empty" role="status">Loading the guides…</p> : null}
       {loaded.state === "missing" ? <p className="gp-empty">The guides are not available right now.</p> : null}
       {loaded.state === "ready"
-        ? ROLE_GROUPS.map(({ role, label }) => {
+        ? ROLE_GROUPS.filter(({ role }) => roles === undefined || roles.includes(role)).map(({ role, label }) => {
             const guides = loaded.guides.filter((g) => g.role === role).sort((a, b) => a.order - b.order);
             if (guides.length === 0) return null;
             return (
@@ -72,6 +84,6 @@ export function GuidesPage({ base = GUIDES_BASE }: { base?: string }) {
             );
           })
         : null}
-    </div>
+    </>
   );
 }

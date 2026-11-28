@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 
 import { useDocumentTitle } from "@aarogyam/app-kit";
 import { PageHeader as DisplayHeader, Tabs, type TabItem } from "@sakalya/ui";
@@ -7,6 +7,8 @@ import { PageHeader as DisplayHeader, Tabs, type TabItem } from "@sakalya/ui";
 import { MkCard, PageHeader } from "../../components/mk/index.js";
 import { useClinic } from "../../clinic.js";
 import { useNewLook } from "../../lib/new-look.js";
+import { GuideList } from "../guides/guides-page.js";
+import { guideRolesFor } from "../guides/types.js";
 import { AppearancePanel, type AppearanceSection } from "./appearance-panel.js";
 import { BookingPanel } from "./booking-panel.js";
 import { QrPanel } from "./qr-panel.js";
@@ -67,7 +69,8 @@ export function SettingsPage() {
     // `?tab=theme` and `?tab=studio` open Appearance at that section; Appearance has both.
     const section: AppearanceSection | undefined = raw === "theme" || raw === "studio" ? raw : undefined;
     const requested = section === undefined ? (ALIASES[raw] ?? raw) : "appearance";
-    return <SettingsNewLook items={[...items, { value: "appearance", label: "Appearance", content: <AppearancePanel owner={owner} section={section} /> }]} owner={owner} requested={requested} onChoose={choose} />;
+    const guides: TabItem = { value: "guides", label: "Guides", content: <MkCard title="Guides" hint="Short narrated guides for the jobs you do. Open one to play it."><div className="gl"><GuideList roles={guideRolesFor(can)} /></div></MkCard> };
+    return <SettingsNewLook items={[...items, { value: "appearance", label: "Appearance", content: <AppearancePanel owner={owner} section={section} /> }, guides]} owner={owner} requested={requested} onChoose={choose} />;
   }
   const requested = ALIASES[raw] ?? raw;
   const active = items.find((item) => item.value === requested)?.value ?? items[0]?.value ?? "profile";
@@ -86,9 +89,9 @@ export function SettingsPage() {
 }
 
 /** The new look's order and wording: My profile first, then Appearance, as in the design. */
-const NEW_LOOK_ORDER = ["me", "appearance", "sessions", "profile", "letterhead", "chairs-doctors", "price-list", "terms", "website", "support", "team", "time-off", "tasks", "booking", "qr", "offers", "present"];
+const NEW_LOOK_ORDER = ["me", "appearance", "sessions", "guides", "profile", "letterhead", "chairs-doctors", "price-list", "terms", "website", "support", "team", "time-off", "tasks", "booking", "qr", "offers", "present"];
 /** The nav groups its sections under small headings so the owner finds one without reading all seventeen. */
-const NEW_LOOK_GROUP: Readonly<Record<string, string>> = { me: "You", appearance: "You", sessions: "You", profile: "Clinic", letterhead: "Clinic", "chairs-doctors": "Clinic", "price-list": "Clinic", terms: "Clinic", website: "Clinic", support: "Clinic", team: "People", "time-off": "People", tasks: "People", booking: "Patients", qr: "Patients", offers: "Patients", present: "Patients" };
+const NEW_LOOK_GROUP: Readonly<Record<string, string>> = { me: "You", appearance: "You", sessions: "You", guides: "You", profile: "Clinic", letterhead: "Clinic", "chairs-doctors": "Clinic", "price-list": "Clinic", terms: "Clinic", website: "Clinic", support: "Clinic", team: "People", "time-off": "People", tasks: "People", booking: "Patients", qr: "Patients", offers: "Patients", present: "Patients" };
 const NEW_LOOK_LABEL: Readonly<Record<string, string>> = { "chairs-doctors": "Chairs & doctors" };
 
 /**
@@ -120,9 +123,6 @@ function SettingsNewLook({ items, owner, requested, onChoose }: { items: TabItem
               </Fragment>
             );
           })}
-          <Link to="/guides" className="st-nl-item">
-            Guides &amp; videos
-          </Link>
         </nav>
         <div className="st-nl-body" key={current?.value}>
           {current?.content}

@@ -17,7 +17,7 @@ export const guide: Guide = {
     {
       title: "The sections",
       highlight: "css=nav[aria-label=\"Settings sections\"]",
-      narration: "Each section is on the left. Changes here apply to everyone in the clinic.",
+      narration: "The sections are on the left, grouped under You, Clinic, People and Patients. Clinic changes apply to everyone.",
     },
     {
       title: "Price list",

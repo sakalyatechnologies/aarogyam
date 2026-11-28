@@ -39,6 +39,7 @@ describe("Settings in the new look", () => {
       "My profile",
       "Appearance",
       "Sessions",
+      "Guides",
       "Clinic profile",
       "Letterhead",
       "Chairs & doctors",
@@ -85,7 +86,7 @@ describe("Settings in the new look", () => {
 
   it("shows only the sections a role may open, and calls the account My profile", async () => {
     renderPortal("/settings", { as: PEOPLE.farah, backend: farahWith(["patients.read"]) });
-    expect(await sections()).toEqual(["My profile", "Appearance", "Sessions", "Booking & notifications"]);
+    expect(await sections()).toEqual(["My profile", "Appearance", "Sessions", "Guides", "Booking & notifications"]);
     await screen.findByText("Only the clinic owner can change the clinic profile.");
     expect(screen.getByText("Your profile and look")).toBeTruthy();
   });

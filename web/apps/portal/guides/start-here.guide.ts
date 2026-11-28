@@ -25,7 +25,7 @@ export const guide: Guide = {
     {
       title: "Next up and the day's list",
       highlight: ".tv2-body",
-      narration: "Below the cards, the next patient is ready for you. Under that is the full list of today's appointments. Tap any row to open that patient.",
+      narration: "Below the cards is the patient in the chair, with Continue visit. Under that is the full list of today's appointments. Tap any row to open that patient.",
     },
     {
       title: "Search",
@@ -57,7 +57,7 @@ export const guide: Guide = {
     {
       title: "Settings",
       highlight: "css=a[href=\"/settings\"]",
-      narration: "Settings is at the bottom. Your profile, the price list, and your team live here. That is the tour. Open the next guide when you are ready.",
+      narration: "Settings is at the bottom. Your profile, the price list, your team and these guides live here. That is the tour. Open the next guide when you are ready.",
     },
   ],
 };

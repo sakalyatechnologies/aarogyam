@@ -52,7 +52,7 @@ export const guide: Guide = {
     {
       title: "Tell the patient the PIN",
       highlight: "text=Tell the patient this PIN",
-      narration: "The patient needs this PIN to open the prescription. Tell it to them, or write it on their copy. It is shown only once.",
+      narration: "The patient needs this PIN to open the prescription. Tell it to them, or write it on their copy. It is shown only once. For a paper copy, tap Print Rx at the top.",
       actions: [{ press: "Home" }],
     },
     {

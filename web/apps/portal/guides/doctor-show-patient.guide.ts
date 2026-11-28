@@ -74,7 +74,7 @@ export const guide: Guide = {
     },
     {
       title: "Back to the patient",
-      narration: "Tap the chips you need, such as a treatment or a condition. Each one is saved at once. Then close the sheet and carry on explaining.",
+      narration: "Write a note, mark the tooth's health, or add a treatment. Everything saves at once. Then close the sheet and carry on explaining.",
     },
   ],
 };

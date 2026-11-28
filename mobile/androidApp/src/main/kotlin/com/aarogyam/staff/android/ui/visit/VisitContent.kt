@@ -38,6 +38,7 @@ import com.aarogyam.staff.visit.NoteSave
 import com.aarogyam.staff.visit.VisitShareStateHolder
 import com.aarogyam.staff.visit.VisitStateHolder
 import com.aarogyam.staff.visit.VisitView
+import com.aarogyam.staff.visit.canSendSummary
 import com.sakalya.mobile.design.Spacing
 import com.sakalya.mobile.designcompose.SkButton
 import com.sakalya.mobile.designcompose.SkButtonVariant
@@ -171,7 +172,10 @@ internal fun VisitContent(
                     minutes,
                     firstName,
                     share = {
-                        if ("clinical.read" in clinic.permissions) {
+                        // The same server-drafted WhatsApp message as the web and the wrap-up; the bare link only where the role can't send it.
+                        if (canSendSummary(clinic.permissions)) {
+                            WhatsAppSummary(clinic, view.visitId)
+                        } else if ("clinical.read" in clinic.permissions) {
                             VisitShareSummary(
                                 rememberHolder { VisitShareStateHolder(clinic, view.visitId, it) },
                                 person?.phone,

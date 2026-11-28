@@ -36,6 +36,8 @@ pub enum PatientMessage {
     FollowUpBooking,
     /// The thank-you after a bill is paid in full.
     VisitThanks,
+    /// The patient's lab work is ready to fit: call to book.
+    LabUpdate,
 }
 
 impl PatientMessage {
@@ -54,6 +56,7 @@ impl PatientMessage {
         Self::VisitSummary,
         Self::FollowUpBooking,
         Self::VisitThanks,
+        Self::LabUpdate,
     ];
 
     /// The consent purpose the message needs.
@@ -68,7 +71,9 @@ impl PatientMessage {
             | Self::Welcome
             | Self::VisitSummary
             | Self::VisitThanks => Purpose::Care,
-            Self::AppointmentReminder | Self::Recall | Self::FollowUpBooking => Purpose::Reminders,
+            Self::AppointmentReminder | Self::Recall | Self::FollowUpBooking | Self::LabUpdate => {
+                Purpose::Reminders
+            }
             Self::Campaign | Self::Birthday => Purpose::Promotional,
         }
     }
@@ -104,6 +109,7 @@ impl PatientMessage {
             MessageKind::VisitSummary | MessageKind::VisitSummaryPin => Some(Self::VisitSummary),
             MessageKind::FollowUpBooking => Some(Self::FollowUpBooking),
             MessageKind::VisitThanks => Some(Self::VisitThanks),
+            MessageKind::LabUpdate => Some(Self::LabUpdate),
         }
     }
 }
@@ -125,7 +131,12 @@ mod tests {
             M::VisitSummary,
             M::VisitThanks,
         ];
-        let reminders = [M::AppointmentReminder, M::Recall, M::FollowUpBooking];
+        let reminders = [
+            M::AppointmentReminder,
+            M::Recall,
+            M::FollowUpBooking,
+            M::LabUpdate,
+        ];
         let promotional = [M::Campaign, M::Birthday];
         for kind in care {
             assert_eq!(kind.purpose(), Purpose::Care);

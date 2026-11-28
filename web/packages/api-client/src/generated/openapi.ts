@@ -13222,6 +13222,11 @@ export interface components {
             follow_up_booking?: boolean;
             /** @description Tell staff when lab work is overdue (default on). */
             lab_due: boolean;
+            /**
+             * @description Tell patients their lab work is back and ready to fit (default off; needs reminders
+             *     consent).
+             */
+            lab_updates?: boolean;
             /** @description Show low stock on Today (default on). */
             low_stock: boolean;
             /** @description Quiet hours for reminders and offers. */
@@ -13247,6 +13252,8 @@ export interface components {
             follow_up_booking?: boolean | null;
             /** @description Overdue lab alerts. */
             lab_due?: boolean | null;
+            /** @description Telling patients their lab work is ready. */
+            lab_updates?: boolean | null;
             /** @description Low stock on Today. */
             low_stock?: boolean | null;
             quiet_hours?: components["schemas"]["QuietHoursChangesBody"] | null;

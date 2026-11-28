@@ -69,6 +69,8 @@ pub enum MessageKind {
     FollowUpBooking,
     /// The thank-you with the booking link, after a payment settles the bill.
     VisitThanks,
+    /// The patient's lab work is back and ready to fit, when the clinic switched it on.
+    LabUpdate,
 }
 
 impl MessageKind {
@@ -94,6 +96,7 @@ impl MessageKind {
             Self::VisitSummaryPin => "visit.summary_pin",
             Self::FollowUpBooking => "visit.follow_up_booking",
             Self::VisitThanks => "visit.thanks",
+            Self::LabUpdate => "lab.update",
         }
     }
 
@@ -119,6 +122,7 @@ impl MessageKind {
             "visit.summary_pin" => Some(Self::VisitSummaryPin),
             "visit.follow_up_booking" => Some(Self::FollowUpBooking),
             "visit.thanks" => Some(Self::VisitThanks),
+            "lab.update" => Some(Self::LabUpdate),
             _ => None,
         }
     }

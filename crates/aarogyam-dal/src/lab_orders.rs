@@ -432,6 +432,8 @@ pub struct Locked {
     pub contact_id: Option<Uuid>,
     /// Instructions.
     pub instructions: Option<String>,
+    /// The patient.
+    pub patient_id: Uuid,
 }
 
 /// Locks an order within reach for a change.
@@ -445,7 +447,7 @@ pub async fn lock(
 ) -> Result<Option<Locked>, DbError> {
     let row = sqlx::query_as!(
         Locked,
-        r#"select status, stage, due_on, vendor_id, contact_id, instructions
+        r#"select status, stage, due_on, vendor_id, contact_id, instructions, patient_id
            from aarogyam.lab_orders
            where id = $1 and app.clinical_in_reach(doctor_id, created_by, encounter_id, $2)
            for update"#,

@@ -441,6 +441,8 @@ export const notificationSettings = z.object({
   visit_summary: z.boolean(),
   follow_up_booking: z.boolean(),
   thanks: z.boolean(),
+  // Older servers leave it out: off.
+  lab_updates: z.boolean().default(false),
   quiet_hours: quietHours,
 }) satisfies z.ZodType<C.NotificationSettings>;
 export type NotificationSettings = z.output<typeof notificationSettings>;

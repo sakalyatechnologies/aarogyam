@@ -352,7 +352,8 @@ pub(crate) fn render(message: &Claimed, links: &PortalLinks) -> Result<Email, Fa
             | MessageKind::VisitSummaryPin
             | MessageKind::PrescriptionSharedPin
             | MessageKind::FollowUpBooking
-            | MessageKind::VisitThanks,
+            | MessageKind::VisitThanks
+            | MessageKind::LabUpdate,
         )
         | None => Err(Failure::permanent("unknown message kind")),
     }

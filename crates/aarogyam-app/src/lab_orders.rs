@@ -611,7 +611,7 @@ pub async fn set_status(
     let note = trimmed(input.note.as_deref(), "note", 500)?;
     let member = actor.reach(Permission::LabsWrite).member();
     db.scoped(&scope(actor, request_id), async |tx| {
-        let (_, from) = locked(tx, id, member).await?;
+        let (row, from) = locked(tx, id, member).await?;
         if !from.can_move_to(to) {
             return Err(AppError::Conflict(
                 "the order's status doesn't allow that move",
@@ -626,6 +626,9 @@ pub async fn set_status(
             actor: actor.membership_id.uuid(),
         };
         dal::set_status(tx.conn(), id.uuid(), &change).await?;
+        if to == LabOrderStatus::Received {
+            crate::auto_messages::lab_ready(tx, row.patient_id, id.uuid()).await?;
+        }
         reread(tx, actor, id, costs).await
     })
     .await

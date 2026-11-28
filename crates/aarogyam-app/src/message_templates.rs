@@ -31,6 +31,7 @@ pub const KEYS: &[&str] = &[
     "visit.summary_pin",
     "visit.follow_up_booking",
     "visit.thanks",
+    "lab.update",
 ];
 
 /// A template to add.

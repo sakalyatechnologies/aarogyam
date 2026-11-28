@@ -443,6 +443,7 @@ pub fn allowed_variables(key: &str) -> &'static [&'static str] {
         "visit.summary" => &["clinic_name", "share_link"],
         "visit.summary_pin" => &["clinic_name", "pin"],
         "visit.thanks" => &["clinic_name", "booking_link"],
+        "lab.update" => &["clinic_name"],
         _ => SYSTEM_VARIABLES,
     }
 }
@@ -458,6 +459,8 @@ text_value! {
         FollowUpBooking => "follow_up_booking",
         /// The thank-you with the booking link, after a payment settles the bill.
         Thanks => "thanks",
+        /// "Your dental work is ready", when a lab order comes back.
+        LabUpdates => "lab_updates",
     }
 }
 
@@ -466,7 +469,7 @@ impl AutoMessage {
     /// follow-up message is not.
     #[must_use]
     pub const fn on_by_default(self) -> bool {
-        !matches!(self, Self::FollowUpBooking)
+        !matches!(self, Self::FollowUpBooking | Self::LabUpdates)
     }
 }
 
@@ -535,6 +538,7 @@ mod tests {
             "visit.summary_pin",
             "visit.follow_up_booking",
             "visit.thanks",
+            "lab.update",
         ] {
             for name in allowed_variables(key) {
                 assert!(
@@ -562,6 +566,7 @@ mod tests {
         );
         assert!(placeholders("prescription.shared_pin", "{{doctor_name}}").is_err());
         assert!(placeholders("patient.welcome", "{{diagnosis}}").is_err());
+        assert!(placeholders("lab.update", "{{work_type}} {{teeth}}").is_err());
     }
 
     fn due(now: OffsetDateTime) -> DueCheck {

@@ -39,6 +39,7 @@ async fn enabled(tx: &mut ScopedTx, message: AutoMessage) -> Result<bool, AppErr
         AutoMessage::VisitSummary => prefs.visit_summary,
         AutoMessage::FollowUpBooking => prefs.follow_up_booking,
         AutoMessage::Thanks => prefs.thanks,
+        AutoMessage::LabUpdates => prefs.lab_updates,
     })
 }
 
@@ -210,6 +211,38 @@ pub(crate) async fn bill_settled(
             variables: json!({}),
             secret: None,
             dedupe_key: format!("auto:thanks:{visit_id}"),
+            scheduled_for: None,
+        },
+    )
+    .await?;
+    Ok(())
+}
+
+/// Queues "your dental work is ready, please call to book your fitting" when a lab order comes
+/// back, if the clinic switched lab updates on: the clinic's name only, never the work, the
+/// tooth or the lab. At most one per order (the dedupe key is the order's). It needs reminders
+/// consent and waits out quiet hours; a patient who can't be sent it gets a skipped record.
+///
+/// # Errors
+/// [`AppError::Db`] on database failures; [`AppError::NotFound`] for an unknown patient.
+pub(crate) async fn lab_ready(
+    tx: &mut ScopedTx,
+    patient_id: Uuid,
+    order_id: Uuid,
+) -> Result<(), AppError> {
+    if !enabled(tx, AutoMessage::LabUpdates).await? {
+        return Ok(());
+    }
+    let channel = channel_for(tx, patient_id, &[MessageKind::LabUpdate]).await?;
+    queue(
+        tx,
+        channel,
+        Auto {
+            kind: MessageKind::LabUpdate,
+            patient_id,
+            variables: json!({}),
+            secret: None,
+            dedupe_key: format!("auto:lab_ready:{order_id}"),
             scheduled_for: None,
         },
     )

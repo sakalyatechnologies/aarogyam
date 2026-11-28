@@ -37406,6 +37406,10 @@
             "type": "boolean",
             "description": "Tell staff when lab work is overdue (default on)."
           },
+          "lab_updates": {
+            "type": "boolean",
+            "description": "Tell patients their lab work is back and ready to fit (default off; needs reminders\nconsent)."
+          },
           "low_stock": {
             "type": "boolean",
             "description": "Show low stock on Today (default on)."
@@ -37461,6 +37465,13 @@
               "null"
             ],
             "description": "Overdue lab alerts."
+          },
+          "lab_updates": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Telling patients their lab work is ready."
           },
           "low_stock": {
             "type": [

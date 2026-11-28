@@ -547,6 +547,10 @@ pub struct NotificationSettings {
     /// Thank-you with the clinic's booking link when a payment settles the bill (default on).
     #[schema(required = false)]
     pub thanks: bool,
+    /// Tell patients their lab work is back and ready to fit (default off; needs reminders
+    /// consent).
+    #[schema(required = false)]
+    pub lab_updates: bool,
     /// Quiet hours for reminders and offers.
     pub quiet_hours: QuietHoursView,
 }
@@ -564,6 +568,7 @@ impl From<NotificationPrefs> for NotificationSettings {
             visit_summary: prefs.visit_summary,
             follow_up_booking: prefs.follow_up_booking,
             thanks: prefs.thanks,
+            lab_updates: prefs.lab_updates,
             quiet_hours: QuietHoursView {
                 enabled: prefs.quiet_hours.enabled,
                 start: hhmm(prefs.quiet_hours.start),
@@ -607,6 +612,8 @@ pub struct NotificationSettingsChanges {
     pub follow_up_booking: Option<bool>,
     /// The thank-you when a payment settles the bill.
     pub thanks: Option<bool>,
+    /// Telling patients their lab work is ready.
+    pub lab_updates: Option<bool>,
     /// Quiet hours.
     pub quiet_hours: Option<QuietHoursChangesBody>,
 }
@@ -665,6 +672,7 @@ pub(crate) async fn update_notifications(
         visit_summary: body.visit_summary,
         follow_up_booking: body.follow_up_booking,
         thanks: body.thanks,
+        lab_updates: body.lab_updates,
         quiet_hours: body.quiet_hours.map(|quiet| QuietHoursChanges {
             enabled: quiet.enabled,
             start: quiet.start,

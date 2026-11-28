@@ -1108,3 +1108,11 @@ Attaching and removing need `expenses.write` and `finance.view` (the permissions
 **What changes.** Appointments take kind `admin` (migration 0764), shown as "Admin time" in the portal's booking and appointment window: chair or doctor time for a patient's paperwork, case planning or lab work. Its minutes fill `chair_time.admin` and the chair occupancy; it is not a visit (patients seen, new patients, visit kinds, busy hours and booked visits leave it out), and the reminder queue never reminds the patient of it. The Practice tab shows the split as a donut.
 
 **What stays.** An appointment still needs a patient. Patient-less blocks would change every appointment read, the calendar and the phone apps' decoding; propose them here if clinics need time with no patient.
+
+## Patients may be told their lab work is ready (27 Nov 2026)
+
+**Why.** Clinics phone patients when a crown or denture comes back from the lab (BK-2).
+
+**What changes.** A notification switch `lab_updates` (off by default; Settings, Notifications, "Tell patients about lab work") in `org_settings.notifications`, beside 0703's. When a lab order moves to `received`, the clinic queues one `lab.update` message per order (dedupe key `auto:lab_ready:<order>`) in the same transaction: "Your dental work from <clinic> is ready. Please call to book your fitting." Its purpose is reminders, so it needs reminders consent and waits out quiet hours; a patient who can't get it has a skipped row with the reason. WhatsApp when the patient opted in and the template is approved, otherwise email (SMS is not available). Templates in English, Hindi and Marathi (migration 0765); the only variable is the clinic's name, never the work, the tooth or the lab.
+
+**What stays.** Other moves (sent, in progress, fitted) say nothing to the patient.

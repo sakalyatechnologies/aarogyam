@@ -514,6 +514,7 @@ async fn notification_switches_have_defaults_validation_and_keep_other_keys() {
             "low_stock": true, "lab_due": true, "welcome": true, "visit_summary": true,
             "follow_up_booking": false,
             "thanks": true,
+            "lab_updates": false,
             "quiet_hours": { "enabled": true, "start": "21:00", "end": "09:00" }
         })
     );

@@ -84,6 +84,8 @@ pub struct NotificationPrefs {
     /// A thank-you with the clinic's booking or review link when a payment settles the bill
     /// (default on).
     pub thanks: bool,
+    /// "Your dental work is ready" when a lab order comes back (default off).
+    pub lab_updates: bool,
     /// Quiet hours for reminders and offers.
     pub quiet_hours: QuietHours,
 }
@@ -101,6 +103,7 @@ impl Default for NotificationPrefs {
             visit_summary: true,
             follow_up_booking: false,
             thanks: true,
+            lab_updates: false,
             quiet_hours: QuietHours::default(),
         }
     }
@@ -140,6 +143,8 @@ pub struct NotificationChanges {
     pub follow_up_booking: Option<bool>,
     /// The thank-you after the bill is paid.
     pub thanks: Option<bool>,
+    /// Telling patients their lab work is ready.
+    pub lab_updates: Option<bool>,
     /// Quiet hours.
     pub quiet_hours: Option<QuietHoursChanges>,
 }
@@ -185,6 +190,7 @@ impl NotificationPrefs {
             visit_summary: flag(stored, "visit_summary", defaults.visit_summary),
             follow_up_booking: flag(stored, "follow_up_booking", defaults.follow_up_booking),
             thanks: flag(stored, "thanks", defaults.thanks),
+            lab_updates: flag(stored, "lab_updates", defaults.lab_updates),
             quiet_hours: QuietHours {
                 enabled: flag(quiet, "enabled", true),
                 start: time_of("start", defaults.quiet_hours.start),
@@ -221,6 +227,7 @@ impl NotificationPrefs {
         next.visit_summary = changes.visit_summary.unwrap_or(next.visit_summary);
         next.follow_up_booking = changes.follow_up_booking.unwrap_or(next.follow_up_booking);
         next.thanks = changes.thanks.unwrap_or(next.thanks);
+        next.lab_updates = changes.lab_updates.unwrap_or(next.lab_updates);
         *self = next;
         Ok(())
     }
@@ -242,6 +249,7 @@ impl NotificationPrefs {
                 ("visit_summary", self.visit_summary),
                 ("follow_up_booking", self.follow_up_booking),
                 ("thanks", self.thanks),
+                ("lab_updates", self.lab_updates),
             ] {
                 map.insert(key.to_owned(), Value::Bool(value));
             }

@@ -51,7 +51,7 @@ describe("Analytics (New look)", () => {
     renderPortal("/analytics", { as: PEOPLE.asha });
     const kpis = await screen.findByRole("list", { name: "Practice totals for the range" });
     expect(within(kpis).getByText("Patients seen")).toBeTruthy();
-    for (const title of ["Procedures", "Chair use", "New and returning patients", "Busy hours", "Age"]) {
+    for (const title of ["Procedures", "Chair use", "New and returning patients", "Busy hours", "Age", "Chair time"]) {
       expect(screen.getByRole("heading", { name: title, level: 2 })).toBeTruthy();
     }
     const heat = screen.getByRole("table", { name: "Visits by weekday and hour" });

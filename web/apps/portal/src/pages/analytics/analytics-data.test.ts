@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { analytics, type Analytics } from "@aarogyam/api-client";
 
-import { busyGrid, isEmpty, parseSeries, periodEnd, periodRows, rangeStart, totals, withNet, type PeriodRow } from "./analytics-data.js";
+import { busyGrid, chairTimeSlices, isEmpty, parseSeries, periodEnd, periodRows, rangeStart, totals, withNet, type PeriodRow } from "./analytics-data.js";
 
 const report: Analytics = analytics.parse({
   from: "2026-09-01",
@@ -72,6 +72,14 @@ describe("analytics data", () => {
   it("totals money and chair use across periods", () => {
     expect(totals(report)).toEqual({ incomePaise: 150_000, expensesPaise: 40_000, netPaise: 110_000, chairUse: 9720 / 17820, patients: 8 });
     expect(isEmpty(report)).toBe(false);
+  });
+
+  it("splits chair time into treatment, consults and admin", () => {
+    expect(chairTimeSlices({ treatment: 120, consult: 60, admin: 45 })).toEqual([
+      { key: "treatment", count: 120 },
+      { key: "consult", count: 60 },
+      { key: "admin", count: 45 },
+    ]);
   });
 
   it("grades busy hours into five steps", () => {

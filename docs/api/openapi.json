@@ -23551,7 +23551,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`new`, `follow_up`, `procedure` or `emergency`."
+            "description": "`new`, `follow_up`, `procedure`, `emergency` or `admin` (admin time)."
           },
           "notes": {
             "type": [
@@ -23643,7 +23643,7 @@
               "string",
               "null"
             ],
-            "description": "`new`, `follow_up`, `procedure` or `emergency`."
+            "description": "`new`, `follow_up`, `procedure`, `emergency` or `admin` (admin time)."
           },
           "notes": {
             "type": [
@@ -35105,7 +35105,7 @@
               "string",
               "null"
             ],
-            "description": "`new`, `follow_up` (default), `procedure` or `emergency`."
+            "description": "`new`, `follow_up` (default), `procedure`, `emergency` or `admin` (admin time)."
           },
           "notes": {
             "type": [
@@ -39284,7 +39284,7 @@
             "items": {
               "$ref": "#/components/schemas/KeyCount"
             },
-            "description": "Visits by appointment kind: `new`, `follow_up`, `procedure`, `emergency`. Every kind\nlisted."
+            "description": "Visits by appointment kind: `new`, `follow_up`, `procedure`, `emergency`, `admin`\n(always 0: admin time is not a visit). Every kind listed."
           }
         }
       },

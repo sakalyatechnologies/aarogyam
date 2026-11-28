@@ -23,6 +23,7 @@ export const KINDS = [
   { value: "follow_up", label: "Follow-up" },
   { value: "procedure", label: "Procedure" },
   { value: "emergency", label: "Emergency" },
+  { value: "admin", label: "Admin time" },
 ] as const;
 
 export interface BookingDialogProps {

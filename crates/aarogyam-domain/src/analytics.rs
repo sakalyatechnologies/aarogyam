@@ -179,7 +179,7 @@ text_value!(
         Treatment => "treatment",
         /// A new or follow-up consultation.
         Consult => "consult",
-        /// Reserved: no appointment kind maps to it yet, so it is always zero.
+        /// Admin time: paperwork, case planning, lab work.
         Admin => "admin",
     }
 );
@@ -191,6 +191,7 @@ impl ChairTime {
         match kind {
             AppointmentKind::Procedure | AppointmentKind::Emergency => Self::Treatment,
             AppointmentKind::New | AppointmentKind::FollowUp => Self::Consult,
+            AppointmentKind::Admin => Self::Admin,
         }
     }
 }
@@ -359,5 +360,20 @@ mod tests {
         assert_eq!(AgeBand::of(Some(64)), AgeBand::MiddleAged);
         assert_eq!(AgeBand::of(Some(65)), AgeBand::Senior);
         assert_eq!(AgeBand::of(Some(101)), AgeBand::Senior);
+    }
+
+    #[test]
+    fn chair_time_classes() {
+        assert_eq!(
+            ChairTime::of(AppointmentKind::Procedure),
+            ChairTime::Treatment
+        );
+        assert_eq!(
+            ChairTime::of(AppointmentKind::Emergency),
+            ChairTime::Treatment
+        );
+        assert_eq!(ChairTime::of(AppointmentKind::New), ChairTime::Consult);
+        assert_eq!(ChairTime::of(AppointmentKind::FollowUp), ChairTime::Consult);
+        assert_eq!(ChairTime::of(AppointmentKind::Admin), ChairTime::Admin);
     }
 }

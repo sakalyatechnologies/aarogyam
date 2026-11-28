@@ -220,7 +220,7 @@ export function buildAnalytics(input: AnalyticsInput): C.Analytics {
       ),
       by_weekday_hour: busy_hours.map(({ weekday, hour, visits }): C.WeekdayHour => ({ weekday, hour, booked_minutes: visits * 40, appointments: visits })),
     },
-    chair_time: { treatment: scale(52_000), consult: scale(31_000), admin: 0 },
+    chair_time: { treatment: scale(52_000), consult: scale(31_000), admin: scale(6_000) },
     visit_sources: { booked: scale(2_300), walk_in: scale(345) },
     busy_hours,
     lab_turnaround: { orders_received: scale(48), average_days: 6.5 },

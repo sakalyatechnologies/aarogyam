@@ -7458,7 +7458,7 @@ export interface components {
             has_notes: boolean;
             /** @description The appointment. */
             id: string;
-            /** @description `new`, `follow_up`, `procedure` or `emergency`. */
+            /** @description `new`, `follow_up`, `procedure`, `emergency` or `admin` (admin time). */
             kind: string;
             /** @description Front-desk note. */
             notes?: string | null;
@@ -7504,7 +7504,7 @@ export interface components {
         AppointmentChanges: {
             /** @description New end (RFC 3339). */
             ends_at?: string | null;
-            /** @description `new`, `follow_up`, `procedure` or `emergency`. */
+            /** @description `new`, `follow_up`, `procedure`, `emergency` or `admin` (admin time). */
             kind?: string | null;
             /** @description Front-desk note; empty to clear. */
             notes?: string | null;
@@ -12330,7 +12330,7 @@ export interface components {
              *     clinic's default visit length (`online_booking.default_visit_minutes`).
              */
             ends_at?: string | null;
-            /** @description `new`, `follow_up` (default), `procedure` or `emergency`. */
+            /** @description `new`, `follow_up` (default), `procedure`, `emergency` or `admin` (admin time). */
             kind?: string | null;
             /** @description Front-desk note, up to 2000 characters. */
             notes?: string | null;
@@ -14061,8 +14061,8 @@ export interface components {
             /** @description Patients seen, by recorded sex: `female`, `male`, `other`, `unknown`. Every value listed. */
             sex: components["schemas"]["KeyCount"][];
             /**
-             * @description Visits by appointment kind: `new`, `follow_up`, `procedure`, `emergency`. Every kind
-             *     listed.
+             * @description Visits by appointment kind: `new`, `follow_up`, `procedure`, `emergency`, `admin`
+             *     (always 0: admin time is not a visit). Every kind listed.
              */
             visit_kinds: components["schemas"]["KeyCount"][];
         };

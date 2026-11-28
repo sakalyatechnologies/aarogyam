@@ -227,12 +227,12 @@ pub async fn analytics(
              where a.deleted_at is null and a.status not in ('cancelled', 'requested')
                and a.starts_at >= $5 and a.starts_at < $6
            ), visits as (
-             select * from booked where status <> 'no_show'
+             select * from booked where status <> 'no_show' and kind <> 'admin'
            ), firsts as (
              select a.patient_id, min(a.starts_at) as first_at
              from aarogyam.appointments a
              where a.deleted_at is null and a.status not in ('cancelled', 'requested', 'no_show')
-               and a.starts_at < $6
+               and a.kind <> 'admin' and a.starts_at < $6
                and a.patient_id in (select patient_id from visits)
              group by a.patient_id
            )

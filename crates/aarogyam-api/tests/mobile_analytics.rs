@@ -85,6 +85,8 @@ async fn analytics_split_chair_time_sex_procedures_and_walk_ins() {
     for (patient, start, end, kind) in [
         (&woman, "10:00", "10:30", "new"),
         (&man, "11:00", "12:00", "procedure"),
+        // Admin time: chair time, but not a visit.
+        (&man, "15:00", "15:45", "admin"),
     ] {
         post(
             &app,
@@ -164,11 +166,11 @@ async fn analytics_split_chair_time_sex_procedures_and_walk_ins() {
             .iter()
             .map(|c| c["booked_minutes"].as_i64().unwrap())
             .sum::<i64>(),
-        90
+        135
     );
     assert_eq!(
         report["chair_time"],
-        json!({ "treatment": 60, "consult": 30, "admin": 0 })
+        json!({ "treatment": 60, "consult": 30, "admin": 45 })
     );
     assert_eq!(
         report["visit_sources"],

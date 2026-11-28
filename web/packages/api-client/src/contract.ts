@@ -341,7 +341,7 @@ export type StatusChanged = Schemas["StatusChanged"];
 
 /** These replace the web draft's `scheduled`/`in_progress`/`teleconsult` (`docs/decisions.md`, 4 Oct). */
 export type AppointmentStatus = "requested" | "booked" | "confirmed" | "arrived" | "in_chair" | "completed" | "cancelled" | "no_show";
-export type AppointmentKind = "new" | "follow_up" | "procedure" | "emergency";
+export type AppointmentKind = "new" | "follow_up" | "procedure" | "emergency" | "admin";
 export type AppointmentSource = "front_desk" | "phone" | "website" | "app" | "whatsapp";
 export type BookingWarningCode = "practitioner_busy" | "practitioner_on_leave" | "outside_working_hours";
 

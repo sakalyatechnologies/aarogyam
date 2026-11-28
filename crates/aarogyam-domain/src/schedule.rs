@@ -257,6 +257,8 @@ text_enum!(
         Procedure => "procedure",
         /// Pain or an accident, fitted in.
         Emergency => "emergency",
+        /// Chair or doctor time for paperwork, case planning or lab work; never a reminder.
+        Admin => "admin",
     }
 );
 

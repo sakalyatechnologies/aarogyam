@@ -28,9 +28,14 @@ export const AGE_LABEL: Readonly<Record<string, string>> = {
   unknown: "Unknown",
 };
 export const SEX_LABEL: Readonly<Record<string, string>> = { female: "Female", male: "Male", other: "Other", unknown: "Not recorded" };
-export const CHAIR_TIME_LABEL: Readonly<Record<string, string>> = { treatment: "Treatment", consult: "Consults", admin: "Admin" };
+export const CHAIR_TIME_LABEL: Readonly<Record<string, string>> = { treatment: "Treatment", consult: "Consults", admin: "Admin time" };
 export const SOURCE_LABEL: Readonly<Record<string, string>> = { booked: "Booked", walk_in: "Walk-in" };
-export const VISIT_LABEL: Readonly<Record<string, string>> = { new: "New", follow_up: "Follow-up", procedure: "Procedure", emergency: "Emergency" };
+export const VISIT_LABEL: Readonly<Record<string, string>> = { new: "New", follow_up: "Follow-up", procedure: "Procedure", emergency: "Emergency", admin: "Admin time" };
+
+/** Booked chair minutes by what they were spent on, as donut slices. */
+export function chairTimeSlices(split: Analytics["chair_time"]): { key: string; count: number }[] {
+  return (["treatment", "consult", "admin"] as const).map((key) => ({ key, count: split[key] }));
+}
 export const REFERRAL_LABEL: Readonly<Record<string, string>> = {
   patient: "Patient",
   doctor: "Doctor",

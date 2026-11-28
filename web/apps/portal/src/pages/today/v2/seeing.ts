@@ -13,7 +13,7 @@ export function seeingOrder(today: Today): Appointment[] {
   return [...inChair, ...waiting, ...upcoming];
 }
 
-export const KIND_LABEL: Readonly<Record<Appointment["kind"], string>> = { new: "New", follow_up: "Follow-up", procedure: "Procedure", emergency: "Emergency" };
+export const KIND_LABEL: Readonly<Record<Appointment["kind"], string>> = { new: "New", follow_up: "Follow-up", procedure: "Procedure", emergency: "Emergency", admin: "Admin time" };
 
 /** The clinic's time zone, which every time on the board is shown in. */
 export function useZone(): string {

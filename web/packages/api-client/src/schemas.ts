@@ -565,7 +565,7 @@ export const appointmentStatus = z.enum([
 ]) satisfies z.ZodType<C.AppointmentStatus>;
 export type AppointmentStatus = z.output<typeof appointmentStatus>;
 
-export const appointmentKind = z.enum(["new", "follow_up", "procedure", "emergency"]) satisfies z.ZodType<C.AppointmentKind>;
+export const appointmentKind = z.enum(["new", "follow_up", "procedure", "emergency", "admin"]) satisfies z.ZodType<C.AppointmentKind>;
 export type AppointmentKind = z.output<typeof appointmentKind>;
 
 export const appointmentSource = z.enum(["front_desk", "phone", "website", "app", "whatsapp"]) satisfies z.ZodType<C.AppointmentSource>;

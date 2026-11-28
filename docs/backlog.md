@@ -216,9 +216,9 @@ Review prompts are in `~/project/ux-review/ux-review-prompts.md` (outside the re
 ## Mobile v7 gaps (9 Oct 2026, from the native v7 plan)
 The staff apps build these screens fully but show "Preview: needs server support" until the backend lands (`docs/plans/mobile-v7-plan.md`). As of 17 Nov 2026 the apps still show previews for BK-15/16 (Today extras).
 - ~~**BK-1** Chart edit when the surface changes~~: done 17 Nov 2026. Both apps put `supersedes_id` on the first new entry.
-- **BK-2** Labs: vendors, cases, WhatsApp updates (planned as T1 in `docs/handoff.md`), plus a future lab app. Left: WhatsApp updates to the patient (needs a lab-work template and a status-change trigger; a product decision on wording and consent), the lab app, STL scans over 10 MB. Built 27 Nov 2026: a Lab work tab on the patient page (their cases, tracker, "Send to lab" with the patient filled in), and `/labs?order=<id>` opens that order.
+- **BK-2** Labs: vendors, cases, WhatsApp updates (planned as T1 in `docs/handoff.md`), plus a future lab app. Left: WhatsApp updates to the patient (needs a lab-work template and a status-change trigger; a product decision on wording and consent), the lab app, STL scans over 10 MB. Built 27 Nov 2026: a Lab work tab on the patient page (their cases, tracker, "Send to lab" with the patient filled in), and `/labs?order=<id>` opens that order. Built 27 Nov 2026 too: patients are told when their lab work is ready (see BK-2 lab updates below).
 - **BK-3** Staff chat: team group and direct messages (T2 in `docs/handoff.md`). Portal: done (Messages > Staff chat: Everyone channel, direct, group, notices, files, polling; rail badge from `chat_unread`, 27 Nov). Left: push for new messages, archive and rename a group, the retention purge, console and phone screens.
-- **BK-4** Analytics: patients by sex, procedures by category, chair time split (treatment, consults, admin). API and Practice tab show sex, procedures and treatment vs consult time (27 Nov 2026); admin time waits on an admin appointment kind (see "Left over" below).
+- **BK-4** Analytics: patients by sex, procedures by category, chair time split (treatment, consults, admin). Admin time built 27 Nov 2026: an `admin` appointment kind ("Admin time" in the portal booking and appointment window; 0764) fills `chair_time.admin`, is not counted as a visit and never sends a reminder; the Practice tab shows the split. Admin time still needs a patient (patient-less blocks would change every appointment read and the phone apps).
 - ~~**BK-5** Expenses: payment method and bill photo~~: done 17 Nov 2026. `method` on `POST /expenses` and `Expense`, and `POST`/`DELETE /expenses/{id}/bill` with a signed download link (0724). The apps can drop their preview.
 - ~~**BK-6** Expenses: `Idempotency-Key` on `POST /expenses`~~: done 17 Nov 2026. The apps keep the key while the draft is unchanged.
 - ~~**BK-7** Notifications feed API~~: done 27 Nov 2026. `/notifications`, `/count`, `/{id}/read`, `/read-all` and `/inbox` exist; the portal bell uses them.
@@ -237,7 +237,7 @@ The staff apps build these screens fully but show "Preview: needs server support
 
 ## Left over from the backend plan (10 Oct 2026)
 - Messaging extras: promo codes, two-person approval for campaigns, "has balance" and treatment filters for marketing audiences.
-- Admin chair time: add an admin appointment kind; until then `chair_time.admin` is always 0.
+- ~~Admin chair time~~: done 27 Nov 2026 (`admin` appointment kind, 0764).
 - After each deploy: send an email to a synthetic patient on the demo clinic and a lab reminder to a test contact.
 - Credentials still to set: WhatsApp (Meta account, `ARO_WHATSAPP__*`), the Resend webhook secret, Firebase/APNs for push.
 - Owner invitation from the console: show delivery status and the failure reason, add "Resend invite"; check the Resend sender domain is verified.

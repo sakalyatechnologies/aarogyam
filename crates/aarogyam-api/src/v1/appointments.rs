@@ -94,7 +94,7 @@ pub struct Appointment {
     pub ends_at: String,
     /// `booked`, `confirmed`, `arrived`, `in_chair`, `completed`, `cancelled` or `no_show`.
     pub status: String,
-    /// `new`, `follow_up`, `procedure` or `emergency`.
+    /// `new`, `follow_up`, `procedure`, `emergency` or `admin` (admin time).
     pub kind: String,
     /// Reason for the visit.
     pub reason: Option<String>,
@@ -441,7 +441,7 @@ pub struct NewAppointmentBody {
     /// End (RFC 3339), 5 minutes to 12 hours after the start. Left out, the appointment lasts the
     /// clinic's default visit length (`online_booking.default_visit_minutes`).
     pub ends_at: Option<String>,
-    /// `new`, `follow_up` (default), `procedure` or `emergency`.
+    /// `new`, `follow_up` (default), `procedure`, `emergency` or `admin` (admin time).
     pub kind: Option<String>,
     /// Reason for the visit, up to 200 characters.
     pub reason: Option<String>,
@@ -533,7 +533,7 @@ pub struct AppointmentChanges {
     pub starts_at: Option<String>,
     /// New end (RFC 3339).
     pub ends_at: Option<String>,
-    /// `new`, `follow_up`, `procedure` or `emergency`.
+    /// `new`, `follow_up`, `procedure`, `emergency` or `admin` (admin time).
     pub kind: Option<String>,
     /// Reason for the visit; empty to clear.
     pub reason: Option<String>,

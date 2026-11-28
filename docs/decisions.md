@@ -1100,3 +1100,11 @@ Attaching and removing need `expenses.write` and `finance.view` (the permissions
 **Why.** The founder wants the doctor to select a tooth and type or dictate a note, with no treatment and no health status. Status `note` stays for the reason behind a status; it is not a place for free text.
 
 **What changes.** A new table `tooth_notes` (migration 0762): one row per note, 1 to 2000 characters, with the patient, FDI tooth, the open visit when there is one, and a `client_id` so a retry returns the first note (another body is `409 id_conflict`). Append-only: to fix a note the doctor adds a new one; there is no edit or delete in v1. `POST/GET /patients/{id}/dental-chart/teeth/{tooth}/notes` (`clinical.write` / `clinical.read`); the GET lists newest first, at most 50. The chart answer gains an optional `tooth_notes` (tooth and the first 120 characters of its newest note) so the chart can mark teeth that have notes. Erasure deletes the rows. Event `tooth_note.added`, IDs only in the log.
+
+## Admin time is an appointment kind with a patient (27 Nov 2026)
+
+**Why.** Analytics splits chair time into treatment, consults and admin (BK-4), and `chair_time.admin` was always 0.
+
+**What changes.** Appointments take kind `admin` (migration 0764), shown as "Admin time" in the portal's booking and appointment window: chair or doctor time for a patient's paperwork, case planning or lab work. Its minutes fill `chair_time.admin` and the chair occupancy; it is not a visit (patients seen, new patients, visit kinds, busy hours and booked visits leave it out), and the reminder queue never reminds the patient of it. The Practice tab shows the split as a donut.
+
+**What stays.** An appointment still needs a patient. Patient-less blocks would change every appointment read, the calendar and the phone apps' decoding; propose them here if clinics need time with no patient.

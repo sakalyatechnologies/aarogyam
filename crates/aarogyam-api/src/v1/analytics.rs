@@ -133,8 +133,8 @@ pub struct PatientBreakdown {
     pub age_bands: Vec<KeyCount>,
     /// Patients seen, by recorded sex: `female`, `male`, `other`, `unknown`. Every value listed.
     pub sex: Vec<KeyCount>,
-    /// Visits by appointment kind: `new`, `follow_up`, `procedure`, `emergency`. Every kind
-    /// listed.
+    /// Visits by appointment kind: `new`, `follow_up`, `procedure`, `emergency`, `admin`
+    /// (always 0: admin time is not a visit). Every kind listed.
     pub visit_kinds: Vec<KeyCount>,
     /// Patients whose first visit was in the range, by referral source kind: `patient`,
     /// `doctor`, `online`, `walk_in`, `camp`, `insurance`, `other`, `unknown` (none recorded).

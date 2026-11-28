@@ -794,6 +794,34 @@ async fn appointment_reminders_go_once_a_day_before_and_follow_the_appointment()
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
+async fn admin_time_is_never_a_reminder() {
+    let app = TestApp::start().await;
+    never_quiet(&app).await;
+    let asha = patient(&app, "Asha P", "asha@example.test").await;
+    consent(&app, &asha, "reminders").await;
+    let admin = appointment_in(&app, &asha, 20).await;
+    sqlx::query("update aarogyam.appointments set kind = 'admin' where id = $1")
+        .bind(admin)
+        .execute(&app.owner)
+        .await
+        .unwrap();
+    let queued = aarogyam_dal::message_worker::queue_reminders(
+        app.api_db().pool(),
+        OffsetDateTime::now_utc(),
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(queued, 0);
+    assert!(
+        outcomes(&app, &asha).await.is_empty(),
+        "admin time, nothing queued"
+    );
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
 async fn message_tables_are_per_clinic_closed_to_patients_and_erased() {
     let app = TestApp::start().await;
     let (alpha, beta) = (app.clinic_id("alpha").await, app.clinic_id("beta").await);

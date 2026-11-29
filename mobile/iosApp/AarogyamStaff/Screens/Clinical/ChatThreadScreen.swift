@@ -7,6 +7,8 @@ import SwiftUI
 struct ChatThreadPage: View {
     let holder: ChatThreadStateHolder
     let state: ThreadState
+    /// The title the list showed, until the conversation loads (or after a rename, the new one).
+    let title: String
     @Environment(\.skTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -43,10 +45,12 @@ struct ChatThreadPage: View {
                     if let last = state.messages.last { withAnimation { proxy.scrollTo(last.clientId, anchor: .bottom) } }
                 }
             }
-            ChatComposer(holder: holder, state: state)
+            if state.archived { ChatArchivedBar() } else { ChatComposer(holder: holder, state: state) }
         }
         .background(r.background.color)
+        .navigationTitle(state.title ?? title)
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(ChatGroupEdit(holder: holder, state: state))
         .task(id: scenePhase) {
             // Polls only while the app is in front.
             guard scenePhase == .active else { return }

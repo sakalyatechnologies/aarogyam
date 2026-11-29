@@ -207,4 +207,16 @@
     <string name="cn_c_recur_problem_weekday">Pick a day of the week.</string>
     <string name="cn_c_recur_problem_start">The start date is out of range.</string>
     <string name="cn_c_recur_note_prompt">Such as “Shop rent”</string>
+    <string name="cn_c11_group_menu">Group options</string>
+    <string name="cn_c11_group_rename">Rename group</string>
+    <string name="cn_c11_group_name">Group name</string>
+    <string name="cn_c11_group_save">Save</string>
+    <string name="cn_c11_group_cancel">Cancel</string>
+    <string name="cn_c11_group_archive">Archive group</string>
+    <string name="cn_c11_group_unarchive">Bring back group</string>
+    <string name="cn_c11_group_failed">Couldn\'t save the change</string>
+    <string name="cn_c11_group_archived_bar">This group is archived</string>
+    <string name="cn_c11_group_archived">Archived</string>
+    <string name="cn_c11_group_show_archived_short">Archived</string>
+    <string name="cn_c11_group_hide_archived">Hide archived</string>
 </resources>

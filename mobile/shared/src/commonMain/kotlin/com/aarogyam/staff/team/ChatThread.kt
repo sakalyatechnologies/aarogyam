@@ -3,8 +3,10 @@ package com.aarogyam.staff.team
 import com.aarogyam.staff.ScreenError
 import com.aarogyam.staff.api.chatAttachmentLink
 import com.aarogyam.staff.api.conversation
+import com.aarogyam.staff.api.editConversation
 import com.aarogyam.staff.api.markRead
 import com.aarogyam.staff.api.messages
+import com.aarogyam.staff.api.model.EditGroup
 import com.aarogyam.staff.api.model.NewChatMessageBody
 import com.aarogyam.staff.api.postChatAttachment
 import com.aarogyam.staff.api.postMessage
@@ -48,6 +50,16 @@ data class ThreadState(
     val channel: Boolean = false,
     /** Whether add, remove and leave are offered: false for direct chats and the channel. */
     val canManageMembers: Boolean = false,
+    /** The group's title (null for direct chats and before the conversation loads). */
+    val title: String? = null,
+    /** The group is archived: read-only, out of the default list. */
+    val archived: Boolean = false,
+    /** Rename and archive are offered: a group, and the caller is its admin or holds settings.manage. */
+    val canEdit: Boolean = false,
+    /** A rename or archive is being saved. */
+    val saving: Boolean = false,
+    /** The last rename or archive failed. */
+    val editError: ScreenError? = null,
     /** The caller holds `chat.notice`, so the composer offers "Post as notice". */
     val canNotice: Boolean = false,
     /** The toggle: the next text message is posted as a notice. */
@@ -110,7 +122,7 @@ class ChatThreadStateHolder(
     fun send() {
         val s = mutableState.value
         val text = s.draft.trim()
-        if (text.isEmpty()) return
+        if (text.isEmpty() || s.archived) return
         val clientId = IdempotencyKey.generate().toString()
         val bubble =
             MessageView(
@@ -130,7 +142,7 @@ class ChatThreadStateHolder(
 
     /** Sends [jpeg] (already resized on the phone) as a photo message, the draft text as its caption; it shows at once as sending. */
     fun sendPhoto(jpeg: ByteArray) {
-        if (jpeg.isEmpty()) return
+        if (jpeg.isEmpty() || mutableState.value.archived) return
         if (jpeg.size > ChatLimits.MAX_FILE_BYTES) {
             mutableState.update { it.copy(refused = true) }
             return
@@ -271,14 +283,58 @@ class ChatThreadStateHolder(
         }
     }
 
+    /** Renames the group: 1 to 80 characters on one line, trimmed; anything else is ignored. */
+    fun rename(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty() || clean.length > MAX_TITLE || '\n' in clean || clean == mutableState.value.title) return
+        edit(EditGroup(title = clean)) { it.copy(title = clean) }
+    }
+
+    /** Archives the group ([on]) or brings it back. */
+    fun setArchived(on: Boolean) {
+        if (on == mutableState.value.archived) return
+        edit(EditGroup(archived = on)) { it.copy(archived = on) }
+    }
+
+    fun dismissEditError() = mutableState.update { it.copy(editError = null) }
+
+    private fun edit(
+        body: EditGroup,
+        saved: (ThreadState) -> ThreadState,
+    ) {
+        val s = mutableState.value
+        if (!s.canEdit || s.saving) return
+        mutableState.update { it.copy(saving = true, editError = null) }
+        scope.launch {
+            when (val answer = clinic.api.editConversation(conversationId, body)) {
+                is Outcome.Success -> {
+                    mutableState.update { saved(it).copy(saving = false) }
+                }
+
+                is Outcome.Failure -> {
+                    log.warn("chat.edit_failed") {
+                        id("conversation", conversationId)
+                        code("error", answer.error.code.value)
+                    }
+                    mutableState.update { it.copy(saving = false, editError = ScreenError.of(answer.error)) }
+                }
+            }
+        }
+    }
+
     private suspend fun loadConversation() {
         when (val answer = clinic.api.conversation(conversationId)) {
             is Outcome.Success -> {
+                val group = answer.value.kind == ChatKind.GROUP
+                val admin = answer.value.members.any { it.membershipId == me && it.role == ADMIN }
                 mutableState.update {
                     it.copy(
                         pinned = answer.value.pinnedNotice?.toView(me),
                         channel = answer.value.kind == ChatKind.CHANNEL,
-                        canManageMembers = answer.value.kind == ChatKind.GROUP,
+                        canManageMembers = group,
+                        title = answer.value.title,
+                        archived = answer.value.archivedAt != null,
+                        canEdit = group && (admin || SETTINGS_MANAGE in clinic.permissions),
                     )
                 }
             }
@@ -330,6 +386,9 @@ class ChatThreadStateHolder(
 
     private companion object {
         const val MAX_BODY = 4000
+        const val MAX_TITLE = 80
+        const val ADMIN = "admin"
+        const val SETTINGS_MANAGE = "settings.manage"
         const val MAX_THUMB_RENEWALS = 2
     }
 }

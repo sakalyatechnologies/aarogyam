@@ -27,10 +27,8 @@ enum ClinicalRoutes {
             }
         case .thread(let id, let title):
             ScreenHost(make: { graph.chatThread(clinic: clinic, conversationId: id, screen: $0) }, state: { $0.state }) { holder, state in
-                ChatThreadPage(holder: holder, state: state)
+                ChatThreadPage(holder: holder, state: state, title: title)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
         case .help:
             HelpPage()
         case .stock, .labs, .rxSets, .timeOff:

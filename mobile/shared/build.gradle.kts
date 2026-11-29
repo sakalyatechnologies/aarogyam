@@ -208,6 +208,7 @@ val apiModels =
         "ConversationList",
         "ConversationMember",
         "ConversationStarted",
+        "EditGroup",
         "ErrorDetail",
         "Expense",
         "ExpenseBill",

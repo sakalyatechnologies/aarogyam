@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -66,11 +67,22 @@ fun ChatListScreen(
             }
         }
     }
+    val archivedLabel =
+        if (state.showArchived) R.string.cn_c11_group_hide_archived else R.string.cn_c11_group_show_archived_short
     Column(Modifier.fillMaxSize()) {
         StatusBarTone.DarkHeader()
         SkTopBar(
             title = stringResource(R.string.cn_c_chat_title),
             navigation = { BarAction(stringResource(R.string.back), SkTheme.colors.onBrandDark.color, onBack) },
+            actions = {
+                if (state.allowed) {
+                    BarAction(
+                        stringResource(archivedLabel),
+                        SkTheme.colors.onBrandDark.color,
+                        { holder.setShowArchived(!state.showArchived) },
+                    )
+                }
+            },
         )
         PullToRefreshBox(
             isRefreshing = state.loading && state.rows.isNotEmpty(),
@@ -136,17 +148,16 @@ private fun ConversationItem(
         Modifier
             .clip(RoundedCornerShape(16.dp))
             .background(colors.card.color)
+            .alpha(if (row.archived) 0.6f else 1f)
             .clearAndSetSemantics { contentDescription = unreadText },
     ) {
         SkListRow(
             title = row.title,
             subtitle =
-                if (row.lastMessageAt !=
-                    null
-                ) {
-                    ClinicalFormat.chatTime(row.lastMessageAt!!)
-                } else {
-                    stringResource(R.string.cn_c_chat_no_messages)
+                when {
+                    row.archived -> stringResource(R.string.cn_c11_group_archived)
+                    row.lastMessageAt != null -> ClinicalFormat.chatTime(row.lastMessageAt!!)
+                    else -> stringResource(R.string.cn_c_chat_no_messages)
                 },
             onClick = onClick,
             leading = { SkAvatar(row.title, tone = if (row.channel) SkTone.Brand else SkTone.Info, size = 38.dp) },

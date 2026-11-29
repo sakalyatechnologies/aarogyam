@@ -23,6 +23,8 @@ data class ConversationRow(
     val unread: Int,
     val muted: Boolean,
     val lastMessageAt: String?,
+    /** An archived group, listed only with [ChatListState.showArchived]. */
+    val archived: Boolean = false,
 )
 
 data class ChatListState(
@@ -30,6 +32,8 @@ data class ChatListState(
     val loading: Boolean = false,
     val rows: List<ConversationRow> = emptyList(),
     val error: ScreenError? = null,
+    /** Archived groups are listed too (after the others). */
+    val showArchived: Boolean = false,
 )
 
 /** The team chat list (`GET /conversations`), refreshed by the screen's minute poll. */
@@ -45,11 +49,33 @@ class ChatListStateHolder(
         refresh()
     }
 
-    fun refresh() {
-        if (!mutableState.value.allowed || mutableState.value.loading) return
+    /** Lists archived groups too, or hides them again; reloads the list. */
+    fun setShowArchived(on: Boolean) {
+        if (on == mutableState.value.showArchived) return
+        mutableState.update {
+            it.copy(
+                showArchived = on,
+                rows =
+                    if (on) {
+                        it.rows
+                    } else {
+                        it.rows.filterNot { r ->
+                            r.archived
+                        }
+                    },
+            )
+        }
+        refresh(force = true)
+    }
+
+    fun refresh() = refresh(force = false)
+
+    private fun refresh(force: Boolean) {
+        if (!mutableState.value.allowed || (mutableState.value.loading && !force)) return
         mutableState.update { it.copy(loading = true) }
         scope.launch {
-            when (val answer = clinic.api.conversations()) {
+            val archived = mutableState.value.showArchived
+            when (val answer = clinic.api.conversations(includeArchived = archived)) {
                 is Outcome.Success -> {
                     val rows =
                         answer.value.items
@@ -62,9 +88,19 @@ class ChatListStateHolder(
                                     it.unread.toInt(),
                                     it.muted,
                                     it.lastMessageAt,
+                                    it.archivedAt != null,
                                 )
-                            }.sortedBy { !it.channel }
-                    mutableState.update { it.copy(loading = false, rows = rows, error = null) }
+                            }.sortedWith(compareBy({ !it.channel }, { it.archived }))
+                    // A toggle while this request was out reloads again; keep only the answer that matches it.
+                    mutableState.update {
+                        if (it.showArchived ==
+                            archived
+                        ) {
+                            it.copy(loading = false, rows = rows, error = null)
+                        } else {
+                            it
+                        }
+                    }
                 }
 
                 is Outcome.Failure -> {

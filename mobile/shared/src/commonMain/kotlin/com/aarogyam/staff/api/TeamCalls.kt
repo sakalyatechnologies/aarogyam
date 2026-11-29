@@ -69,8 +69,12 @@ suspend fun ClinicApi.lowStock(): Outcome<ItemList, ApiError> = client.call { ur
 /** `GET /api/v1/me/badges` (`getBadges`): unread chat and notifications for the minute poll. */
 suspend fun ClinicApi.badges(): Outcome<Badges, ApiError> = client.call { url("api/v1/me/badges") }
 
-/** `GET /api/v1/conversations` (`listConversations`): the caller's conversations with unread counts. */
-suspend fun ClinicApi.conversations(): Outcome<ConversationList, ApiError> = client.call { url("api/v1/conversations") }
+/** `GET /api/v1/conversations` (`listConversations`): the caller's conversations with unread counts; archived groups only with [includeArchived]. */
+suspend fun ClinicApi.conversations(includeArchived: Boolean = false): Outcome<ConversationList, ApiError> =
+    client.call {
+        url("api/v1/conversations")
+        if (includeArchived) parameter("include_archived", true)
+    }
 
 /** `POST /api/v1/conversations` (`startConversation`): a direct one is idempotent per pair. */
 suspend fun ClinicApi.startConversation(body: NewConversationBody): Outcome<ConversationStarted, ApiError> =

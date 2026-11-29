@@ -36,6 +36,20 @@ struct ChatListPage: View {
         }
         .background(r.background.color)
         .navigationTitle(CL("c.chat.title"))
+        .toolbar {
+            if state.allowed {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Toggle(isOn: Binding(get: { state.showArchived }, set: { holder.setShowArchived(on: $0) })) {
+                            Label(c11("c11.group.show_archived"), systemImage: "archivebox")
+                        }
+                    } label: {
+                        Image(systemName: "line.3.horizontal.decrease.circle")
+                    }
+                    .accessibilityLabel(c11("c11.group.list_menu"))
+                }
+            }
+        }
         .refreshable { holder.refresh() }
         .task(id: scenePhase) {
             // Polls only while the app is in front.
@@ -63,7 +77,7 @@ private struct ConversationRowView: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.system(size: 13.5, weight: row.unread > 0 ? .heavy : .bold)).foregroundStyle(r.onSurface.color)
-                Text(row.lastMessageAt.map { ClinicalFormat.chatTime($0) } ?? CL("c.chat.no_messages")).font(.system(size: 11.5)).foregroundStyle(r.onSurfaceVariant.color)
+                Text(row.archived ? c11("c11.group.archived") : row.lastMessageAt.map { ClinicalFormat.chatTime($0) } ?? CL("c.chat.no_messages")).font(.system(size: 11.5)).foregroundStyle(r.onSurfaceVariant.color)
             }
             Spacer(minLength: 6)
             if row.muted { V7Icon(name: "bell", size: 16, tint: r.onSurfaceVariant.color).opacity(0.5) }
@@ -74,6 +88,7 @@ private struct ConversationRowView: View {
             }
         }
         .padding(.vertical, 9).padding(.horizontal, 11)
+        .opacity(row.archived ? 0.6 : 1)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(row.unread > 0 ? CLf("c.chat.unread.a11y", row.title, Int(row.unread)) : row.title)

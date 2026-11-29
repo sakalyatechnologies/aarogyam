@@ -97,9 +97,9 @@ fun ChatThreadScreen(
     }
     Column(Modifier.fillMaxSize()) {
         StatusBarTone.DarkHeader()
-        SkTopBar(title = title, navigation = {
+        SkTopBar(title = state.title ?: title, navigation = {
             BarAction(stringResource(R.string.back), SkTheme.colors.onBrandDark.color, onBack)
-        })
+        }, actions = { ChatGroupMenu(holder, state) })
         state.pinned?.let { PinnedNotice(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val error = state.error
@@ -141,7 +141,7 @@ fun ChatThreadScreen(
                 }
             }
         }
-        ChatComposer(holder, state)
+        if (state.archived) ChatArchivedBar() else ChatComposer(holder, state)
     }
     state.link?.takeIf { it.image }?.let { ImageViewer(it, holder::closeLink) }
     if (state.linkFailed) NoticeDialog(R.string.cn_c11_file_open_failed, holder::closeLink)

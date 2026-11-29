@@ -207,4 +207,16 @@
     <string name="cn_c_recur_problem_weekday">आठवड्याचा दिवस निवडा.</string>
     <string name="cn_c_recur_problem_start">सुरुवातीची तारीख मर्यादेबाहेर आहे.</string>
     <string name="cn_c_recur_note_prompt">उदा. “दुकानाचे भाडे”</string>
+    <string name="cn_c11_group_menu">गट पर्याय</string>
+    <string name="cn_c11_group_rename">गटाचे नाव बदला</string>
+    <string name="cn_c11_group_name">गटाचे नाव</string>
+    <string name="cn_c11_group_save">सेव्ह करा</string>
+    <string name="cn_c11_group_cancel">रद्द करा</string>
+    <string name="cn_c11_group_archive">गट संग्रहित करा</string>
+    <string name="cn_c11_group_unarchive">गट परत आणा</string>
+    <string name="cn_c11_group_failed">बदल सेव्ह झाला नाही</string>
+    <string name="cn_c11_group_archived_bar">हा गट संग्रहित आहे</string>
+    <string name="cn_c11_group_archived">संग्रहित</string>
+    <string name="cn_c11_group_show_archived_short">संग्रहित</string>
+    <string name="cn_c11_group_hide_archived">संग्रहित लपवा</string>
 </resources>

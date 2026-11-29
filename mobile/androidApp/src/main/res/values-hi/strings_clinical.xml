@@ -207,4 +207,16 @@
     <string name="cn_c_recur_problem_weekday">हफ़्ते का दिन चुनें।</string>
     <string name="cn_c_recur_problem_start">शुरू होने की तारीख सीमा से बाहर है।</string>
     <string name="cn_c_recur_note_prompt">जैसे “दुकान का किराया”</string>
+    <string name="cn_c11_group_menu">समूह विकल्प</string>
+    <string name="cn_c11_group_rename">समूह का नाम बदलें</string>
+    <string name="cn_c11_group_name">समूह का नाम</string>
+    <string name="cn_c11_group_save">सेव करें</string>
+    <string name="cn_c11_group_cancel">रद्द करें</string>
+    <string name="cn_c11_group_archive">समूह आर्काइव करें</string>
+    <string name="cn_c11_group_unarchive">समूह वापस लाएँ</string>
+    <string name="cn_c11_group_failed">बदलाव सेव नहीं हो सका</string>
+    <string name="cn_c11_group_archived_bar">यह समूह आर्काइव है</string>
+    <string name="cn_c11_group_archived">आर्काइव</string>
+    <string name="cn_c11_group_show_archived_short">आर्काइव</string>
+    <string name="cn_c11_group_hide_archived">आर्काइव छिपाएँ</string>
 </resources>

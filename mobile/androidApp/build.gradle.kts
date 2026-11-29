@@ -62,7 +62,7 @@ android {
             libs.versions.android.targetSdk
                 .get()
                 .toInt()
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0"
         buildConfigField("String", "SUPABASE_URL", quoted(secret("supabase.url", "AAROGYAM_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_KEY", quoted(secret("supabase.key", "AAROGYAM_SUPABASE_KEY")))

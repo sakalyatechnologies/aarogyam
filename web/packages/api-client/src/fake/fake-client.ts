@@ -6444,6 +6444,8 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
         respond(S.patientThreadDetail, opts?.signal, async () => withWho("messages.send", (who) => PT.getPatientThread(state, who, id, clock()))),
       replyPatientThread: (id, input, opts) =>
         respond(S.patientThreadDetail, opts?.signal, async () => withWho("messages.send", (who) => PT.replyPatientThread(state, who, id, input, clock()))),
+      linkPatientThread: (id, input, opts) =>
+        respond(S.patientThreadDetail, opts?.signal, async () => withWho("messages.send", (who) => PT.linkPatientThread(state, who, id, input, clock()))),
       readPatientThread: (id, opts) =>
         respond(S.voidResponse, opts?.signal, async () => withWho("messages.send", (who) => PT.readPatientThread(state, who, id, clock()))),
       startConversation: (input, opts) =>

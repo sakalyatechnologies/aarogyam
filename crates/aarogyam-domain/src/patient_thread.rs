@@ -86,6 +86,9 @@ pub enum Refusal {
         "this conversation isn't linked to a patient: register the patient with this number first"
     )]
     Unmatched,
+    /// The conversation already names a patient; it is never overwritten.
+    #[error("this conversation is already linked to a patient")]
+    AlreadyLinked,
 }
 
 impl Refusal {
@@ -95,6 +98,7 @@ impl Refusal {
         match self {
             Self::WindowClosed => "window_closed",
             Self::Unmatched => "thread_unmatched",
+            Self::AlreadyLinked => "already_linked",
         }
     }
 }

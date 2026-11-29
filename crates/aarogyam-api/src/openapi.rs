@@ -328,6 +328,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         crate::v1::patient_threads::get,
         crate::v1::patient_threads::reply,
         crate::v1::patient_threads::mark_read,
+        crate::v1::patient_threads::link_patient,
         crate::v1::message_templates::list,
         crate::v1::message_templates::create,
         crate::v1::message_templates::update,

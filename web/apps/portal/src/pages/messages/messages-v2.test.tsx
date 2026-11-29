@@ -554,6 +554,21 @@ describe("Patient conversations", () => {
     expect(screen.queryByLabelText("Reply to Ravi")).toBeNull();
   });
 
+  it("links an unmatched number to a patient and then offers the reply box", async () => {
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha });
+    await user.click(await screen.findByRole("button", { name: "Inbox (1)" }));
+    await user.click(await screen.findByRole("button", { name: /Ravi/ }));
+    await user.click(await screen.findByRole("button", { name: "Link to patient" }));
+    const dialog = await screen.findByRole("dialog", { name: "Link to patient" });
+    await user.type(within(dialog).getByPlaceholderText(/Name, clinic number or phone/), "a");
+    const [pick] = await within(dialog).findAllByRole("button", { name: /·/ });
+    if (pick === undefined) throw new Error("no patient found");
+    await user.click(pick);
+    await waitFor(() => { expect(screen.queryByRole("button", { name: "Link to patient" })).toBeNull(); });
+    expect(await screen.findByText("Conversation linked to the patient")).toBeTruthy();
+  });
+
   it("says why a reply was refused", async () => {
     const wrap = (client: ApiClient): ApiClient => ({
       ...client,

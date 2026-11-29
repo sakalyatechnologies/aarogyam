@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update aarogyam.patient_threads set patient_id = $2\n           where id = $1 and patient_id is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1bd3757793918ef33ef1914815b0542a12e99a8745c02a5fee91e47398d6a580"
+}

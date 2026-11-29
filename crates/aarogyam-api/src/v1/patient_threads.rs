@@ -6,7 +6,7 @@
 use aarogyam_app::patient_threads::{self as app, Reply, ThreadView};
 use aarogyam_dal::patient_threads::{ThreadMessageRow, ThreadRow};
 use aarogyam_domain::event::Event;
-use aarogyam_domain::ids::PatientThreadId;
+use aarogyam_domain::ids::{PatientId, PatientThreadId};
 use aarogyam_domain::patient_thread::window_open_until;
 use aarogyam_domain::permission::require::MessagesSend;
 use axum::Json;
@@ -281,6 +281,59 @@ pub(crate) async fn reply(
         StatusCode::ACCEPTED,
         Json(PatientThreadDetail::of(view, now)),
     ))
+}
+
+/// Links an unmatched conversation to a patient.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LinkPatientThread {
+    /// The patient of this clinic.
+    pub patient_id: String,
+}
+
+/// Links an unmatched conversation to a patient of this clinic. Only an unmatched thread links
+/// (`409 already_linked` otherwise); an existing link is never overwritten.
+#[utoipa::path(
+    post,
+    path = "/api/v1/patient-threads/{id}/patient",
+    operation_id = "linkPatientThread",
+    tag = "messages",
+    params(("id" = String, Path, description = "The thread")),
+    request_body = LinkPatientThread,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = PatientThreadDetail),
+        (status = 400, description = "A bad patient_id"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "The role lacks messages.send or patients.read"),
+        (status = 404, description = "No such thread or patient in this clinic"),
+        (status = 409, description = "`already_linked`")
+    )
+)]
+pub(crate) async fn link_patient(
+    State(state): State<AppState>,
+    Require { request, .. }: Require<MessagesSend>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<LinkPatientThread>,
+) -> Result<Json<PatientThreadDetail>, ApiFailure> {
+    let patient_id = parse_id("patient_id", &body.patient_id)?;
+    let view = app::link_patient(
+        state.db(),
+        &request.actor,
+        request.request_id,
+        PatientThreadId::from_uuid(id),
+        PatientId::from_uuid(patient_id),
+    )
+    .await?;
+    tracing::info!(
+        event = Event::PatientThreadLinked.as_str(),
+        thread_id = %id,
+        patient_id = %patient_id,
+        "patient thread linked"
+    );
+    Ok(Json(PatientThreadDetail::of(
+        view,
+        OffsetDateTime::now_utc(),
+    )))
 }
 
 /// Marks the conversation read for the whole desk.

@@ -874,6 +874,7 @@ export type PatientThread = Schemas["PatientThread"];
 export type PatientThreadList = Schemas["PatientThreadList"];
 export type PatientThreadMessage = Schemas["PatientThreadMessage"];
 export type PatientThreadDetail = Schemas["PatientThreadDetail"];
+export type LinkPatientThread = Schemas["LinkPatientThread"];
 export type NewPatientThreadReply = Schemas["NewPatientThreadReply"];
 export type ChatMessageList = Schemas["ChatMessageList"];
 export type NewChatMessage = Schemas["NewChatMessageBody"];

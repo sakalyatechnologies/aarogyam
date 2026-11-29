@@ -8,9 +8,9 @@ use aarogyam_dal::messages::{self as messages_dal, NewMessage};
 use aarogyam_dal::patient_threads::{self as dal, Inbound, NewReply, ThreadMessageRow, ThreadRow};
 use aarogyam_domain::access::ClinicActor;
 use aarogyam_domain::consent::Purpose;
-use aarogyam_domain::ids::{MessageId, PatientThreadId, PatientThreadMessageId};
+use aarogyam_domain::ids::{MessageId, PatientId, PatientThreadId, PatientThreadMessageId};
 use aarogyam_domain::messaging::Channel;
-use aarogyam_domain::patient_thread::{REPLY_KIND, check_reply, may_reply};
+use aarogyam_domain::patient_thread::{REPLY_KIND, Refusal, check_reply, may_reply};
 use aarogyam_domain::permission::Permission;
 use sakalya_db::Db;
 use serde_json::json;
@@ -101,6 +101,44 @@ pub async fn mark_read(
             .ok_or(AppError::NotFound("thread"))?;
         dal::mark_read(tx.conn(), id.uuid(), now).await?;
         Ok(())
+    })
+    .await
+}
+
+/// Links an unmatched thread to a patient and returns the thread. Needs `messages.send` and
+/// `patients.read`. Never overwrites a link; the phone is not copied to the patient.
+///
+/// # Errors
+/// [`AppError::NotFound`] for a thread or patient outside this clinic or reach;
+/// [`AppError::ThreadRefused`] when the thread is already linked.
+pub async fn link_patient(
+    db: &Db,
+    actor: &ClinicActor,
+    request_id: Option<Uuid>,
+    id: PatientThreadId,
+    patient_id: PatientId,
+) -> Result<ThreadView, AppError> {
+    actor.require(Permission::MessagesSend)?;
+    actor.require(Permission::PatientsRead)?;
+    let member = actor.reach(Permission::PatientsRead).member();
+    db.scoped(&scope(actor, request_id), async |tx| {
+        let thread = dal::get(tx.conn(), id.uuid(), member)
+            .await?
+            .ok_or(AppError::NotFound("thread"))?;
+        if thread.patient_id.is_some() {
+            return Err(Refusal::AlreadyLinked.into());
+        }
+        if !dal::patient_reachable(tx.conn(), patient_id.uuid(), member).await? {
+            return Err(AppError::NotFound("patient"));
+        }
+        if !dal::link_patient(tx.conn(), id.uuid(), patient_id.uuid()).await? {
+            return Err(Refusal::AlreadyLinked.into());
+        }
+        let thread = dal::get(tx.conn(), id.uuid(), member)
+            .await?
+            .ok_or(AppError::NotFound("thread"))?;
+        let messages = dal::messages(tx.conn(), id.uuid(), MAX_MESSAGES).await?;
+        Ok(ThreadView { thread, messages })
     })
     .await
 }

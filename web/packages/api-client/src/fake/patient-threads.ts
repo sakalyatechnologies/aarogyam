@@ -123,6 +123,16 @@ export function getPatientThread(state: ThreadStore, who: Who, id: string, now: 
   return thread === undefined ? missing : detail(state, thread, now);
 }
 
+export function linkPatientThread(state: ThreadStore, who: Who, id: string, input: C.LinkPatientThread, now: Date): C.PatientThreadDetail | Refusal {
+  seed(state, who, now);
+  const thread = find(state, who, id);
+  if (thread === undefined) return missing;
+  if (thread.patient_id !== null) return new Refusal(409, "already_linked", "this conversation is already linked to a patient");
+  if (!state.patients.some((p) => p.id === input.patient_id && p.clinic_id === who.clinic_id)) return missing;
+  thread.patient_id = input.patient_id;
+  return detail(state, thread, now);
+}
+
 export function readPatientThread(state: ThreadStore, who: Who, id: string, now: Date): null | Refusal {
   seed(state, who, now);
   const thread = find(state, who, id);

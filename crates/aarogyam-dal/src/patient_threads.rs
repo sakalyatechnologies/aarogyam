@@ -268,6 +268,46 @@ pub async fn mark_read(
     Ok(done.rows_affected() == 1)
 }
 
+/// Whether the patient is in this clinic and within `member`'s reach.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn patient_reachable(
+    conn: &mut PgConnection,
+    patient_id: Uuid,
+    member: Option<Uuid>,
+) -> Result<bool, DbError> {
+    let found = sqlx::query_scalar!(
+        r#"select exists (select 1 from aarogyam.patients
+                          where id = $1 and app.patient_in_reach(id, $2)) as "found!""#,
+        patient_id,
+        member,
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok(found)
+}
+
+/// Links an unmatched thread to a patient; false when the thread is already linked.
+///
+/// # Errors
+/// [`DbError`] on a database failure (the composite key refuses another clinic's patient).
+pub async fn link_patient(
+    conn: &mut PgConnection,
+    thread_id: Uuid,
+    patient_id: Uuid,
+) -> Result<bool, DbError> {
+    let done = sqlx::query!(
+        r#"update aarogyam.patient_threads set patient_id = $2
+           where id = $1 and patient_id is null"#,
+        thread_id,
+        patient_id,
+    )
+    .execute(conn)
+    .await?;
+    Ok(done.rows_affected() == 1)
+}
+
 /// Whether a reply with this dedupe key was queued before (a retry).
 ///
 /// # Errors

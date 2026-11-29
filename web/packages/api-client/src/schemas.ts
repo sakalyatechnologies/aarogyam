@@ -4787,6 +4787,7 @@ export const patientThreadDetail = z.object({
 export type PatientThreadDetail = z.output<typeof patientThreadDetail>;
 
 export type NewPatientThreadReply = C.NewPatientThreadReply;
+export type LinkPatientThread = C.LinkPatientThread;
 
 export const labPaymentProof = z.object({
   mime_type: z.string(),

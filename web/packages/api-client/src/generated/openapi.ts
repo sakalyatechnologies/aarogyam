@@ -3342,6 +3342,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patient-threads/{id}/patient": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Links an unmatched conversation to a patient of this clinic. Only an unmatched thread links
+         *     (`409 already_linked` otherwise); an existing link is never overwritten.
+         */
+        post: operations["linkPatientThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/patient-threads/{id}/read": {
         parameters: {
             query?: never;
@@ -11658,6 +11678,11 @@ export interface components {
             body?: string | null;
             /** @description The clinic's label for it, such as `v2 2026-11`. */
             version: string;
+        };
+        /** @description Links an unmatched conversation to a patient. */
+        LinkPatientThread: {
+            /** @description The patient of this clinic. */
+            patient_id: string;
         };
         /** @description The clinic a code linked. */
         LinkedByCode: {
@@ -29070,6 +29095,67 @@ export interface operations {
             };
             /** @description No such thread in this clinic, or its patient is out of the role's reach */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linkPatientThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The thread */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkPatientThread"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientThreadDetail"];
+                };
+            };
+            /** @description A bad patient_id */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks messages.send or patients.read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such thread or patient in this clinic */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `already_linked` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,6 +1,6 @@
-import { apiErrorOf, type ConflictPolicyValue, type NotificationSettingsChanges, type OnlineBookingChanges, type PractitionerId } from "@aarogyam/api-client";
+import { apiErrorOf, type ConflictPolicyValue, type NotificationSettings, type NotificationSettingsChanges, type OnlineBookingChanges, type PractitionerId } from "@aarogyam/api-client";
 import { ApiErrorNotice } from "@aarogyam/app-kit";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Field, Select, TextInput, useToast } from "@sakalya/ui";
 
@@ -31,7 +31,26 @@ export function BookingPanel() {
   );
 }
 
-/** The automatic patient messages are live; the rest connect when Messages and Stock ship. */
+type Switch = Exclude<keyof NotificationSettings, "quiet_hours">;
+
+const PATIENT_SWITCHES: [Switch, string, string][] = [
+  ["welcome", "Welcome message", "Sent when a new patient registers, with the wait time"],
+  ["reminder_24h", "Reminder a day before", "Before each appointment · needs reminders consent"],
+  ["reminder_2h", "Reminder two hours before", "On the day, in place of the day-before one when booked late"],
+  ["visit_summary", "Visit summary link", "Sent when a visit closes, then the PIN a moment later"],
+  ["follow_up_booking", "Follow-up booking link", "Two days before a planned follow-up · needs reminders consent"],
+  ["receipts", "Payment receipt by email", "Sent when a payment is recorded and the patient has an email"],
+  ["thanks", "Thank-you after payment", "Sent once, when a visit's bill is paid in full, with your booking link"],
+  ["lab_updates", "Tell patients about lab work", "Sent when lab work comes back, asking them to call to book the fitting · needs reminders consent"],
+];
+
+const STAFF_SWITCHES: [Switch, string, string][] = [
+  ["recall", "Follow-ups due", "Tell staff when a patient's follow-up falls due"],
+  ["lab_due", "Lab work overdue", "Show overdue lab orders on Today"],
+  ["low_stock", "Low stock", "Show items below their reorder level on Today"],
+];
+
+/** The clinic's automatic patient messages, staff alerts and quiet hours. Owners change them; others read. */
 function NotificationsCard() {
   const { can } = useClinic();
   const manage = can("settings.manage");
@@ -49,35 +68,75 @@ function NotificationsCard() {
       },
     });
   };
-  const automatic: ["welcome" | "visit_summary" | "follow_up_booking" | "thanks" | "lab_updates", string, string][] = [
-    ["welcome", "Welcome message", "Sent when a new patient registers, with the wait time"],
-    ["visit_summary", "Visit summary link", "Sent when a visit closes, then the PIN a moment later"],
-    ["follow_up_booking", "Follow-up booking link", "Two days before a planned follow-up · needs reminders consent"],
-    ["thanks", "Thank-you after payment", "Sent once, when a visit's bill is paid in full, with your booking link"],
-    ["lab_updates", "Tell patients about lab work", "Sent when lab work comes back, asking them to call to book the fitting · needs reminders consent"],
-  ];
+  const quiet = prefs?.quiet_hours;
+  const hint = quiet === undefined ? undefined : quiet.enabled ? `Quiet hours ${quiet.start} – ${quiet.end}` : "No quiet hours";
+  const row = ([key, title, text]: [Switch, string, string]) => (
+    <div key={key} className="mk-setrow">
+      <div>
+        <b>{title}</b>
+        <p>{text}</p>
+      </div>
+      <Toggle
+        checked={prefs?.[key] ?? false}
+        disabled={!manage || prefs === undefined || update.isPending}
+        label={title}
+        onChange={(next) => {
+          save({ [key]: next });
+        }}
+      />
+    </div>
+  );
   return (
-    <MkCard title="Notifications" hint="Quiet hours 9 PM – 9 AM IST">
-      {automatic.map(([key, title, text]) => (
-        <div key={key} className="mk-setrow">
-          <div>
-            <b>{title}</b>
-            <p>{text}</p>
-          </div>
-          <Toggle
-            checked={prefs?.[key] ?? false}
-            disabled={!manage || prefs === undefined || update.isPending}
-            label={title}
-            onChange={(next) => {
-              save({ [key]: next });
-            }}
-          />
+    <MkCard title="Notifications" hint={hint}>
+      {!manage ? <p className="mk-hint">Only the clinic owner can change notifications.</p> : null}
+      {settings.isError ? <ApiErrorNotice title="Couldn't load notifications" error={settings.error} onRetry={() => void settings.refetch()} /> : null}
+      <h4 className="mk-subhead">Messages to patients</h4>
+      {PATIENT_SWITCHES.map(row)}
+      <h4 className="mk-subhead">Alerts for staff</h4>
+      {STAFF_SWITCHES.map(row)}
+      <h4 className="mk-subhead">Quiet hours</h4>
+      <div className="mk-setrow">
+        <div>
+          <b>Hold reminders and offers overnight</b>
+          <p>Messages due in these hours wait until they end. Visit summaries and receipts still go at once.</p>
         </div>
-      ))}
-      <p className="mk-hint" style={{ margin: "8px 0 0" }}>
-        Appointment reminders, payment receipts, recall campaigns and low-stock alerts will appear here when Messages and Stock ship.
-      </p>
+        <Toggle
+          checked={quiet?.enabled ?? false}
+          disabled={!manage || quiet === undefined || update.isPending}
+          label="Quiet hours"
+          onChange={(next) => {
+            save({ quiet_hours: { enabled: next } });
+          }}
+        />
+      </div>
+      {quiet?.enabled === true ? (
+        <div className="mk-setrow">
+          <QuietTime label="From" value={quiet.start} disabled={!manage || update.isPending} onSave={(start) => { save({ quiet_hours: { start } }); }} />
+          <QuietTime label="Until" value={quiet.end} disabled={!manage || update.isPending} onSave={(end) => { save({ quiet_hours: { end } }); }} />
+        </div>
+      ) : null}
     </MkCard>
+  );
+}
+
+/** One end of the quiet hours, saved when the time is complete and has changed. */
+function QuietTime({ label, value, disabled, onSave }: { label: string; value: string; disabled: boolean; onSave: (next: string) => void }) {
+  const id = useId();
+  return (
+    <label htmlFor={id} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <span>{label}</span>
+      <input
+        id={id}
+        type="time"
+        className="h-10 rounded-xl border border-border bg-surface px-3 tabular-nums"
+        defaultValue={value}
+        disabled={disabled}
+        onBlur={(event) => {
+          const next = event.currentTarget.value;
+          if (/^\d{2}:\d{2}$/.test(next) && next !== value) onSave(next);
+        }}
+      />
+    </label>
   );
 }
 

@@ -816,6 +816,8 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "GET", path: `/api/v1/patient-threads/${encodeURIComponent(id)}`, schema: patientThreadDetail, signal: opts?.signal }),
     replyPatientThread: (id, input, opts) =>
       call({ method: "POST", path: `/api/v1/patient-threads/${encodeURIComponent(id)}/replies`, schema: patientThreadDetail, body: input, signal: opts?.signal }),
+    linkPatientThread: (id, input, opts) =>
+      call({ method: "POST", path: `/api/v1/patient-threads/${encodeURIComponent(id)}/patient`, schema: patientThreadDetail, body: input, signal: opts?.signal }),
     readPatientThread: (id, opts) =>
       call({ method: "POST", path: `/api/v1/patient-threads/${encodeURIComponent(id)}/read`, schema: voidResponse, signal: opts?.signal }),
     startConversation: (input, opts) =>

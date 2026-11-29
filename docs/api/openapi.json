@@ -10171,6 +10171,67 @@
         ]
       }
     },
+    "/api/v1/patient-threads/{id}/patient": {
+      "post": {
+        "tags": [
+          "messages"
+        ],
+        "summary": "Links an unmatched conversation to a patient of this clinic. Only an unmatched thread links\n(`409 already_linked` otherwise); an existing link is never overwritten.",
+        "operationId": "linkPatientThread",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The thread",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkPatientThread"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientThreadDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A bad patient_id"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The role lacks messages.send or patients.read"
+          },
+          "404": {
+            "description": "No such thread or patient in this clinic"
+          },
+          "409": {
+            "description": "`already_linked`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/patient-threads/{id}/read": {
       "post": {
         "tags": [
@@ -33645,6 +33706,19 @@
           "version": {
             "type": "string",
             "description": "The clinic's label for it, such as `v2 2026-11`."
+          }
+        }
+      },
+      "LinkPatientThread": {
+        "type": "object",
+        "description": "Links an unmatched conversation to a patient.",
+        "required": [
+          "patient_id"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "description": "The patient of this clinic."
           }
         }
       },

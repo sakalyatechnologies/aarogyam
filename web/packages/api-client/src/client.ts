@@ -51,7 +51,7 @@ import type { MyTasks, NewSterilisationCycle, SterilisationCycle, SterilisationC
 import type { CompleteTask, NewTask, TaskChange } from "./contract.js";
 import type { CheckedIn, CheckInRequest, DuplicateList, MergeRequest, Merged } from "./schemas.js";
 import type { ImportChoices, ImportSession, ImportSessionId, IncompleteList, PatientGapId, SmartImportResult } from "./schemas.js";
-import type { Conversation, LabReminders, LabRemindersRequest, MessageStats, NewPatientThreadReply, PatientThreadDetail, PatientThreadList } from "./schemas.js";
+import type { Conversation, LabReminders, LabRemindersRequest, MessageStats, LinkPatientThread, NewPatientThreadReply, PatientThreadDetail, PatientThreadList } from "./schemas.js";
 import type { Allergy, FamilyLink, FamilyList, NewFamilyLink, ConsentLink, ConsentRequestInput, ConsentRequested, ConsentSigned, LabBalance, LabContact, LabContactLogEntry, LabContactValues, LabOrder, LabOrderChanges, LabOrderItemChanges, NewLabOrderItem, LabOrderList, LabOrderState, LabOrderStatusChange, LabPayment, LabPaymentList, LabReminderQueued, LabVendor, LabVendorList, LabVendorValues, MonthSummary, NewLabOrder, NewLabPayment, OpenLabOrderPage, PatientsSummary, PhoneMatchPage, QuickPicks, SignConsentInput, StartedVisit, WalkIn, WalkInRequest, ConflictPolicy, ConflictPolicyChange, MoveAppointment } from "./schemas.js";
 import type {
   AcceptInvitation,
@@ -651,6 +651,8 @@ export interface ApiClient {
   getPatientThread(id: string, options?: RequestOptions): Promise<ApiResult<PatientThreadDetail>>;
   /** Clinic host: queues a free-form WhatsApp reply, allowed only within 24 hours of the patient's last message (else `409 window_closed`: send a template; `409 thread_unmatched` when no patient is linked). Repeating a `client_id` queues nothing twice. Needs `messages.send`. */
   replyPatientThread(id: string, input: NewPatientThreadReply, options?: RequestOptions): Promise<ApiResult<PatientThreadDetail>>;
+  /** Clinic host: links an unmatched conversation to a patient of this clinic (`409 already_linked` otherwise; never overwrites). Needs `messages.send` and `patients.read`. */
+  linkPatientThread(id: string, input: LinkPatientThread, options?: RequestOptions): Promise<ApiResult<PatientThreadDetail>>;
   /** Clinic host: marks a conversation read for the whole desk. Needs `messages.send`. */
   readPatientThread(id: string, options?: RequestOptions): Promise<ApiResult<void>>;
   /** Clinic host: the caller's conversations with unread counts; archived groups only with `include_archived`. Needs `chat.use`. */

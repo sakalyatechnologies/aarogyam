@@ -86,11 +86,27 @@ describe("Settings: online booking", () => {
     expect(await screen.findByText(/: saved/)).toBeTruthy();
   });
 
-  it("shows one note, not four dead switches, for the notifications that are not built yet", async () => {
+  it("lists every live notification switch and saves one", async () => {
+    const user = userEvent.setup();
     renderPortal("/settings?tab=booking", { as: PEOPLE.asha, backend: fakeApi() });
-    await screen.findByRole("heading", { name: "Notifications" });
-    expect(screen.queryByRole("switch", { name: /Recall campaigns/ })).toBeNull();
-    expect(screen.getByText(/will appear here when Messages and Stock ship/)).toBeTruthy();
+    const reminder = await screen.findByRole("switch", { name: "Reminder two hours before" });
+    for (const name of ["Reminder a day before", "Payment receipt by email", "Follow-ups due", "Lab work overdue", "Low stock", "Quiet hours"]) {
+      expect(screen.getByRole("switch", { name })).toBeTruthy();
+    }
+    expect(screen.queryByText(/will appear here/)).toBeNull();
+    await user.click(reminder);
+    expect(await screen.findByText("Notifications updated")).toBeTruthy();
+  });
+
+  it("shows the clinic's quiet hours and saves a new start", async () => {
+    const user = userEvent.setup();
+    renderPortal("/settings?tab=booking", { as: PEOPLE.asha, backend: fakeApi() });
+    expect(await screen.findByText("Quiet hours 21:00 – 09:00")).toBeTruthy();
+    const from = screen.getByLabelText("From");
+    await user.clear(from);
+    await user.type(from, "22:00");
+    await user.tab();
+    expect(await screen.findByText("Quiet hours 22:00 – 09:00")).toBeTruthy();
   });
 
   it("labels the per-doctor policy list so it reads as a question", async () => {

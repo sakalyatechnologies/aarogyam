@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { randomUuid, unwrap, type PatientThread, type PatientThreadMessage } from "@aarogyam/api-client";
-import { ChatThread, Composer, type ChatMessage as ThreadMessage } from "@sakalya/ui";
+import { Button, ChatThread, Composer, Dialog, useToast, type ChatMessage as ThreadMessage } from "@sakalya/ui";
 
 import { Empty, MkCard } from "../../../components/mk/index.js";
 import { useClinic } from "../../../clinic.js";
+import { PatientPicker } from "../../../components/patient-picker.js";
 import { POLL_MS, usePatientThreads, why } from "./queries.js";
 
 /** "99+" above 99. */
@@ -131,6 +132,25 @@ function Thread({ thread, onChange }: { thread: PatientThread; onChange: () => P
     },
   });
 
+  const toast = useToast();
+  const [linking, setLinking] = useState(false);
+  const link = useMutation({
+    mutationFn: (patientId: string) => unwrap(api.linkPatientThread(thread.id, { patient_id: patientId })),
+    onSuccess: (linked) => {
+      setLinking(false);
+      setSendError(null);
+      queryClient.setQueryData(key, linked);
+      void onChange();
+      toast.show({ title: "Conversation linked to the patient", tone: "success" });
+    },
+    onError: (thrown) => {
+      setLinking(false);
+      setSendError(why(thrown));
+      void detail.refetch();
+      void onChange();
+    },
+  });
+
   const { timezone } = session.clinic;
   const title = threadTitle(thread);
   const current = detail.data?.thread ?? thread;
@@ -159,6 +179,22 @@ function Thread({ thread, onChange }: { thread: PatientThread; onChange: () => P
         </p>
       ) : null}
       {detail.isSuccess ? <ChatThread label={`Messages with ${title}`} messages={shown} emptyText="No messages yet." height={360} labels={{ you: "Clinic" }} /> : null}
+      {current.patient_id == null ? (
+        <>
+          <Button variant="secondary" onClick={() => { setLinking(true); }}>
+            Link to patient
+          </Button>
+          <Dialog
+            open={linking}
+            onOpenChange={(next) => { if (!next) setLinking(false); }}
+            title="Link to patient"
+            description="Messages from this number will show on the patient. The number isn't copied to their record."
+            footer={<Button variant="secondary" onClick={() => { setLinking(false); }}>Cancel</Button>}
+          >
+            <PatientPicker onChoose={(p) => { link.mutate(p.id); }} />
+          </Dialog>
+        </>
+      ) : null}
       {sendError !== null ? <p role="alert" className="ms-error">{sendError}</p> : null}
       {current.can_reply ? (
         <Composer
@@ -172,7 +208,7 @@ function Thread({ thread, onChange }: { thread: PatientThread; onChange: () => P
       ) : (
         <p role="note" className="ms-note">
           {current.patient_id == null
-            ? "This number isn't linked to a patient. Register the patient with this number to reply here."
+            ? "This number isn't linked to a patient. Link it to a patient to reply here."
             : "The patient last wrote over 24 hours ago, so WhatsApp allows only an approved template. Send one from the Patients tab."}
         </p>
       )}

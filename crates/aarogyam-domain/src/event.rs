@@ -52,6 +52,8 @@ pub enum Event {
     PatientThreadReceived,
     /// Staff replied in a patient thread (queued).
     PatientThreadReplied,
+    /// Staff linked an unmatched patient thread to a patient.
+    PatientThreadLinked,
     /// Staff were reminded of a booking request nobody had answered.
     BookingReminded,
     /// The owners were told of a booking request still unanswered after the reminder.
@@ -313,6 +315,7 @@ impl Event {
             Self::MessageEventReceived => "message.event_received",
             Self::PatientThreadReceived => "patient_thread.received",
             Self::PatientThreadReplied => "patient_thread.replied",
+            Self::PatientThreadLinked => "patient_thread.linked",
             Self::HandoffCreated => "handoff.created",
             Self::HandoffRedeemed => "handoff.redeemed",
             Self::HandoffRefused => "handoff.refused",

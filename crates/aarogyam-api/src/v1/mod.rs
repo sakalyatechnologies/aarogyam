@@ -356,6 +356,10 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
             post(patient_threads::reply),
         )
         .route(
+            "/patient-threads/{id}/patient",
+            post(patient_threads::link_patient),
+        )
+        .route(
             "/patient-threads/{id}/read",
             post(patient_threads::mark_read),
         )

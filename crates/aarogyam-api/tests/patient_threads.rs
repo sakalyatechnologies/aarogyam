@@ -451,3 +451,63 @@ async fn threads_stay_in_their_clinic_and_need_messages_send() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     app.finish().await;
 }
+
+/// Linking an unmatched thread: once, to a patient of the same clinic, then replies are allowed.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn staff_link_an_unmatched_thread_once_inside_their_clinic() {
+    let app = start(None).await;
+    own_number(&app, "alpha", "777001").await;
+    let message = inbound("777001", "919000000001", "wamid.L1", "Do you do braces?");
+    assert_eq!(webhook(&app, &message).await, StatusCode::OK);
+    let (_, list) = call(&app, ALPHA, ALPHA_OWNER, Method::GET, PATH, None).await;
+    let id = list["items"][0]["id"].as_str().unwrap().to_owned();
+    let asha = patient(&app, ALPHA, ALPHA_OWNER, "+919111111111").await;
+    let other = patient(&app, BETA, BETA_OWNER, "+919222222222").await;
+    let link = format!("{PATH}/{id}/patient");
+
+    // Another clinic's member and another clinic's patient are both 404.
+    let body = json!({ "patient_id": asha });
+    let (status, _) = call(
+        &app,
+        BETA,
+        BETA_OWNER,
+        Method::POST,
+        &link,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let foreign = json!({ "patient_id": other });
+    let (status, _) = call(&app, ALPHA, ALPHA_OWNER, Method::POST, &link, Some(foreign)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, linked) = call(
+        &app,
+        ALPHA,
+        ALPHA_OWNER,
+        Method::POST,
+        &link,
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{linked}");
+    assert_eq!(linked["thread"]["patient_id"], asha.as_str());
+    let (status, again) = call(&app, ALPHA, ALPHA_OWNER, Method::POST, &link, Some(body)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(again["error"]["code"], "already_linked", "{again}");
+
+    // The reply is no longer refused as unmatched (it may be, or not, inside the window).
+    let reply = json!({ "body": "Yes", "client_id": Uuid::now_v7().to_string() });
+    let (status, sent) = call(
+        &app,
+        ALPHA,
+        ALPHA_OWNER,
+        Method::POST,
+        &format!("{PATH}/{id}/replies"),
+        Some(reply),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{sent}");
+    app.finish().await;
+}

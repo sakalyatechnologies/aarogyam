@@ -669,6 +669,7 @@ async fn drain(config: Config, every: Option<u64>) -> anyhow::Result<()> {
         .context("db.url is not a valid Postgres URL or the pool settings are invalid")?;
     // Deleted accounts' sign-in identities: without Supabase configured they stay queued.
     let supabase = accounts(&config)?;
+    let storage = file_storage(&config, local)?;
     let interval = every.map(|seconds| std::time::Duration::from_secs(seconds.max(1)));
     loop {
         // Insights first: the active-staff snapshot reads sign-in activity before the run moves on.
@@ -722,7 +723,7 @@ async fn drain(config: Config, every: Option<u64>) -> anyhow::Result<()> {
             Ok(deleted) => tracing::info!(deleted, "self check-in requests swept"),
             Err(error) => tracing::warn!(error = %error, "could not sweep self check-in requests"),
         }
-        purge_chat_messages(&db).await;
+        purge_chat(&db, storage.as_ref()).await;
         // Follow-ups that fell due and patients who have waited: alert staff once each.
         match aarogyam_notify::flag_alerts(&db, time::OffsetDateTime::now_utc()).await {
             Ok(report) if report != aarogyam_notify::FlagReport::default() => {
@@ -780,6 +781,22 @@ async fn refresh_review_demo(db: &Db) {
         ),
         Ok(_) => {}
         Err(error) => tracing::warn!(error = %error, "could not refresh the review demo"),
+    }
+}
+
+/// Staff chat past its retention (365 days): the files first, then the messages.
+async fn purge_chat(db: &Db, storage: &dyn Storage) {
+    purge_chat_files(db, storage).await;
+    purge_chat_messages(db).await;
+}
+
+/// Staff chat files past their retention: delete their bytes, then their rows, so the messages
+/// that carried them can go too.
+async fn purge_chat_files(db: &Db, storage: &dyn Storage) {
+    match aarogyam_notify::purge_chat_files(db, storage, time::OffsetDateTime::now_utc()).await {
+        Ok(0) => {}
+        Ok(deleted) => tracing::info!(deleted, "old chat files purged"),
+        Err(error) => tracing::warn!(error = %error, "could not purge old chat files"),
     }
 }
 

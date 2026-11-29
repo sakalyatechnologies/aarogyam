@@ -944,6 +944,40 @@ pub async fn purge(pool: &PgPool, cutoff: OffsetDateTime) -> Result<i32, DbError
     Ok(deleted)
 }
 
+/// Staff chat files created before `cutoff`, oldest first, as `(clinic, file)` ids
+/// (`app.expired_chat_attachments`).
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn expired_files(
+    pool: &PgPool,
+    cutoff: OffsetDateTime,
+    limit: i32,
+) -> Result<Vec<(Uuid, Uuid)>, DbError> {
+    let rows = sqlx::query_as("select org_id, id from app.expired_chat_attachments($1, $2)")
+        .bind(cutoff)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows)
+}
+
+/// Removes these files' rows once their bytes are gone from storage, and empties their messages
+/// so the next purge deletes them (`app.forget_chat_attachments`); returns how many went.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn forget_files(pool: &PgPool, files: &[(Uuid, Uuid)]) -> Result<i32, DbError> {
+    let orgs: Vec<Uuid> = files.iter().map(|f| f.0).collect();
+    let ids: Vec<Uuid> = files.iter().map(|f| f.1).collect();
+    let forgotten: i32 = sqlx::query_scalar("select app.forget_chat_attachments($1, $2)")
+        .bind(orgs)
+        .bind(ids)
+        .fetch_one(pool)
+        .await?;
+    Ok(forgotten)
+}
+
 /// A conversation with new messages, and the users to push about it.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct ChatPush {

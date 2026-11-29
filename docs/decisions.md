@@ -1130,3 +1130,7 @@ Attaching and removing need `expenses.write` and `finance.view` (the permissions
 ## Linking an unmatched thread (28 Nov 2026)
 
 **What.** `POST /api/v1/patient-threads/{id}/patient` with `{ "patient_id" }` (needs `messages.send` and `patients.read`) sets the thread's patient. Link only when unmatched: a linked thread answers `409 already_linked` and is never overwritten; another clinic's thread or patient is `404` (the composite key also holds). The phone is not copied to the patient record: staff register or correct the number on the patient themselves. The event `patient_thread.linked` logs ids only.
+
+## Staff chat file purge (28 Nov 2026)
+
+**What.** Migration 0772 adds two definer functions for the API role: `app.expired_chat_attachments(cutoff, limit)` and `app.forget_chat_attachments(orgs, ids)`. The worker (`purge_chat_files`, before `purge_chat_messages`) lists files past retention, deletes their bytes from storage (`<clinic>/<file>`, a missing object counts as deleted) and forgets only the rows whose bytes went. Forgetting hard-deletes the `chat_attachments` row and empties its message (no text, `has_attachment` false, `deleted_at` set: the table's check needs a body or a file), so `purge_chat_messages` deletes it in the same run. A storage failure leaves the row for the next run. Files are checked 365 days from attachment, messages 365 days from posting; they differ by seconds. Logs carry counts only.

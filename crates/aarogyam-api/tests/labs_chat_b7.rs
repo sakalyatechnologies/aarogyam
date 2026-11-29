@@ -8,6 +8,7 @@
 
 mod support;
 
+use aarogyam_app::files::LocalDisk;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use serde_json::{Value, json};
@@ -805,5 +806,113 @@ async fn chat_files_are_small_checked_by_content_and_only_for_members() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(fetch(&app, ALPHA, &url).await.0, StatusCode::NOT_FOUND);
+    app.finish().await;
+}
+
+const FILES: &str = "select count(*) from aarogyam.chat_attachments";
+const MESSAGES: &str = "select count(*) from aarogyam.chat_messages";
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn old_chat_files_leave_storage_and_take_their_messages_with_them() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let staff = ok(&app, &owner, Method::GET, "/api/v1/staff", None).await;
+    let arun_id = id(staff["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["display_name"] == "Arun Assistant")
+        .unwrap());
+    let direct = ok(
+        &app,
+        &owner,
+        Method::POST,
+        "/api/v1/conversations",
+        Some(json!({ "kind": "direct", "membership_id": arun_id })),
+    )
+    .await;
+    let direct = id(&direct);
+    let mut files = Vec::new();
+    for name in ["old.png", "recent.png"] {
+        let (status, posted) =
+            send_file(&app, ALPHA, &owner, &direct, Uuid::now_v7(), PNG, name).await;
+        assert_eq!(status, StatusCode::CREATED, "{posted}");
+        files.push((
+            posted["id"].as_str().unwrap().parse::<Uuid>().unwrap(),
+            posted["attachment"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<Uuid>()
+                .unwrap(),
+        ));
+    }
+    assert_eq!(stored_files(&app), 2);
+    // The first message and its file are 400 days old.
+    for statement in [
+        "alter table aarogyam.chat_messages disable trigger set_row_meta",
+        "alter table aarogyam.chat_attachments disable trigger set_row_meta",
+    ] {
+        sqlx::query(statement).execute(&app.owner).await.unwrap();
+    }
+    sqlx::query(
+        "update aarogyam.chat_messages set created_at = now() - interval '400 days' where id = $1",
+    )
+    .bind(files[0].0)
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    sqlx::query("update aarogyam.chat_attachments set created_at = now() - interval '400 days' where id = $1")
+        .bind(files[0].1)
+        .execute(&app.owner)
+        .await
+        .unwrap();
+    let rows = async |sql: &'static str| {
+        sqlx::query_scalar::<_, i64>(sql)
+            .fetch_one(&app.owner)
+            .await
+            .unwrap()
+    };
+    let now = time::OffsetDateTime::now_utc();
+
+    // Storage that cannot delete (a file where the directory should be): the row stays.
+    let blocked = app.files_dir.join("blocked");
+    std::fs::write(&blocked, b"x").unwrap();
+    let broken = LocalDisk::new(&blocked);
+    assert_eq!(
+        aarogyam_notify::purge_chat_files(&app.api_db(), &broken, now)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(rows(FILES).await, 2);
+    assert_eq!(stored_files(&app), 3);
+
+    // Working storage: the old file goes, then its message; the recent pair is untouched.
+    let disk = LocalDisk::new(&app.files_dir);
+    let purged = aarogyam_notify::purge_chat_files(&app.api_db(), &disk, now)
+        .await
+        .unwrap();
+    assert_eq!(purged, 1);
+    assert_eq!(stored_files(&app), 2);
+    assert_eq!(rows(FILES).await, 1);
+    assert_eq!(
+        aarogyam_notify::purge_chat_messages(&app.api_db(), now)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(rows(MESSAGES).await, 1);
+    let left: Uuid = sqlx::query_scalar("select id from aarogyam.chat_messages")
+        .fetch_one(&app.owner)
+        .await
+        .unwrap();
+    assert_eq!(left, files[1].0);
+    assert_eq!(
+        aarogyam_notify::purge_chat_files(&app.api_db(), &disk, now)
+            .await
+            .unwrap(),
+        0
+    );
     app.finish().await;
 }

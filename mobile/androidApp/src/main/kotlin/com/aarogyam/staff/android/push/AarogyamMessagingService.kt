@@ -19,10 +19,11 @@ class AarogyamMessagingService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        // Title and body are the server's, as sent; nothing of our own is added.
-        val title = message.notification?.title ?: message.data["title"]
-        val body = message.notification?.body ?: message.data["body"]
-        if (title == null && body == null) return
+        // The server sends data only (ids and a kind, no text): the words come from the kind, like the iOS alert keys.
+        // A message with no kind and no id is not ours, so it shows nothing.
+        if (message.notification == null && message.data["kind"] == null && message.data["id"] == null) return
+        val title = message.notification?.title ?: getString(R.string.push_title)
+        val body = message.notification?.body ?: getString(PushText.bodyFor(message.data["kind"]))
         ensureChannel(this)
         val open =
             Intent(this, MainActivity::class.java)

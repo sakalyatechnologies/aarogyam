@@ -1,3 +1,4 @@
+import AarogyamShared
 import XCTest
 @testable import AarogyamStaff
 
@@ -23,8 +24,17 @@ final class PushV11Tests: XCTestCase {
         XCTAssertTrue(PushLogic.kinds.contains("plan_response"))
     }
 
+    func testAChatPushOpensItsConversationAndMarksNothingRead() {
+        let chat = PushTap(kind: "chat_message", orgId: "o", notificationId: "c-1", href: "/messages")
+        XCTAssertEqual(PushLogic.destination(tap: chat), .chat("c-1"))
+        XCTAssertNil(chat.readId)
+        let other = PushTap(kind: "arrival", orgId: "o", notificationId: "n-1", href: "/queue")
+        XCTAssertEqual(PushLogic.destination(tap: other), .queue)
+        XCTAssertEqual(other.readId, "n-1")
+    }
+
     func testEveryKindHasAPushStringInEachLanguage() {
-        XCTAssertEqual(PushLogic.kinds.count, 20)
+        XCTAssertEqual(PushLogic.kinds.count, 22)
         for language in ["en"] { // English-only screens for now (founder, 23 Nov)
             guard let path = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language),
                   let dict = NSDictionary(contentsOfFile: path) as? [String: String] else {

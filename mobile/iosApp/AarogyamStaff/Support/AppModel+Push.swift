@@ -33,7 +33,7 @@ extension AppModel {
                   (try? await graph.directory.open(clinic: target)) != nil else { return }
         }
         guard let open = graph.directory.current.value else { return }
-        if let id = tap.notificationId { _ = try? await open.api.markNotificationRead(id: id) }
-        pushTarget = PushTarget(destination: PushLogic.destination(href: tap.href))
+        if let id = tap.readId { _ = try? await open.api.markNotificationRead(id: id) }
+        pushTarget = PushTarget(destination: PushLogic.destination(tap: tap))
     }
 }

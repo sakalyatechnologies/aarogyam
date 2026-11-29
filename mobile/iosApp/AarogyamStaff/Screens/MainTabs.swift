@@ -216,6 +216,9 @@ struct MainTabs: View {
         case .patient(let id):
             selected = .today
             todayPath = [PatientRoute(id: id)]
+        case .chat(let id) where nav.tabs.contains(.more):
+            selected = .more
+            morePath = [.chats, .thread(id: id, title: "")]
         default:
             selected = .today
         }

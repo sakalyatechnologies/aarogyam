@@ -22,6 +22,7 @@ import androidx.navigation.NavController
 import com.aarogyam.staff.AppGraph
 import com.aarogyam.staff.android.R
 import com.aarogyam.staff.android.push.PushInbox
+import com.aarogyam.staff.android.ui.clinical.openChat
 import com.aarogyam.staff.android.ui.clinical.openLabs
 import com.aarogyam.staff.android.ui.desk.openDeskBoard
 import com.aarogyam.staff.android.ui.more.openTimeOff
@@ -64,7 +65,7 @@ fun PushTapEffect(
             return@LaunchedEffect
         }
         if (open == null) return@LaunchedEffect
-        held.notificationId?.let { open.api.markNotificationRead(it) }
+        held.readId?.let { open.api.markNotificationRead(it) }
         PushInbox.setTap(null)
         ready = held
     }
@@ -85,6 +86,11 @@ fun PushTapEffect(
 
             PushScreen.TimeOff -> {
                 nav.openTimeOff()
+            }
+
+            // The thread loads its own title.
+            PushScreen.Chat -> {
+                held.conversationId?.let { nav.openChat(it, "") }
             }
 
             // The doctor's waiting list is on Today; the desk board is for the desk.

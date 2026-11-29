@@ -1,7 +1,7 @@
 package com.aarogyam.staff.notifications
 
 /** Where a tapped push goes: the screens the app can open from one. */
-enum class PushScreen { Today, Queue, Tasks, Labs, TimeOff }
+enum class PushScreen { Today, Queue, Tasks, Labs, TimeOff, Chat }
 
 /**
  * What a tapped push carries (ids and a path, never a name): the kind, the clinic (`org_id`), the
@@ -13,10 +13,19 @@ data class PushTap(
     val notificationId: String?,
     val href: String?,
 ) {
-    /** The screen for [href]; `/today` and anything unknown go to Today. */
-    val screen: PushScreen get() = screenFor(href)
+    /** The screen for [href]; `/today` and anything unknown go to Today. A team chat push opens its conversation. */
+    val screen: PushScreen get() = if (conversationId != null) PushScreen.Chat else screenFor(href)
+
+    /** A team chat push carries the conversation as its `id`, not a staff notification. */
+    val conversationId: String? get() = notificationId.takeIf { kind == CHAT_KIND }
+
+    /** The staff notification to mark read: none for a chat push (reading the conversation clears it). */
+    val readId: String? get() = notificationId.takeIf { kind != CHAT_KIND }
 
     companion object {
+        /** The kind of a push about new team chat messages. */
+        const val CHAT_KIND = "chat_message"
+
         /** Reads the `userInfo` of a notification (the values arrive as `Any?`, so non-text values are ignored). */
         fun of(userInfo: Map<*, *>): PushTap =
             PushTap(

@@ -50,4 +50,17 @@ class PushTapTest {
         assertEquals(PushScreen.Today, PushTap.screenFor("/queues"))
         assertEquals(PushScreen.Today, PushTap.screenFor(null))
     }
+
+    @Test
+    fun aChatPushOpensItsConversationAndIsNotANotification() {
+        val chat = PushTap.of(mapOf("kind" to "chat_message", "org_id" to "o", "id" to "c-1", "href" to "/messages"))
+        assertEquals(PushScreen.Chat, chat.screen)
+        assertEquals("c-1", chat.conversationId)
+        assertNull(chat.readId)
+
+        val arrival = PushTap.of(mapOf("kind" to "arrival", "id" to "n-1", "href" to "/queue"))
+        assertEquals(PushScreen.Queue, arrival.screen)
+        assertNull(arrival.conversationId)
+        assertEquals("n-1", arrival.readId)
+    }
 }

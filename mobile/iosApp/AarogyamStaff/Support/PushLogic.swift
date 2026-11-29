@@ -6,6 +6,8 @@ enum PushDestination: Equatable {
     case today, queue, tasks, labs, timeOff
     /// A plan reply: the patient its `/patients/{id}` path names (an id, never a name).
     case patient(String)
+    /// A team chat push: its conversation (the thread loads its own title).
+    case chat(String)
 }
 
 /// A tap waiting for MainTabs; the nonce makes two taps on the same screen both count.
@@ -15,13 +17,19 @@ struct PushTarget: Equatable {
 }
 
 enum PushLogic {
-    /// The 20 kinds the server sends; each has a `push.<kind>` string (checked by a test).
+    /// The kinds the server sends; each has a `push.<kind>` string (checked by a test).
     static let kinds = [
         "booking_requested", "booking_confirmed_auto", "booking_cancelled_by_patient", "booking_conflict",
         "booking_reminder", "booking_escalation", "arrival", "patient_waiting", "send_in", "collect_payment",
         "payment_due", "recall_due", "lab_overdue", "task_due", "task_reminder", "task_escalated",
-        "time_off_requested", "time_off_decided", "stock_alert", "plan_response",
+        "time_off_requested", "time_off_decided", "stock_alert", "plan_response", "payment_collected", "chat_message",
     ]
+
+    /// A chat push opens its conversation; anything else goes by its `href`.
+    static func destination(tap: PushTap) -> PushDestination {
+        if let conversation = tap.conversationId { return .chat(conversation) }
+        return destination(href: tap.href)
+    }
 
     /// `/today` and anything unknown go to Today (the shared rule, `PushTap.screenFor`).
     static func destination(href: String?) -> PushDestination {

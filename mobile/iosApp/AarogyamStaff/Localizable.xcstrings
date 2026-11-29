@@ -8537,6 +8537,29 @@
         }
       }
     },
+    "push.chat_message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New team message"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "टीम का नया संदेश"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "टीमचा नवीन संदेश"
+          }
+        }
+      }
+    },
     "v7.tile.appearance": {
       "extractionState": "manual",
       "localizations": {

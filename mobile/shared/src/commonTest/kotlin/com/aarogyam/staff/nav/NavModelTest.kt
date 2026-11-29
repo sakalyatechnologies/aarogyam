@@ -117,7 +117,7 @@ class NavModelTest {
         val nav = NavModel.of(Roles.doctor, clinicCount = 1)
         assertEquals(clinicalTabs, nav.tabs)
         assertEquals(PrimaryAction.WalkIn, nav.action)
-        assertEquals(listOf(Messages, Stock, LabWork, Team, ClinicQr, RxSets) + tail, nav.tiles)
+        assertEquals(listOf(Messages, Stock, LabWork, Team, ClinicQr, SelfCheckIn, RxSets) + tail, nav.tiles)
     }
 
     @Test
@@ -125,18 +125,18 @@ class NavModelTest {
         val nav = NavModel.of(Roles.consultant, clinicCount = 1)
         assertEquals(clinicalTabs, nav.tabs)
         assertNull(nav.action)
-        assertEquals(listOf(Messages, Team, ClinicQr, RxSets) + tail, nav.tiles)
+        assertEquals(listOf(Messages, Team, ClinicQr, SelfCheckIn, RxSets) + tail, nav.tiles)
     }
 
     @Test
     fun frontDeskAndAssistantRegisterWalkIns() {
         val desk = NavModel.of(Roles.frontDesk, clinicCount = 1)
         assertEquals(PrimaryAction.WalkIn, desk.action)
-        assertEquals(listOf(Messages, Stock, LabWork, Team, ClinicQr) + tail, desk.tiles)
+        assertEquals(listOf(Messages, Stock, LabWork, Team, ClinicQr, SelfCheckIn) + tail, desk.tiles)
         val assistant = NavModel.of(Roles.assistant, clinicCount = 1)
         assertEquals(clinicalTabs, assistant.tabs)
         assertEquals(PrimaryAction.WalkIn, assistant.action)
-        assertEquals(listOf(Messages, Stock, LabWork, Team, ClinicQr) + tail, assistant.tiles)
+        assertEquals(listOf(Messages, Stock, LabWork, Team, ClinicQr, SelfCheckIn) + tail, assistant.tiles)
     }
 
     @Test
@@ -145,7 +145,7 @@ class NavModelTest {
         assertEquals(listOf(Tab.Today, Tab.Patients, Tab.Expenses, Tab.More), nav.tabs)
         assertEquals(PrimaryAction.AddExpense, nav.action)
         assertEquals(TodayKind.Money, nav.today)
-        assertEquals(listOf(Team, ClinicQr) + tail, nav.tiles)
+        assertEquals(listOf(Team, ClinicQr, SelfCheckIn) + tail, nav.tiles)
     }
 
     @Test

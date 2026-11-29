@@ -100,7 +100,8 @@ data class NavModel(
                     if (has(CHAT_USE) || has(STAFF_MANAGE)) add(MoreTile.Team)
                     if (has(TIME_OFF_REQUEST) || has(TIME_OFF_MANAGE)) add(MoreTile.TimeOff)
                     add(MoreTile.ClinicQr)
-                    if (has(SETTINGS_MANAGE)) add(MoreTile.SelfCheckIn)
+                    // Anyone who can read patients can show the self check-in QR; changing it stays settings.manage.
+                    if (has(PATIENTS_READ)) add(MoreTile.SelfCheckIn)
                     if (has(PRESCRIPTIONS_ISSUE)) add(MoreTile.RxSets)
                     add(MoreTile.Settings)
                     if (clinicCount > 1) add(MoreTile.SwitchClinic)

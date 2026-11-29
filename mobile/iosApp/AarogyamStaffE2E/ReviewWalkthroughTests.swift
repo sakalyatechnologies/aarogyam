@@ -43,8 +43,22 @@ final class ReviewWalkthroughTests: XCTestCase {
                 if first.waitForExistence(timeout: 8) {
                     first.tap()
                     pause(4)
+                    app.swipeUp()
+                    pause(3)
+                    app.swipeDown()
+                    pause(2)
                     tapIfPresent(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "History")).firstMatch)
                     pause(3)
+                    // A past visit: its notes, treatments and prescription.
+                    let visit = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "visit")).element(boundBy: 1)
+                    if visit.waitForExistence(timeout: 5), visit.isHittable {
+                        visit.tap()
+                        pause(4)
+                        app.swipeUp()
+                        pause(3)
+                        back()
+                        pause(2)
+                    }
                     app.swipeUp()
                     pause(3)
                     back()
@@ -82,6 +96,31 @@ final class ReviewWalkthroughTests: XCTestCase {
         if tapIfPresent(beginning("Collect")) {
             pause(4)
             back()
+        }
+
+        // Schedule: the day's appointments.
+        if tab("Schedule") {
+            pause(4)
+            app.swipeUp()
+            pause(2)
+        }
+
+        // More: every feature, then Analytics.
+        if tab("More") {
+            pause(3)
+            app.swipeUp()
+            pause(3)
+            app.swipeDown()
+            pause(2)
+            if tapIfPresent(scrolledTo(beginning("Analytics"))) {
+                pause(5)
+                app.swipeUp()
+                pause(3)
+                app.swipeUp()
+                pause(3)
+                back()
+                pause(2)
+            }
         }
 
         // Account deletion: show it, then cancel.

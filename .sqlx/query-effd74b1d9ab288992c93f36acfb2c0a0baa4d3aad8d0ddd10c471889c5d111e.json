@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "with found as (\n             select * from aarogyam.patients\n             where id = $1 and deleted_at is null and app.patient_in_reach(id, $10)\n           ), recorded as (\n             insert into audit.access_log\n               (actor_user_id, actor_kind, patient_id, resource, action, purpose, request_id)\n             select $2, $3, found.id, $4, $5, $6, $7 from found\n           )\n           select p.id, p.number, p.full_name, p.sex, p.date_of_birth, p.birth_date_estimated,\n                  p.phone_e164, p.email, p.preferred_language, p.status, p.created_at, p.last_visit_at, p.row_version,\n                  s.next_starts_at, s.next_practitioner, s.balance_paise as \"balance_paise!\",\n                  s.lifetime_paid_paise as \"lifetime_paid_paise!\", s.recall_due as \"recall_due!\",\n                  f.allergy_alert as \"allergy_alert!\", f.consent_pending as \"consent_pending!\",\n                  f.has_photo as \"has_photo!\", p.address\n           from found p\n           cross join lateral app.patient_summary(p.id, $8, $9) s\n           cross join lateral app.patient_flags(p.id) f",
+  "query": "with found as (\n             select * from aarogyam.patients\n             where id = $1 and deleted_at is null and app.patient_in_reach(id, $10)\n           ), recorded as (\n             insert into audit.access_log\n               (actor_user_id, actor_kind, patient_id, resource, action, purpose, request_id)\n             select $2, $3, found.id, $4, $5, $6, $7 from found\n           )\n           select p.id, p.number, p.full_name, p.sex, p.date_of_birth, p.birth_date_estimated,\n                  p.phone_e164, p.email, p.preferred_language, p.status, p.created_at, p.last_visit_at, p.row_version,\n                  s.next_starts_at, s.next_practitioner, s.balance_paise as \"balance_paise!\",\n                  s.lifetime_paid_paise as \"lifetime_paid_paise!\", s.recall_due as \"recall_due!\",\n                  f.allergy_alert as \"allergy_alert!\", f.consent_pending as \"consent_pending!\",\n                  f.has_photo as \"has_photo!\", p.address,\n                  p.legal_hold_at, p.legal_hold_reason\n           from found p\n           cross join lateral app.patient_summary(p.id, $8, $9) s\n           cross join lateral app.patient_flags(p.id) f",
   "describe": {
     "columns": [
       {
@@ -204,6 +204,28 @@
             "name": "address"
           }
         }
+      },
+      {
+        "ordinal": 22,
+        "name": "legal_hold_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patients",
+            "name": "legal_hold_at"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "legal_hold_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patients",
+            "name": "legal_hold_reason"
+          }
+        }
       }
     ],
     "parameters": {
@@ -242,8 +264,10 @@
       null,
       null,
       null,
+      true,
+      true,
       true
     ]
   },
-  "hash": "2ba9fd139a138ff79b098e595209480fb52598657d2c888cdf955048f2273df2"
+  "hash": "effd74b1d9ab288992c93f36acfb2c0a0baa4d3aad8d0ddd10c471889c5d111e"
 }

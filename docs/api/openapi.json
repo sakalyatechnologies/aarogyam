@@ -39174,6 +39174,17 @@
             ],
             "description": "The last visit (RFC 3339), once visits exist."
           },
+          "legal_hold": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PatientLegalHold",
+                "description": "Set while the patient is on legal hold (which stops their erasure); `null` otherwise.\nOnly on the record (`GET /patients/{id}`), `null` elsewhere. Optional in the schema, so\napps built before it read on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "lifetime_paid_paise": {
             "type": [
               "integer",
@@ -40236,6 +40247,26 @@
               "null"
             ],
             "description": "Who referred the patient, at most 120 characters."
+          }
+        }
+      },
+      "PatientLegalHold": {
+        "type": "object",
+        "description": "A patient's legal hold, as the record shows it.",
+        "required": [
+          "since"
+        ],
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why. Sent only with `settings.manage`, as it may be sensitive."
+          },
+          "since": {
+            "type": "string",
+            "description": "Since when (RFC 3339)."
           }
         }
       },

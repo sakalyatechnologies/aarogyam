@@ -135,6 +135,45 @@ async fn legal_hold_needs_the_owner_a_reason_and_this_clinic() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
+async fn the_record_shows_the_hold_and_only_the_owner_sees_why() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let desk = app.token(ALPHA_FRONT_DESK);
+    let id = patient(&app, ALPHA, &owner, "Meera Joshi", "1985-02-02").await;
+    let path = format!("/api/v1/patients/{id}");
+    let read = async |token: &str| {
+        let (status, value) = app.send(Method::GET, ALPHA, &path, Some(token), None).await;
+        assert_eq!(status, StatusCode::OK, "{value}");
+        value["legal_hold"].clone()
+    };
+    assert!(read(&owner).await.is_null());
+    assert_eq!(
+        hold(
+            &app,
+            ALPHA,
+            &owner,
+            &id,
+            json!({ "held": true, "reason": "Court order" })
+        )
+        .await,
+        StatusCode::OK
+    );
+    let seen = read(&owner).await;
+    assert_eq!(seen["reason"].as_str(), Some("Court order"));
+    assert!(seen["since"].is_string());
+    let desk_sees = read(&desk).await;
+    assert!(desk_sees["since"].is_string());
+    assert!(desk_sees.get("reason").is_none(), "{desk_sees}");
+    assert_eq!(
+        hold(&app, ALPHA, &owner, &id, json!({ "held": false })).await,
+        StatusCode::OK
+    );
+    assert!(read(&owner).await.is_null());
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
 async fn patients_past_retention_are_erased_except_held_children_and_other_clinics() {
     let app = TestApp::start().await;
     let owner = app.token(ALPHA_OWNER);

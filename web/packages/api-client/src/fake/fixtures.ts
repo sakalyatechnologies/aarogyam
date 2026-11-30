@@ -132,7 +132,7 @@ export interface FakeMembership {
 }
 
 export interface FakePatient
-  extends Omit<C.Patient, "sex" | "status" | "age_years" | "next_appointment" | "balance_paise" | "lifetime_paid_paise" | "recall_due" | "row_version" | "allergy_alert" | "consent_pending" | "has_photo"> {
+  extends Omit<C.Patient, "sex" | "status" | "age_years" | "next_appointment" | "balance_paise" | "lifetime_paid_paise" | "recall_due" | "row_version" | "allergy_alert" | "consent_pending" | "has_photo" | "legal_hold"> {
   clinic_id: string;
   sex: C.Sex;
   status: "active" | "inactive" | "deceased" | "merged";

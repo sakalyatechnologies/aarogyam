@@ -997,7 +997,8 @@ pub async fn open(
                   s.next_starts_at, s.next_practitioner, s.balance_paise as "balance_paise!",
                   s.lifetime_paid_paise as "lifetime_paid_paise!", s.recall_due as "recall_due!",
                   f.allergy_alert as "allergy_alert!", f.consent_pending as "consent_pending!",
-                  f.has_photo as "has_photo!", p.address
+                  f.has_photo as "has_photo!", p.address,
+                  p.legal_hold_at, p.legal_hold_reason
            from found p
            cross join lateral app.patient_summary(p.id, $8, $9) s
            cross join lateral app.patient_flags(p.id) f"#,
@@ -1039,6 +1040,8 @@ pub async fn open(
             has_photo: row.has_photo,
         },
         address: row.address,
+        legal_hold_at: row.legal_hold_at,
+        legal_hold_reason: row.legal_hold_reason,
     }))
 }
 
@@ -1049,6 +1052,10 @@ pub struct OpenedPatient {
     pub listed: ListedPatient,
     /// The stored address object.
     pub address: Option<serde_json::Value>,
+    /// Since when the patient is on legal hold, when they are.
+    pub legal_hold_at: Option<OffsetDateTime>,
+    /// Why, while held.
+    pub legal_hold_reason: Option<String>,
 }
 
 /// The oldest active patient of the current clinic with this email, if any, counting a record

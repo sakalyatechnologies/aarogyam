@@ -77,6 +77,17 @@ pub struct PatientView {
     /// The postal address; read with a single patient (the record, a registration, an edit),
     /// never in lists.
     pub address: Option<PatientAddress>,
+    /// The legal hold, when the patient is on one; read with a single patient (the record).
+    pub legal_hold: Option<LegalHoldView>,
+}
+
+/// A patient's legal hold as the record shows it.
+#[derive(Debug, Clone)]
+pub struct LegalHoldView {
+    /// Since when.
+    pub since: OffsetDateTime,
+    /// Why; only with `settings.manage`, as it may be sensitive.
+    pub reason: Option<String>,
 }
 
 /// A patient's next booking.
@@ -360,6 +371,7 @@ fn view(
         consent_pending: flags.consent_pending,
         has_photo: flags.has_photo,
         address: None,
+        legal_hold: None,
     }
 }
 
@@ -814,6 +826,11 @@ pub async fn open(
         .ok_or(AppError::NotFound("patient"))?;
         let mut view = listed(row.listed, actor, today);
         view.address = stored_address(row.address);
+        let manage = actor.permissions.allows(Permission::SettingsManage);
+        view.legal_hold = row.legal_hold_at.map(|since| LegalHoldView {
+            since,
+            reason: row.legal_hold_reason.filter(|_| manage),
+        });
         Ok(view)
     })
     .await

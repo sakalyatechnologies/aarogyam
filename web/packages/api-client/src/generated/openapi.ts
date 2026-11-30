@@ -13995,6 +13995,7 @@ export interface components {
             id: string;
             /** @description The last visit (RFC 3339), once visits exist. */
             last_visit_at?: string | null;
+            legal_hold?: components["schemas"]["PatientLegalHold"] | null;
             /**
              * Format: int64
              * @description Paise received in total; `null` without `billing.read`, like `balance_paise`.
@@ -14417,6 +14418,13 @@ export interface components {
             pregnant?: boolean | null;
             /** @description Who referred the patient, at most 120 characters. */
             referred_by?: string | null;
+        };
+        /** @description A patient's legal hold, as the record shows it. */
+        PatientLegalHold: {
+            /** @description Why. Sent only with `settings.manage`, as it may be sensitive. */
+            reason?: string | null;
+            /** @description Since when (RFC 3339). */
+            since: string;
         };
         /** @description A link's status after the clinic's decision. */
         PatientLinkDecided: {

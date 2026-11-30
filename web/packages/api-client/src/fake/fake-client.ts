@@ -212,6 +212,8 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
   const state = structuredClone(fixtures);
   const random = createRandom(7);
   /** Patient-app links and waiting codes, per patient (the fake keeps them in memory only). */
+  /** Patients on legal hold: the first time they were held, and the latest reason. */
+  const legalHolds = new Map<string, { reason: string; since: string }>();
   const appAccess = new Map<string, { links: C.PatientAppLink[]; code_expires_at: string | null }>();
   const appAccessOf = (patient: string) => {
     let found = appAccess.get(patient);
@@ -1193,6 +1195,10 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
         email: p.email == null ? null : contact ? p.email : maskEmail(p.email),
         preferred_language: p.preferred_language,
         ...(p.address == null ? {} : { address: p.address }),
+        legal_hold: ((hold) =>
+          hold === undefined
+            ? null
+            : { since: hold.since, ...(hasPermission(caller.membership.role.permissions, "settings.manage") ? { reason: hold.reason } : {}) })(legalHolds.get(p.id)),
         status: p.status,
         created_at: p.created_at,
         last_visit_at: p.last_visit_at ?? null,
@@ -1236,8 +1242,6 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
 
     /** Demo follow-ups, made on first look per clinic; the fake has no recall engine. */
     const demoRecalls = new Map<string, C.Recall[]>();
-    /** Patients on legal hold: the first time they were held, and the latest reason. */
-    const legalHolds = new Map<string, { reason: string; since: string }>();
     const clinicPatients = (caller: Caller) => state.patients.filter((p) => p.clinic_id === caller.clinic.id && p.status !== "merged");
 
     /** Marks an appointment arrived and gives it the next queue token of the day; returns the token's id. */

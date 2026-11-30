@@ -2,8 +2,11 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { fakeTokenFor } from "@aarogyam/api-client/fake";
+import { patientId } from "@aarogyam/api-client";
+
 import { NEW_LOOK_KEY } from "../../../lib/new-look.js";
-import { PEOPLE, fakeApi, renderPortal } from "../../../test/render.js";
+import { NOW, PEOPLE, fakeApi, renderPortal } from "../../../test/render.js";
 
 beforeEach(() => {
   localStorage.clear();
@@ -47,6 +50,19 @@ describe("Legal hold on a patient", () => {
     await user.click(await screen.findByRole("button", { name: "Release hold" }));
     expect(await screen.findByText("Legal hold released")).toBeTruthy();
     await waitFor(() => { expect(screen.queryByText("Legal hold", { selector: ".mk-tag" })).toBeNull(); });
+  });
+
+  it("shows the tag from the record on load, without the reason for a role without settings.manage", async () => {
+    const { backend, path } = seeded();
+    const id = path.split("/").pop() ?? "";
+    const owner = backend.client({ host: "sunrise.localtest.me", getToken: () => fakeTokenFor({ id: PEOPLE.asha }), now: () => NOW });
+    const held = await owner.setPatientLegalHold(patientId.parse(id), { held: true, reason: "Court order 12/2026" });
+    expect(held.ok).toBe(true);
+    renderPortal(path, { as: PEOPLE.farah, backend });
+    const tag = await screen.findByText("Legal hold");
+    const title = tag.closest("span[title]")?.getAttribute("title") ?? "";
+    expect(title).toContain("Since");
+    expect(title).not.toContain("Court order");
   });
 
   it("shows a role without settings.manage no menu item", async () => {

@@ -86,6 +86,22 @@ pub struct Patient {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub address: Option<PatientAddress>,
+    /// Set while the patient is on legal hold (which stops their erasure); `null` otherwise.
+    /// Only on the record (`GET /patients/{id}`), `null` elsewhere. Optional in the schema, so
+    /// apps built before it read on.
+    #[schema(required = false)]
+    pub legal_hold: Option<PatientLegalHold>,
+}
+
+/// A patient's legal hold, as the record shows it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PatientLegalHold {
+    /// Since when (RFC 3339).
+    pub since: String,
+    /// Why. Sent only with `settings.manage`, as it may be sensitive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub reason: Option<String>,
 }
 
 /// A postal address in India. Every part is optional; the PIN code, when given, is six digits.
@@ -170,6 +186,10 @@ impl From<PatientView> for Patient {
             consent_pending: view.consent_pending,
             has_photo: view.has_photo,
             address: view.address.map(Into::into),
+            legal_hold: view.legal_hold.map(|hold| PatientLegalHold {
+                since: rfc3339(hold.since),
+                reason: hold.reason,
+            }),
         }
     }
 }

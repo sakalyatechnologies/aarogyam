@@ -1,22 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { apiErrorOf, unwrap, type LegalHold, type PatientId } from "@aarogyam/api-client";
+import { apiErrorOf, unwrap, type Patient, type PatientId } from "@aarogyam/api-client";
 import { Button, Dialog, Field, TextInput, useToast } from "@sakalya/ui";
 
 import { Tag } from "../../../components/mk/index.js";
 import { useClinic } from "../../../clinic.js";
+import { usePatient } from "../../../queries.js";
 
 const MAX_REASON = 300;
 
-/**
- * The patient's legal hold as this session last learned it. The patient record does not carry the hold,
- * so it is only known once someone sets or releases it here; it is kept in the query cache for the session.
- */
-function useLegalHold(patientId: PatientId): LegalHold | undefined {
-  const { access } = useClinic();
-  const query = useQuery<LegalHold | undefined>({ queryKey: ["legal-hold", access.org_id, patientId], queryFn: () => undefined, enabled: false });
-  return query.data;
+/** The hold the patient record carries (`null` when not held). */
+function useLegalHold(patientId: PatientId): Patient["legal_hold"] {
+  return usePatient(patientId).data?.legal_hold;
 }
 
 function useSetLegalHold(patientId: PatientId) {
@@ -24,20 +20,16 @@ function useSetLegalHold(patientId: PatientId) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: { held: boolean; reason?: string }) => unwrap(api.setPatientLegalHold(patientId, input)),
-    onSuccess: (hold) => {
-      queryClient.setQueryData(["legal-hold", access.org_id, patientId], hold);
-      return queryClient.invalidateQueries({ queryKey: ["patient", access.org_id, patientId] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["patient", access.org_id, patientId] }),
   });
 }
 
 /** A small neutral tag when held. Only `settings.manage` sees the date and the reason (it may be sensitive). */
 export function LegalHoldTag({ patientId }: { patientId: PatientId }) {
-  const { can } = useClinic();
   const hold = useLegalHold(patientId);
-  if (hold?.held !== true) return null;
-  const since = hold.since == null ? "" : new Date(hold.since).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  const detail = can("settings.manage") ? `Since ${since}${hold.reason == null || hold.reason === "" ? "" : `: ${hold.reason}`}` : undefined;
+  if (hold == null) return null;
+  const since = new Date(hold.since).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  const detail = `Since ${since}${hold.reason == null || hold.reason === "" ? "" : `: ${hold.reason}`}`;
   return (
     <span title={detail}>
       <Tag>Legal hold</Tag>
@@ -88,20 +80,15 @@ export function LegalHoldDialog({ patientId, open, onClose }: { patientId: Patie
           <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
-          {hold?.held === true ? null : (
-            <Button variant="secondary" disabled={set.isPending} onClick={() => { submit(false); }}>
-              Release hold
-            </Button>
-          )}
-          <Button disabled={set.isPending} onClick={() => { submit(hold?.held !== true); }}>
-            {hold?.held === true ? "Release hold" : "Place on hold"}
+          <Button disabled={set.isPending} onClick={() => { submit(hold == null); }}>
+            {hold != null ? "Release hold" : "Place on hold"}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-4">
         <p>A patient on legal hold is never erased. Release it when the matter is closed.</p>
-        {hold?.held === true ? (
+        {hold != null ? (
           <p>Held{hold.reason == null || hold.reason === "" ? "" : `: ${hold.reason}`}. Release this hold?</p>
         ) : (
           <Field label="Reason" hint="No clinical detail" error={error} required>
@@ -114,7 +101,7 @@ export function LegalHoldDialog({ patientId, open, onClose }: { patientId: Patie
             />
           </Field>
         )}
-        {hold?.held === true && error !== undefined ? <p role="alert">{error}</p> : null}
+        {hold != null && error !== undefined ? <p role="alert">{error}</p> : null}
       </div>
     </Dialog>
   );

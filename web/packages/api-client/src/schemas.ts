@@ -190,6 +190,8 @@ export const patient = z.object({
   preferred_language: z.string(),
   /** Postal address; absent when none was given. */
   address: z.lazy(() => patientAddress).nullable().exactOptional(),
+  /** On legal hold since; `reason` only with `settings.manage`. Null when not held. */
+  legal_hold: z.object({ since: timestamp, reason: z.string().exactOptional() }).nullable().exactOptional(),
   status: z.enum(["active", "inactive", "deceased", "merged"]),
   created_at: timestamp,
   last_visit_at: optionalTimestamp,

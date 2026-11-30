@@ -2,10 +2,10 @@ import AarogyamShared
 import SakalyaUI
 import SwiftUI
 
-/// What the sheet shows: the actions, the cancel reason, or the new time.
-private enum ApptMode { case menu, cancel, reschedule }
+/// What the sheet shows: the actions, the cancel reason, the new time, or the reason and note.
+private enum ApptMode { case menu, cancel, reschedule, edit }
 
-/// The tapped appointment's actions: Confirm, Reschedule, Cancel, Mark no-show and Call, on the shared holders.
+/// The tapped appointment's actions: Confirm, Reschedule, Cancel, Mark no-show, Edit and Call, on the shared holders.
 struct AppointmentActionsView: View {
     let graph: AppGraph
     let clinic: ClinicContext
@@ -31,8 +31,9 @@ struct AppointmentActionsView: View {
     }
 
     private func menu(_ holder: AppointmentActionsHolder, _ state: ApptActionState) -> some View {
-        MenuBody(entry: entry, holder: holder, state: state, cancelling: mode == .cancel, onOpenPatient: onOpenPatient, onClose: onClose,
-                 onCancelStep: { mode = .cancel }, onReschedule: { mode = .reschedule }, onBack: { mode = .menu })
+        MenuBody(entry: entry, holder: holder, state: state, cancelling: mode == .cancel, editing: mode == .edit,
+                 onOpenPatient: onOpenPatient, onClose: onClose, onCancelStep: { mode = .cancel },
+                 onReschedule: { mode = .reschedule }, onEdit: { mode = .edit }, onBack: { mode = .menu })
     }
 }
 
@@ -41,18 +42,22 @@ private struct MenuBody: View {
     let holder: AppointmentActionsHolder
     let state: ApptActionState
     let cancelling: Bool
+    let editing: Bool
     let onOpenPatient: () -> Void
     let onClose: () -> Void
     let onCancelStep: () -> Void
     let onReschedule: () -> Void
+    let onEdit: () -> Void
     let onBack: () -> Void
     @State private var reason = ""
+    @State private var visitReason = ""
+    @State private var deskNote = ""
     @Environment(\.openURL) private var openURL
     @Environment(\.skTheme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: SkSpacing.m) {
-            if cancelling { cancelForm } else { actions }
+            if cancelling { cancelForm } else if editing { detailsForm } else { actions }
             if state.noPhone { note(String(localized: "appt.no_phone")) }
             if let error = state.error { note(error.message, error: true) }
         }
@@ -80,6 +85,11 @@ private struct MenuBody: View {
             case .reschedule: SkPillButton(String(localized: "appt.reschedule"), variant: .tonal, wide: true, action: onReschedule)
             case .cancel: SkPillButton(String(localized: "appt.cancel"), variant: .ghost, wide: true, action: onCancelStep)
             case .noShow: SkPillButton(String(localized: "appt.no_show"), variant: .ghost, wide: true, loading: state.busy) { holder.noShow() }
+            case .editDetails: SkPillButton(String(localized: "appt.edit"), variant: .tonal, wide: true) {
+                visitReason = entry.reason ?? ""
+                deskNote = entry.notes ?? ""
+                onEdit()
+            }
             case .call: SkPillButton(String(localized: "appt.call"), variant: .tonal, wide: true, loading: state.busy) { holder.call() }
             }
         }
@@ -95,6 +105,17 @@ private struct MenuBody: View {
         SkField(String(localized: "appt.cancel_reason"), text: $reason)
         SkPillButton(String(localized: "appt.cancel_submit"), variant: .warm, wide: true, loading: state.busy) { holder.cancel(reason: reason) }
             .disabled(reason.trimmingCharacters(in: .whitespaces).isEmpty)
+        SkPillButton(String(localized: "appt.back"), variant: .ghost, wide: true, action: onBack)
+    }
+
+    /// The visit reason and the front-desk note, prefilled; Save sends only what changed.
+    @ViewBuilder private var detailsForm: some View {
+        Text("appt.edit_title").skTextStyle(SkTypeScale.title).foregroundStyle(theme.roles.onSurface.color)
+        SkField(String(localized: "appt.edit_reason"), text: $visitReason)
+        SkField(String(localized: "appt.edit_notes"), text: $deskNote)
+        SkPillButton(String(localized: "appt.edit_submit"), variant: .warm, wide: true, loading: state.busy) {
+            holder.saveDetails(reason: visitReason, notes: deskNote)
+        }
         SkPillButton(String(localized: "appt.back"), variant: .ghost, wide: true, action: onBack)
     }
 

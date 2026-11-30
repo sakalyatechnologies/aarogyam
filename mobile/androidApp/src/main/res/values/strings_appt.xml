@@ -22,4 +22,9 @@
     <string name="appt_online_many" tools:ignore="PluralsCandidate">%1$d online bookings to confirm</string>
     <string name="appt_back">Back</string>
     <string name="appt_filter_online">Online requests</string>
+    <string name="appt_edit">Edit reason and note</string>
+    <string name="appt_edit_title">Reason and note</string>
+    <string name="appt_edit_reason">Reason for the visit</string>
+    <string name="appt_edit_notes">Front-desk note</string>
+    <string name="appt_edit_submit">Save</string>
 </resources>

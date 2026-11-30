@@ -60,6 +60,8 @@ data class CalendarEntry(
     val origin: String = "",
     /** The exact start, for deciding what can still be done to it. */
     val startsAt: Instant? = null,
+    /** The version read with the day, sent in `If-Match` when editing; null for a walk-in. */
+    val rowVersion: Long? = null,
 ) {
     /** A request the patient made online (website or app) that nobody has confirmed yet. */
     val online: Boolean get() = !walkIn && status == VisitStatus.Booked && origin in ONLINE_ORIGINS
@@ -306,5 +308,6 @@ private fun Appointment.toEntry(clinic: ClinicContext): CalendarEntry? {
         room = room,
         origin = source,
         startsAt = start,
+        rowVersion = rowVersion,
     )
 }

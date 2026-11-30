@@ -23,4 +23,9 @@
     <string name="appt_online_many" tools:ignore="PluralsCandidate">निश्चितीसाठी %1$d ऑनलाइन बुकिंग</string>
     <string name="appt_back">मागे</string>
     <string name="appt_filter_online">ऑनलाइन विनंत्या</string>
+    <string name="appt_edit">कारण आणि टीप बदला</string>
+    <string name="appt_edit_title">कारण आणि टीप</string>
+    <string name="appt_edit_reason">भेटीचे कारण</string>
+    <string name="appt_edit_notes">रिसेप्शन टीप</string>
+    <string name="appt_edit_submit">सेव्ह करा</string>
 </resources>

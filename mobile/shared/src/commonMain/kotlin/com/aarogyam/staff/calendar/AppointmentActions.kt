@@ -1,6 +1,8 @@
 package com.aarogyam.staff.calendar
 
 import com.aarogyam.staff.ScreenError
+import com.aarogyam.staff.api.changeAppointment
+import com.aarogyam.staff.api.model.AppointmentChanges
 import com.aarogyam.staff.api.model.StatusChange
 import com.aarogyam.staff.api.setStatus
 import com.aarogyam.staff.clinic.ClinicContext
@@ -17,7 +19,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** What the desk can do to a tapped appointment. */
-enum class ApptAction { Confirm, Reschedule, Cancel, NoShow, Call }
+enum class ApptAction { Confirm, Reschedule, Cancel, NoShow, EditDetails, Call }
 
 /** Quick cancel reasons; [text] is what the server stores. */
 enum class CancelReason(
@@ -35,11 +37,13 @@ fun CalendarEntry.actions(
 ): List<ApptAction> {
     if (walkIn) return emptyList()
     val open = status == VisitStatus.Booked || status == VisitStatus.Confirmed
+    val unfinished = open || status == VisitStatus.Arrived || status == VisitStatus.InChair
     return buildList {
         if (canWrite && status == VisitStatus.Booked) add(ApptAction.Confirm)
         if (canWrite && open) add(ApptAction.Reschedule)
         if (canWrite && open) add(ApptAction.Cancel)
         if (canWrite && open && startsAt != null && startsAt <= now) add(ApptAction.NoShow)
+        if (canWrite && unfinished) add(ApptAction.EditDetails)
         add(ApptAction.Call)
     }
 }
@@ -59,7 +63,7 @@ data class ApptActionState(
 )
 
 /**
- * Confirm, cancel, no-show and call for one appointment. A change reloads the day through
+ * Confirm, cancel, no-show, the reason and note, and call for one appointment. A change reloads the day through
  * [onChanged]. Patient details are never logged.
  */
 class AppointmentActionsHolder(
@@ -91,6 +95,39 @@ class AppointmentActionsHolder(
         val text = reason.trim().take(MAX_REASON)
         if (text.isEmpty()) return
         change(StatusChange(status = "cancelled", reason = text), ApptAction.Cancel)
+    }
+
+    /**
+     * Saves the visit reason (at most 200 characters) and the front-desk note (at most 2000), trimmed;
+     * only what changed is sent, and an emptied one is cleared. Nothing changed closes the form.
+     */
+    fun saveDetails(
+        reason: String,
+        notes: String,
+    ) {
+        if (!canWrite || mutableState.value.busy) return
+        val newReason = reason.trim().take(MAX_REASON).takeIf { it != entry.reason.orEmpty() }
+        val newNotes = notes.trim().take(MAX_NOTES).takeIf { it != entry.notes.orEmpty() }
+        if (newReason == null && newNotes == null) {
+            mutableState.update { it.copy(done = ApptAction.EditDetails) }
+            return
+        }
+        mutableState.update { it.copy(busy = true, error = null) }
+        scope.launch {
+            val body = AppointmentChanges(reason = newReason, notes = newNotes)
+            when (val answer = clinic.api.changeAppointment(entry.appointmentId, body, entry.rowVersion)) {
+                is Outcome.Success -> {
+                    log.info("appt.details_changed")
+                    mutableState.update { it.copy(busy = false, done = ApptAction.EditDetails) }
+                    onChanged()
+                }
+
+                is Outcome.Failure -> {
+                    log.warn("appt.details_failed") { code("error", answer.error.code.value) }
+                    mutableState.update { it.copy(busy = false, error = ScreenError.of(answer.error)) }
+                }
+            }
+        }
     }
 
     fun dismissDoubleBook() = mutableState.update { it.copy(askDoubleBook = false) }
@@ -150,5 +187,6 @@ class AppointmentActionsHolder(
         const val SLOT_OCCUPIED = "slot_occupied"
         const val CONFLICT = 409
         const val MAX_REASON = 200
+        const val MAX_NOTES = 2000
     }
 }

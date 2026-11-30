@@ -51,6 +51,7 @@ Very important for onboarding: many clinics keep **paper case sheets**; others h
 - **Design notes:** a clinic group (owner's organisation spanning clinics) with its own owner role; cross-clinic actions are invitations/memberships in each clinic underneath, so per-clinic RLS and audits are unchanged.
 
 ## Mobile sign-in with a password (6 Oct 2026)
+- **Built:** the staff apps' sign-in offers the email code or a password (`SignInStep.Password`). Still to do: the handoff from the website.
 - The staff apps offer only the email code; add "Use a password" like the website (same Supabase password sign-in, 12+ characters), and later the handoff from the website for one sign-in across web and phone where it helps.
 
 ## Contacting patients (6 Oct 2026)

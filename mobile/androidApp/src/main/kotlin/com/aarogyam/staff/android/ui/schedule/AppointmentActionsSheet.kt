@@ -42,8 +42,9 @@ import kotlin.time.Clock
 private const val MENU = 0
 private const val CANCEL = 1
 private const val MOVE = 2
+private const val EDIT = 3
 
-/** The tapped appointment: its details and Confirm, Reschedule, Cancel, Mark no-show and Call. */
+/** The tapped appointment: its details and Confirm, Reschedule, Cancel, Mark no-show, Edit and Call. */
 @Composable
 fun AppointmentActionsSheet(
     graph: AppGraph,
@@ -62,7 +63,8 @@ fun AppointmentActionsSheet(
         when (mode) {
             MOVE -> Reschedule(graph, clinic, entry, onChanged, onDismiss) { mode = MENU }
             CANCEL -> CancelForm(holder, state) { mode = MENU }
-            else -> Menu(entry, holder, state, onOpenPatient, { mode = CANCEL }, { mode = MOVE })
+            EDIT -> DetailsForm(entry, holder, state) { mode = MENU }
+            else -> Menu(entry, holder, state, onOpenPatient, { mode = CANCEL }, { mode = MOVE }, { mode = EDIT })
         }
         state.error?.let { Text(stringResource(it.message()), style = v7(12f), color = SkTheme.palette.error.color) }
     }
@@ -103,6 +105,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Menu(
     onOpenPatient: () -> Unit,
     onCancel: () -> Unit,
     onMove: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     AppointmentSummary(entry)
     if (entry.online) Text(stringResource(R.string.appt_badge), style = v7(12f), color = SkTheme.palette.primary.color)
@@ -143,6 +146,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.Menu(
                     variant = SkPillVariant.Ghost,
                     wide = true,
                     loading = state.busy,
+                )
+            }
+
+            ApptAction.EditDetails -> {
+                SkPillButton(
+                    stringResource(R.string.appt_edit),
+                    onEdit,
+                    variant = SkPillVariant.Tonal,
+                    wide = true,
                 )
             }
 
@@ -198,6 +210,32 @@ private fun CancelForm(
     )
     SkPillButton(stringResource(R.string.appt_back), onBack, variant = SkPillVariant.Ghost, wide = true)
 }
+
+/** The visit reason and the front-desk note, prefilled; Save sends only what changed. */
+@Composable
+private fun DetailsForm(
+    entry: CalendarEntry,
+    holder: AppointmentActionsHolder,
+    state: ApptActionState,
+    onBack: () -> Unit,
+) {
+    var reason by rememberSaveable { mutableStateOf(entry.reason.orEmpty()) }
+    var notes by rememberSaveable { mutableStateOf(entry.notes.orEmpty()) }
+    Text(stringResource(R.string.appt_edit_title), style = v7(16f), color = SkTheme.palette.onSurface.color)
+    SkField(stringResource(R.string.appt_edit_reason), reason, { reason = it.take(MAX_REASON) })
+    SkField(stringResource(R.string.appt_edit_notes), notes, { notes = it.take(MAX_NOTES) })
+    SkPillButton(
+        stringResource(R.string.appt_edit_submit),
+        { holder.saveDetails(reason, notes) },
+        variant = SkPillVariant.Warm,
+        wide = true,
+        loading = state.busy,
+    )
+    SkPillButton(stringResource(R.string.appt_back), onBack, variant = SkPillVariant.Ghost, wide = true)
+}
+
+private const val MAX_REASON = 200
+private const val MAX_NOTES = 2000
 
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.Reschedule(

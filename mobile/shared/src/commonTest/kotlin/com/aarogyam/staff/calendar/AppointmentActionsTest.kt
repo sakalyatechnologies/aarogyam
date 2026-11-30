@@ -26,6 +26,7 @@ import kotlin.time.Instant
 class AppointmentActionsTest {
     private val status = "$SUNRISE/api/v1/appointments/a1/status"
     private val move = "$SUNRISE/api/v1/appointments/a1/move"
+    private val edit = "$SUNRISE/api/v1/appointments/a1"
     private val clock = Instant.parse("2026-10-05T04:15:00Z")
 
     private fun entry(
@@ -33,6 +34,8 @@ class AppointmentActionsTest {
         origin: String = "website",
         startsAt: Instant = Instant.parse("2026-10-05T05:00:00Z"),
         walkIn: Boolean = false,
+        reason: String? = null,
+        notes: String? = null,
     ) = CalendarEntry(
         "a1",
         "p1",
@@ -41,8 +44,8 @@ class AppointmentActionsTest {
         LocalTime(10, 30),
         LocalTime(11, 0),
         statusOf,
-        null,
-        null,
+        reason,
+        notes,
         "d1",
         "Dr. Patil",
         null,
@@ -50,10 +53,14 @@ class AppointmentActionsTest {
         walkIn,
         origin,
         startsAt,
+        rowVersion = 7,
     )
 
     private fun changed(state: String = "confirmed") =
         """{"appointment":${appointment("a1", "2026-10-05T05:00:00Z", state, "Meera Shah")}}"""
+
+    private fun saved() =
+        """{"appointment":${appointment("a1", "2026-10-05T05:00:00Z", "confirmed", "Meera Shah")},"warnings":[]}"""
 
     private fun HttpRequestData.text() = (body as TextContent).text
 
@@ -80,15 +87,31 @@ class AppointmentActionsTest {
     fun actions_follow_status_time_and_permission() {
         val early = Instant.parse("2026-10-05T03:00:00Z")
         assertEquals(
-            listOf(ApptAction.Confirm, ApptAction.Reschedule, ApptAction.Cancel, ApptAction.Call),
+            listOf(
+                ApptAction.Confirm,
+                ApptAction.Reschedule,
+                ApptAction.Cancel,
+                ApptAction.EditDetails,
+                ApptAction.Call,
+            ),
             entry().actions(clock, true),
         )
         assertEquals(
-            listOf(ApptAction.Reschedule, ApptAction.Cancel, ApptAction.NoShow, ApptAction.Call),
+            listOf(
+                ApptAction.Reschedule,
+                ApptAction.Cancel,
+                ApptAction.NoShow,
+                ApptAction.EditDetails,
+                ApptAction.Call,
+            ),
             entry(VisitStatus.Confirmed, startsAt = early).actions(clock, true),
         )
         assertEquals(listOf(ApptAction.Call), entry().actions(clock, false))
-        assertEquals(listOf(ApptAction.Call), entry(VisitStatus.Arrived, startsAt = early).actions(clock, true))
+        assertEquals(
+            listOf(ApptAction.EditDetails, ApptAction.Call),
+            entry(VisitStatus.Arrived, startsAt = early).actions(clock, true),
+        )
+        assertEquals(listOf(ApptAction.Call), entry(VisitStatus.Completed, startsAt = early).actions(clock, true))
         assertTrue(entry(walkIn = true).actions(clock, true).isEmpty())
     }
 
@@ -136,6 +159,74 @@ class AppointmentActionsTest {
             val body = backend.requests.last { it.url.encodedPath.endsWith("/status") }.text()
             assertTrue(body.contains("\"status\":\"cancelled\""))
             assertTrue(body.contains("\"reason\":\"Duplicate\""))
+        }
+
+    @Test
+    fun details_send_only_what_changed_with_the_version_read() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(edit, { json(saved()) })
+            var reloads = 0
+            val holder = holder(backend, onChanged = { reloads++ }, e = entry(reason = "Cleaning", notes = "Old"))
+            holder.saveDetails("Cleaning", "  Bring the X-ray  ")
+            holder.state.first { it.done == ApptAction.EditDetails }
+            val sent = backend.requests.last { it.url.encodedPath.endsWith("/a1") }
+            assertEquals("PATCH", sent.method.value)
+            assertEquals("\"7\"", sent.headers["If-Match"])
+            assertTrue(sent.text().contains("\"notes\":\"Bring the X-ray\""))
+            assertFalse(sent.text().contains("Cleaning"))
+            assertEquals(1, reloads)
+        }
+
+    @Test
+    fun nothing_changed_sends_nothing() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(edit, { json(saved()) })
+            val holder = holder(backend, e = entry(reason = "Cleaning", notes = "Old"))
+            holder.saveDetails(" Cleaning ", "Old")
+            holder.state.first { it.done == ApptAction.EditDetails }
+            assertEquals(0, backend.requests.count { it.url.encodedPath.endsWith("/a1") })
+        }
+
+    @Test
+    fun an_emptied_note_is_sent_empty_to_clear_it() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(edit, { json(saved()) })
+            val again = holder(backend, e = entry(reason = "Cleaning", notes = "Old"))
+            again.saveDetails("Cleaning", "  ")
+            again.state.first { it.done == ApptAction.EditDetails }
+            assertTrue(
+                backend.requests
+                    .last { it.url.encodedPath.endsWith("/a1") }
+                    .text()
+                    .contains("\"notes\":\"\""),
+            )
+        }
+
+    @Test
+    fun a_stale_edit_shows_the_error_and_stays_open() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(edit, { apiError(HttpStatusCode.PreconditionFailed, "stale_version") })
+            var reloads = 0
+            val holder = holder(backend, onChanged = { reloads++ })
+            holder.saveDetails("New reason", "")
+            val failed = holder.state.first { it.error != null }
+            assertNull(failed.done)
+            assertFalse(failed.busy)
+            assertEquals(0, reloads)
+        }
+
+    @Test
+    fun details_need_write() =
+        runTest {
+            val backend = FakeBackend()
+            val holder = holder(backend, permissions = listOf("appointments.read"))
+            holder.saveDetails("New reason", "Note")
+            assertEquals(0, backend.requests.count { it.url.encodedPath.endsWith("/a1") })
+            assertNull(holder.state.value.done)
         }
 
     @Test

@@ -1286,6 +1286,16 @@ export type MergeRequest = C.MergeRequest;
 export const merged = z.object({ patient_id: patientId, appointments_moved: count }) satisfies z.ZodType<C.Merged>;
 export type Merged = z.output<typeof merged>;
 
+/** Body of `PUT /api/v1/patients/{id}/legal-hold`: on or off, with a reason (3 to 300 characters) when on. */
+export type SetLegalHold = C.SetLegalHold;
+
+export const legalHold = z.object({
+  held: z.boolean(),
+  reason: optionalText,
+  since: optionalTimestamp,
+}) satisfies z.ZodType<C.LegalHold>;
+export type LegalHold = z.output<typeof legalHold>;
+
 // Console host -------------------------------------------------------------------------------
 
 export const clinicStatus = z.enum(["trial", "active", "suspended", "churned"]);

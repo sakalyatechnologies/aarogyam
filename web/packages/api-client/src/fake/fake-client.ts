@@ -1236,6 +1236,8 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
 
     /** Demo follow-ups, made on first look per clinic; the fake has no recall engine. */
     const demoRecalls = new Map<string, C.Recall[]>();
+    /** Patients on legal hold: the first time they were held, and the latest reason. */
+    const legalHolds = new Map<string, { reason: string; since: string }>();
     const clinicPatients = (caller: Caller) => state.patients.filter((p) => p.clinic_id === caller.clinic.id && p.status !== "merged");
 
     /** Marks an appointment arrived and gives it the next queue token of the day; returns the token's id. */
@@ -3680,6 +3682,29 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           signup.status = "merged";
           for (const f of flags) f.dismissed = true;
           return reply({ patient_id: keeper.id, appointments_moved: moved.length } satisfies C.Merged);
+        }),
+
+      setPatientLegalHold: (id, hold, opts) =>
+        respond(S.legalHold, opts?.signal, async () => {
+          const caller = await inClinic("settings.manage");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          if (!state.patients.some((p) => p.id === id && p.clinic_id === caller.clinic.id)) {
+            return notFound;
+          }
+          if (!hold.held) {
+            legalHolds.delete(id);
+            return reply({ held: false, reason: null, since: null } satisfies C.LegalHold);
+          }
+          const reason = (hold.reason ?? "").trim();
+          if (reason.length < 3 || reason.length > 300) {
+            return invalid("reason", "must be 3 to 300 characters");
+          }
+          const first = legalHolds.get(id);
+          const since = first?.since ?? clock().toISOString();
+          legalHolds.set(id, { reason, since });
+          return reply({ held: true, reason, since } satisfies C.LegalHold);
         }),
 
       dismissIncompletePatient: (id, opts) =>

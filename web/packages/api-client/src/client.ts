@@ -54,7 +54,7 @@ import type {
 import type { NewSupportGrant, OwnDentalTerm, OwnDentalTermList, RenameDentalTerm, SupportActionList, SupportGrantList, SupportGrantView } from "./schemas.js";
 import type { MyTasks, NewSterilisationCycle, SterilisationCycle, SterilisationCycleList, Task, TaskHistory, TaskId, TaskList, TaskOccurrence, TaskOccurrenceId, TaskPreview, TaskProofUploaded } from "./schemas.js";
 import type { CompleteTask, NewTask, TaskChange } from "./contract.js";
-import type { CheckedIn, CheckInRequest, DuplicateList, MergeRequest, Merged } from "./schemas.js";
+import type { CheckedIn, CheckInRequest, DuplicateList, LegalHold, MergeRequest, Merged, SetLegalHold } from "./schemas.js";
 import type { ImportChoices, ImportSession, ImportSessionId, IncompleteList, PatientGapId, SmartImportResult } from "./schemas.js";
 import type { Conversation, LabReminders, LabRemindersRequest, MessageStats, LinkPatientThread, NewPatientThreadReply, PatientThreadDetail, PatientThreadList } from "./schemas.js";
 import type { Allergy, FamilyLink, FamilyList, NewFamilyLink, ConsentLink, ConsentRequestInput, ConsentRequested, ConsentSigned, LabBalance, LabContact, LabContactLogEntry, LabContactValues, LabOrder, LabOrderChanges, LabOrderItemChanges, NewLabOrderItem, LabOrderList, LabOrderState, LabOrderStatusChange, LabPayment, LabPaymentList, LabReminderQueued, LabVendor, LabVendorList, LabVendorValues, MonthSummary, NewLabOrder, NewLabPayment, OpenLabOrderPage, PatientsSummary, PhoneMatchPage, QuickPicks, SignConsentInput, StartedVisit, WalkIn, WalkInRequest, ConflictPolicy, ConflictPolicyChange, MoveAppointment } from "./schemas.js";
@@ -625,6 +625,8 @@ export interface ApiClient {
   dismissPatientDuplicate(id: string, options?: RequestOptions): Promise<ApiResult<void>>;
   /** Clinic host: merges an online sign-up (`id`) into an existing patient; irreversible. Needs `patients.write`. */
   mergePatient(id: PatientId, into: MergeRequest, options?: RequestOptions): Promise<ApiResult<Merged>>;
+  /** Clinic host: puts a patient on legal hold (stops their erasure) or releases them. Needs `settings.manage`. */
+  setPatientLegalHold(id: PatientId, hold: SetLegalHold, options?: RequestOptions): Promise<ApiResult<LegalHold>>;
 
   /** Clinic host: unread chat messages and notifications, for the minute poll. Needs `chat.use`. */
   getBadges(options?: RequestOptions): Promise<ApiResult<Badges>>;

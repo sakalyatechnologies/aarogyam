@@ -430,6 +430,8 @@ export type DuplicateSide = Schemas["DuplicateSide"];
 export type PossibleDuplicate = Schemas["PossibleDuplicate"];
 export type MergeRequest = Schemas["MergeRequest"];
 export type Merged = Schemas["Merged"];
+export type LegalHold = Schemas["LegalHold"];
+export type SetLegalHold = Schemas["SetLegalHold"];
 export type IncompletePatient = Schemas["IncompletePatient"];
 
 // Clinical flags: allergies and conditions (M4) --------------------------------------------------

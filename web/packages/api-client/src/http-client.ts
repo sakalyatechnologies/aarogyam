@@ -212,7 +212,7 @@ import {
   messageTemplates,
   messagesQueued,
 } from "./schemas.js";
-import { inboxList, markedRead, notificationList, notificationSettings, profile, revokedSessions, unreadCount } from "./schemas.js";
+import { clinicHours, consentNotice, consentNoticeList, inboxList, markedRead, notificationList, notificationSettings, profile, revokedSessions, unreadCount } from "./schemas.js";
 
 /** Returns the current access token, or `null` when signed out. */
 export type TokenSource = () => Promise<string | null> | string | null;
@@ -879,6 +879,11 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "PUT", path: `/api/v1/settings/letterhead/images/${slot}`, schema: letterhead, body: form, signal: opts?.signal }),
     removeLetterheadImage: (slot, opts) =>
       call({ method: "DELETE", path: `/api/v1/settings/letterhead/images/${slot}`, schema: letterhead, signal: opts?.signal }),
+
+    getClinicHours: (opts) => call({ method: "GET", path: "/api/v1/clinic-hours", schema: clinicHours, signal: opts?.signal }),
+    setClinicHours: (change, opts) => call({ method: "PUT", path: "/api/v1/clinic-hours", schema: clinicHours, body: change, signal: opts?.signal }),
+    listConsentNotices: (opts) => call({ method: "GET", path: "/api/v1/consent-notices", schema: consentNoticeList, signal: opts?.signal }),
+    publishConsentNotice: (notice, opts) => call({ method: "POST", path: "/api/v1/consent-notices", schema: consentNotice, body: notice, signal: opts?.signal }),
 
     getNotificationSettings: (opts) =>
       call({ method: "GET", path: "/api/v1/settings/notifications", schema: notificationSettings, signal: opts?.signal }),

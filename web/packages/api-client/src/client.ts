@@ -39,6 +39,11 @@ import type {
   InboxList,
   NotificationList,
   NotificationSettings,
+  ClinicHours,
+  ClinicHoursChange,
+  ConsentNotice,
+  ConsentNoticeList,
+  PublishNotice,
   NotificationSettingsChanges,
   Avatar,
   Profile,
@@ -718,6 +723,15 @@ export interface ApiClient {
   saveDashboardLayout(layout: DashboardLayout, options?: RequestOptions): Promise<ApiResult<DashboardLayoutView>>;
   /** Clinic host: removes the clinic's default, so MedSync applies again. Needs `settings.manage`. */
   resetDashboardLayout(options?: RequestOptions): Promise<ApiResult<DashboardLayoutView>>;
+
+  /** Clinic host: the clinic's opening hours, every branch. Needs `appointments.read`. */
+  getClinicHours(options?: RequestOptions): Promise<ApiResult<ClinicHours>>;
+  /** Clinic host: replaces one branch's opening hours; the Analytics page counts chair utilization against them. `400` for bad or overlapping shifts. Needs `settings.manage`. */
+  setClinicHours(change: ClinicHoursChange, options?: RequestOptions): Promise<ApiResult<ClinicHours>>;
+  /** Clinic host: every version of the privacy notice, newest (current) first. Needs `patients.read`. */
+  listConsentNotices(options?: RequestOptions): Promise<ApiResult<ConsentNoticeList>>;
+  /** Clinic host: publishes a new version, which consents record from now on; versions are never edited. Needs `settings.manage`. */
+  publishConsentNotice(notice: PublishNotice, options?: RequestOptions): Promise<ApiResult<ConsentNotice>>;
 
   /** Clinic host: the clinic's notification switches (reminders, receipts, recalls, low stock, overdue lab work) and quiet hours. Needs `settings.manage`. */
   getNotificationSettings(options?: RequestOptions): Promise<ApiResult<NotificationSettings>>;

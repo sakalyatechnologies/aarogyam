@@ -34,6 +34,8 @@ describe("Settings tabs", () => {
       "Team & roles",
       "Time off",
       "Booking & notifications",
+      "Opening hours",
+      "Privacy notice",
       "Patient QR",
       "Offers",
       "Website",

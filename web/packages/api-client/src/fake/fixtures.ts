@@ -82,6 +82,10 @@ export interface FakeClinic {
   prescription_footer?: string | null;
   /** Notification switches; anything left out uses the API's default. */
   notification_settings?: Partial<Omit<C.NotificationSettings, "quiet_hours">> & { quiet_hours?: Partial<C.QuietHoursView> };
+  /** Opening hours as saved (one branch per clinic); none until set. */
+  opening_shifts?: C.OpeningShift[];
+  /** Published privacy notice versions, oldest first. */
+  consent_notices?: C.ConsentNotice[];
   /** Online booking settings; anything left out uses the API's default. */
   online_booking?: Partial<C.OnlineBooking>;
   /** The letterhead settings; anything left out uses the API's default. */

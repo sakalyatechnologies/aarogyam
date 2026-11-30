@@ -430,6 +430,25 @@ export type ClinicSettings = z.output<typeof clinicSettings>;
 export const quietHours = z.object({ enabled: z.boolean(), start: z.string(), end: z.string() }) satisfies z.ZodType<C.QuietHoursView>;
 export type QuietHours = z.output<typeof quietHours>;
 
+export const clinicHours = z.object({
+  shifts: z.array(z.object({ branch_id: z.string(), weekday: z.number().int().min(1).max(7), starts: z.string(), ends: z.string() })),
+}) satisfies z.ZodType<C.ClinicHours>;
+export type ClinicHours = z.output<typeof clinicHours>;
+export type ClinicHoursChange = C.ClinicHoursChange;
+export type PublishNotice = C.PublishNotice;
+
+export const consentNotice = z.object({
+  id: z.string(),
+  version: z.number().int(),
+  label: z.string(),
+  body: z.string(),
+  published_at: timestamp,
+  published_by: z.string().nullable().exactOptional(),
+}) satisfies z.ZodType<C.ConsentNotice>;
+export type ConsentNotice = z.output<typeof consentNotice>;
+export const consentNoticeList = z.object({ items: z.array(consentNotice) }) satisfies z.ZodType<C.ConsentNoticeList>;
+export type ConsentNoticeList = z.output<typeof consentNoticeList>;
+
 export const notificationSettings = z.object({
   reminder_24h: z.boolean(),
   reminder_2h: z.boolean(),

@@ -36,6 +36,8 @@ import {
   type NewProcedure,
   type NewReadings,
   type NotificationSettingsChanges,
+  type ClinicHoursChange,
+  type PublishNotice,
   type NewRole,
   type RolePermissionsUpdate,
   type NewVisit,
@@ -130,6 +132,46 @@ export function useClinicSettings(enabled = true) {
     queryFn: ({ signal }) => unwrap(api.getClinicSettings({ signal })),
     enabled,
     ...REFERENCE,
+  });
+}
+
+export function useClinicHours(enabled = true) {
+  const { api, access } = useClinic();
+  return useQuery({
+    queryKey: ["clinic-hours", access.org_id],
+    queryFn: ({ signal }) => unwrap(api.getClinicHours({ signal })),
+    enabled,
+    ...REFERENCE,
+  });
+}
+
+export function useSetClinicHours() {
+  const { api, access } = useClinic();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (change: ClinicHoursChange) => unwrap(api.setClinicHours(change)),
+    onSuccess: (hours) => {
+      queryClient.setQueryData(["clinic-hours", access.org_id], hours);
+    },
+  });
+}
+
+export function useConsentNotices(enabled = true) {
+  const { api, access } = useClinic();
+  return useQuery({
+    queryKey: ["consent-notices", access.org_id],
+    queryFn: ({ signal }) => unwrap(api.listConsentNotices({ signal })),
+    enabled,
+    ...REFERENCE,
+  });
+}
+
+export function usePublishConsentNotice() {
+  const { api, access } = useClinic();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notice: PublishNotice) => unwrap(api.publishConsentNotice(notice)),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["consent-notices", access.org_id] }),
   });
 }
 

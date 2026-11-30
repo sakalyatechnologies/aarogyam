@@ -7043,6 +7043,74 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           return reply(wireLetterhead(caller.clinic) satisfies C.Letterhead);
         }),
 
+      getClinicHours: (opts) =>
+        respond(S.clinicHours, opts?.signal, async () => {
+          const caller = await inClinic("appointments.read");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          return reply({ shifts: caller.clinic.opening_shifts ?? [] } satisfies C.ClinicHours);
+        }),
+
+      setClinicHours: (change, opts) =>
+        respond(S.clinicHours, opts?.signal, async () => {
+          const caller = await inClinic("settings.manage");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          if (change.shifts.length > 28) {
+            return invalid("shifts", "at most 28");
+          }
+          const sorted = [...change.shifts].sort((a, b) => a.weekday - b.weekday || a.starts.localeCompare(b.starts));
+          for (const [i, s] of sorted.entries()) {
+            const before = sorted[i - 1];
+            if (s.starts >= s.ends) {
+              return invalid("shifts", "the end must be after the start");
+            }
+            if (before !== undefined && before.weekday === s.weekday && s.starts < before.ends) {
+              return invalid("shifts", "shifts overlap");
+            }
+          }
+          const branch = change.branch_id ?? caller.clinic.id;
+          caller.clinic.opening_shifts = sorted.map((s) => ({ branch_id: branch, weekday: s.weekday, starts: s.starts, ends: s.ends }));
+          return reply({ shifts: caller.clinic.opening_shifts } satisfies C.ClinicHours);
+        }),
+
+      listConsentNotices: (opts) =>
+        respond(S.consentNoticeList, opts?.signal, async () => {
+          const caller = await inClinic("patients.read");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          return reply({ items: [...(caller.clinic.consent_notices ?? [])].reverse() } satisfies C.ConsentNoticeList);
+        }),
+
+      publishConsentNotice: (notice, opts) =>
+        respond(S.consentNotice, opts?.signal, async () => {
+          const caller = await inClinic("settings.manage");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          const label = notice.label.trim();
+          if (label.length < 1 || label.length > 40) {
+            return invalid("label", "must be 1 to 40 characters");
+          }
+          if (notice.body.trim() === "" || notice.body.length > 20000) {
+            return invalid("body", "must be 1 to 20,000 characters");
+          }
+          const list = (caller.clinic.consent_notices ??= []);
+          const row: C.ConsentNotice = {
+            id: fakeUuid(random, clock()),
+            version: list.length + 1,
+            label,
+            body: notice.body,
+            published_at: new Date(clock()).toISOString(),
+            published_by: caller.user.display_name,
+          };
+          list.push(row);
+          return { ok: true, status: 201, body: row };
+        }),
+
       getNotificationSettings: (opts) =>
         respond(S.notificationSettings, opts?.signal, async () => {
           const caller = await inClinic("settings.manage");

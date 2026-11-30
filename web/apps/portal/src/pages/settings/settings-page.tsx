@@ -11,6 +11,7 @@ import { GuideList } from "../guides/guides-page.js";
 import { guideRolesFor } from "../guides/types.js";
 import { AppearancePanel, type AppearanceSection } from "./appearance-panel.js";
 import { BookingPanel } from "./booking-panel.js";
+import { ClinicHoursPanel, PrivacyNoticePanel } from "./hours-privacy-panels.js";
 import { QrPanel } from "./qr-panel.js";
 import { ChairsDoctorsPanel } from "./chairs-doctors-panel.js";
 import { LetterheadPanel } from "./letterhead-panel.js";
@@ -51,6 +52,8 @@ export function SettingsPage() {
     ...(can("staff.manage") || can("roles.manage") ? [{ value: "team", label: "Team & roles", content: <MkCard title="Team & roles" hint="Who works here, and what each role can see and do"><TeamPanel /></MkCard> }] : []),
     ...(can("time_off.request") ? [{ value: "time-off", label: "Time off", content: <TimeOffPanel /> }] : []),
     { value: "booking", label: "Booking & notifications", content: <BookingPanel /> },
+    ...(owner ? [{ value: "hours", label: "Opening hours", content: <ClinicHoursPanel /> }] : []),
+    ...(owner ? [{ value: "privacy", label: "Privacy notice", content: <PrivacyNoticePanel /> }] : []),
     ...(owner ? [{ value: "qr", label: "Patient QR", content: <QrPanel /> }] : []),
     ...(owner ? [{ value: "offers", label: "Offers", content: <OffersPanel /> }] : []),
     ...(owner ? [{ value: "website", label: "Website", content: <MkCard><WebsitePanel /></MkCard> }] : []),
@@ -89,9 +92,9 @@ export function SettingsPage() {
 }
 
 /** The new look's order and wording: My profile first, then Appearance, as in the design. */
-const NEW_LOOK_ORDER = ["me", "appearance", "sessions", "guides", "profile", "letterhead", "chairs-doctors", "price-list", "terms", "website", "support", "team", "time-off", "tasks", "booking", "qr", "offers", "present"];
+const NEW_LOOK_ORDER = ["me", "appearance", "sessions", "guides", "profile", "letterhead", "chairs-doctors", "hours", "price-list", "terms", "privacy", "website", "support", "team", "time-off", "tasks", "booking", "qr", "offers", "present"];
 /** The nav groups its sections under small headings so the owner finds one without reading all seventeen. */
-const NEW_LOOK_GROUP: Readonly<Record<string, string>> = { me: "You", appearance: "You", sessions: "You", guides: "You", profile: "Clinic", letterhead: "Clinic", "chairs-doctors": "Clinic", "price-list": "Clinic", terms: "Clinic", website: "Clinic", support: "Clinic", team: "People", "time-off": "People", tasks: "People", booking: "Patients", qr: "Patients", offers: "Patients", present: "Patients" };
+const NEW_LOOK_GROUP: Readonly<Record<string, string>> = { me: "You", appearance: "You", sessions: "You", guides: "You", profile: "Clinic", letterhead: "Clinic", "chairs-doctors": "Clinic", hours: "Clinic", privacy: "Clinic", "price-list": "Clinic", terms: "Clinic", website: "Clinic", support: "Clinic", team: "People", "time-off": "People", tasks: "People", booking: "Patients", qr: "Patients", offers: "Patients", present: "Patients" };
 const NEW_LOOK_LABEL: Readonly<Record<string, string>> = { "chairs-doctors": "Chairs & doctors" };
 
 /**

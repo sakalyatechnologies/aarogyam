@@ -14,6 +14,36 @@ pub const MAX_REPLY_CHARS: usize = 4096;
 /// The message kind and template key of a reply on the patient message queue.
 pub const REPLY_KIND: &str = "conversation.reply";
 
+/// A clinic's `WhatsApp` number as Meta names it (the phone number id): 1 to 30 digits. It routes
+/// inbound patient messages to the clinic, so only Sakalya staff set it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhatsappNumberId(Box<str>);
+
+impl WhatsappNumberId {
+    /// Validates a number id.
+    ///
+    /// # Errors
+    /// [`InvalidWhatsappNumberId`] unless the text is 1 to 30 ASCII digits.
+    pub fn parse(text: &str) -> Result<Self, InvalidWhatsappNumberId> {
+        if (1..=30).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit()) {
+            Ok(Self(text.into()))
+        } else {
+            Err(InvalidWhatsappNumberId)
+        }
+    }
+
+    /// The digits.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The text is not 1 to 30 digits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("must be 1 to 30 digits")]
+pub struct InvalidWhatsappNumberId;
+
 text_value! {
     /// Which way a thread message went.
     Direction ("direction") {
@@ -204,5 +234,19 @@ mod tests {
         assert_eq!(ContentKind::of_meta("image"), ContentKind::Image);
         assert_eq!(ContentKind::of_meta("ephemeral"), ContentKind::Other);
         assert_eq!(Direction::parse("inbound"), Ok(Direction::Inbound));
+    }
+}
+
+#[cfg(test)]
+mod whatsapp_number_tests {
+    use super::WhatsappNumberId;
+
+    #[test]
+    fn digits_only_up_to_thirty() {
+        assert!(WhatsappNumberId::parse("109876543210").is_ok());
+        assert!(WhatsappNumberId::parse(&"1".repeat(30)).is_ok());
+        for bad in ["", "12a", "+9198", " 12", &"1".repeat(31)] {
+            assert!(WhatsappNumberId::parse(bad).is_err(), "{bad}");
+        }
     }
 }

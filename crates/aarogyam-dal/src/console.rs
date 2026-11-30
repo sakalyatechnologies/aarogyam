@@ -192,6 +192,42 @@ pub async fn resend_owner_invitation(
     })
 }
 
+/// How setting a clinic's `WhatsApp` number went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WhatsappNumberSet {
+    /// Saved.
+    Saved,
+    /// No such clinic.
+    NoClinic,
+    /// Another clinic has the number.
+    InUse,
+}
+
+/// Sets a clinic's `WhatsApp` number, or clears it with `None`.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn set_whatsapp_number(
+    pool: &PgPool,
+    org_id: Uuid,
+    number: Option<&str>,
+    set_by: Uuid,
+) -> Result<WhatsappNumberSet, DbError> {
+    let outcome = sqlx::query_scalar!(
+        r#"select app.set_clinic_whatsapp_number($1, $2, $3) as "outcome!""#,
+        org_id,
+        number,
+        set_by
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(match outcome.as_str() {
+        "ok" => WhatsappNumberSet::Saved,
+        "in_use" => WhatsappNumberSet::InUse,
+        _ => WhatsappNumberSet::NoClinic,
+    })
+}
+
 /// How the clinic owner's invitation email went, without the address, payload or body.
 #[derive(Debug, Clone)]
 pub struct OwnerInviteDelivery {
@@ -272,6 +308,8 @@ pub struct ClinicDetail {
     pub patients: i64,
     /// Invitations neither accepted nor expired.
     pub pending_invitations: i64,
+    /// The clinic's own `WhatsApp` number (Meta's phone number id), if it has one.
+    pub whatsapp_phone_number_id: Option<String>,
 }
 
 /// A clinic, if it exists.
@@ -284,7 +322,7 @@ pub async fn clinic(pool: &PgPool, org_id: Uuid) -> Result<Option<ClinicDetail>,
         r#"select id as "id!", slug as "slug!", name as "name!", specialty as "specialty!",
                   status as "status!", timezone as "timezone!", created_at as "created_at!",
                   hosts as "hosts!", address_status, address_error, active_members as "active_members!", patients as "patients!",
-                  pending_invitations as "pending_invitations!"
+                  pending_invitations as "pending_invitations!", whatsapp_phone_number_id
            from app.console_clinic($1)"#,
         org_id
     )

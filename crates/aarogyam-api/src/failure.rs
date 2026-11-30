@@ -278,6 +278,10 @@ impl From<AppError> for ApiFailure {
                 "not_waiting",
                 "Only a waiting patient can be reminded about.",
             )),
+            AppError::WhatsappNumberInUse => Self::Error(ApiError::conflict(
+                "number_in_use",
+                "Another clinic already has that WhatsApp number.",
+            )),
             AppError::ArrivalHandled => Self::Error(ApiError::conflict(
                 "already_handled",
                 "Someone else already handled this arrival.",

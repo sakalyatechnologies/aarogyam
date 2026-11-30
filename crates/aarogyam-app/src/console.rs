@@ -5,6 +5,7 @@ use aarogyam_dal::lookups::PlatformAccess;
 use aarogyam_domain::ids::ClinicId;
 use aarogyam_domain::outbox::MessageKind;
 use aarogyam_domain::patient::{Email, NumberPrefix};
+use aarogyam_domain::patient_thread::WhatsappNumberId;
 use sakalya_db::Db;
 use sakalya_types::Slug;
 use serde_json::json;
@@ -201,7 +202,33 @@ pub struct ResentInvitation {
     pub invite_expires_at: OffsetDateTime,
 }
 
-/// Sends a clinic's owner invitation again while the owner hasn't joined: a new token replaces
+/// Sets a clinic's `WhatsApp` number, or clears it with `None`. It routes the clinic's inbound
+/// patient messages, so only the console does this, and no two clinics share one.
+///
+/// # Errors
+/// [`AppError::NotFound`] for an unknown clinic; [`AppError::WhatsappNumberInUse`] when another
+/// clinic has the number; [`AppError::Db`] on database failures.
+pub async fn set_whatsapp_number(
+    db: &Db,
+    staff: &PlatformAccess,
+    clinic_id: ClinicId,
+    number: Option<&WhatsappNumberId>,
+) -> Result<(), AppError> {
+    match dal::set_whatsapp_number(
+        db.pool(),
+        clinic_id.uuid(),
+        number.map(WhatsappNumberId::as_str),
+        staff.user_id.uuid(),
+    )
+    .await?
+    {
+        dal::WhatsappNumberSet::Saved => Ok(()),
+        dal::WhatsappNumberSet::NoClinic => Err(AppError::NotFound("clinic")),
+        dal::WhatsappNumberSet::InUse => Err(AppError::WhatsappNumberInUse),
+    }
+}
+
+/// Sends a clinic's owner invitation again, for an owner who has not joined: a new token replaces
 /// the old one and the email is queued, in one transaction.
 ///
 /// # Errors

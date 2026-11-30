@@ -29,6 +29,7 @@ import {
   clinicInvited,
   ownerInvitationDelivery,
   resentOwnerInvitation,
+  clinicWhatsappNumber,
   clinicSettings,
   letterhead,
   letterheadDocument,
@@ -1002,6 +1003,14 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
         method: "POST",
         path: `/api/v1/console/clinics/${encodeURIComponent(id)}/owner-invitation/resend`,
         schema: resentOwnerInvitation,
+        signal: opts?.signal,
+      }),
+    setClinicWhatsappNumber: (id, input, opts) =>
+      call({
+        method: "PUT",
+        path: `/api/v1/console/clinics/${encodeURIComponent(id)}/whatsapp-number`,
+        body: input,
+        schema: clinicWhatsappNumber,
         signal: opts?.signal,
       }),
     getOwnerInvitationDelivery: (id, opts) =>

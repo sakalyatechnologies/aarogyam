@@ -876,3 +876,137 @@ async fn a_clinic_invitation_makes_the_sign_in_account_first() {
     assert_eq!(accounts.calls.load(Ordering::SeqCst), 2);
     app.finish().await;
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one journey: set, read, conflict, refuse, clear"
+)]
+async fn only_onboarding_staff_set_a_clinics_whatsapp_number_and_no_two_clinics_share_one() {
+    let accounts = Arc::new(FakeAccounts::default());
+    let app = start(&accounts).await;
+    let staff = app.token(STAFF);
+    let gamma = create_gamma(&app, &staff).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let alpha = app.clinic_id("alpha").await;
+    let path = |id: &str| format!("/api/v1/console/clinics/{id}/whatsapp-number");
+    let set = |id: String, token: String, body: Value| {
+        let app = &app;
+        async move {
+            app.send(Method::PUT, CONSOLE, &path(&id), Some(&token), Some(body))
+                .await
+        }
+    };
+    let detail = |id: String| {
+        let app = &app;
+        let staff = staff.clone();
+        async move {
+            let (status, body) = app
+                .send(
+                    Method::GET,
+                    CONSOLE,
+                    &format!("/api/v1/console/clinics/{id}"),
+                    Some(&staff),
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body["whatsapp_phone_number_id"].clone()
+        }
+    };
+
+    // Set, read back on the detail, then clear.
+    assert_eq!(detail(gamma.clone()).await, Value::Null);
+    let (status, body) = set(
+        gamma.clone(),
+        staff.clone(),
+        json!({ "phone_number_id": "109876543210" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["phone_number_id"], "109876543210");
+    assert_eq!(detail(gamma.clone()).await, "109876543210");
+
+    // Another clinic cannot take it; the same clinic can set it again.
+    let (status, body) = set(
+        alpha.to_string(),
+        staff.clone(),
+        json!({ "phone_number_id": "109876543210" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"]["code"], "number_in_use");
+    let (status, _) = set(
+        gamma.clone(),
+        staff.clone(),
+        json!({ "phone_number_id": "109876543210" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Bad input is refused and nothing changes.
+    for bad in ["", "12ab", "+919800000000", &"1".repeat(31)] {
+        let (status, _) = set(
+            gamma.clone(),
+            staff.clone(),
+            json!({ "phone_number_id": bad }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+    assert_eq!(detail(gamma.clone()).await, "109876543210");
+
+    // A clinic user is refused, and an unknown clinic is not found.
+    let (status, _) = set(
+        gamma.clone(),
+        app.token(ALPHA_OWNER),
+        json!({ "phone_number_id": "1" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = set(
+        Uuid::now_v7().to_string(),
+        staff.clone(),
+        json!({ "phone_number_id": "1" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Clearing frees the number for another clinic.
+    let (status, body) = set(
+        gamma.clone(),
+        staff.clone(),
+        json!({ "phone_number_id": null }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["phone_number_id"], Value::Null);
+    assert_eq!(detail(gamma.clone()).await, Value::Null);
+    let (status, _) = set(
+        alpha.to_string(),
+        staff.clone(),
+        json!({ "phone_number_id": "109876543210" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // An analyst can look but not set it.
+    sqlx::raw_sql(
+        "insert into aarogyam.users (id, auth_uid, display_name, email)
+           values ('01900000-0000-7000-8000-0000000000c2', 'c0000000-0000-4000-8000-000000000002',
+                   'Second Owner', 'owner2@sakalya.test');
+         insert into aarogyam.platform_users (user_id, role)
+           values ('01900000-0000-7000-8000-0000000000c2', 'owner');
+         update aarogyam.platform_users set role = 'analyst'
+         where user_id = '01900000-0000-7000-8000-0000000000c1'",
+    )
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    let (status, _) = set(gamma, staff, json!({ "phone_number_id": "222" })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    app.finish().await;
+}

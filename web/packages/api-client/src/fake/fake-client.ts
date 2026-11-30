@@ -246,6 +246,7 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
 
   /** Invitations made by createClinic or inviteStaff, by token. */
   const invitations = new Map<string, Invitation>();
+  const whatsappNumbers = new Map<string, string>();
   /** A clinic's invitation neither used nor expired, with its token. */
   const pendingInvitation = (id: string, clinicId: string, now: string): [string, Invitation] | undefined =>
     [...invitations.entries()].find(([, inv]) => inv.id === id && inv.clinicId === clinicId && !inv.used && inv.expiresAt > now);
@@ -7658,6 +7659,7 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
               active_members: members.filter((m) => m.status === "active").length,
               patients: state.patients.filter((p) => p.clinic_id === clinic.id).length,
               pending_invitations: pending.length,
+              whatsapp_phone_number_id: whatsappNumbers.get(clinic.id) ?? null,
               members,
               invitations: pending,
             } satisfies C.ClinicDetail);
@@ -7729,6 +7731,28 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
               invite_link: `https://${clinic.host}/invite#${token}`,
               expires_at: expiresAt,
             } satisfies C.ResentOwnerInvitation);
+          }),
+        ),
+
+      setClinicWhatsappNumber: (id, input, opts) =>
+        respond(S.clinicWhatsappNumber, opts?.signal, () =>
+          inConsole(() => {
+            if (!state.clinics.some((c) => c.id === id)) {
+              return notFound;
+            }
+            const number = input.phone_number_id;
+            if (number !== null && !/^[0-9]{1,30}$/.test(number)) {
+              return refuse(422, "invalid_whatsapp_number", "phone_number_id must be 1 to 30 digits.");
+            }
+            if (number !== null && [...whatsappNumbers].some(([clinic, n]) => n === number && clinic !== id)) {
+              return refuse(409, "number_in_use", "Another clinic already has that WhatsApp number.");
+            }
+            if (number === null) {
+              whatsappNumbers.delete(id);
+            } else {
+              whatsappNumbers.set(id, number);
+            }
+            return reply({ phone_number_id: number } satisfies C.ClinicWhatsappNumber);
           }),
         ),
 

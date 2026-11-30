@@ -2689,6 +2689,7 @@ export const clinicDetail = z.object({
   active_members: count,
   patients: count,
   pending_invitations: count,
+  whatsapp_phone_number_id: optionalText,
   members: z.array(clinicMember),
   invitations: z.array(clinicInvitation),
 }) satisfies z.ZodType<C.ClinicDetail>;
@@ -2706,6 +2707,12 @@ export const clinicInvited = z.object({
   account_ready: z.boolean(),
 }) satisfies z.ZodType<C.ClinicInvited>;
 export type ClinicInvited = z.output<typeof clinicInvited>;
+
+/** A clinic's own WhatsApp number (Meta's phone number id); null means the shared Sakalya number. */
+export const clinicWhatsappNumber = z.object({
+  phone_number_id: z.string().nullable(),
+}) satisfies z.ZodType<C.ClinicWhatsappNumber>;
+export type ClinicWhatsappNumber = z.output<typeof clinicWhatsappNumber>;
 
 export const resentOwnerInvitation = z.object({
   id: invitationId,

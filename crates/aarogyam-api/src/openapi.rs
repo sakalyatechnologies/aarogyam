@@ -270,6 +270,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         crate::v1::onboarding::clinic,
         crate::v1::onboarding::invite,
         crate::v1::onboarding::resend_owner_invitation,
+        crate::v1::onboarding::set_whatsapp_number,
         crate::v1::onboarding::owner_invitation_delivery,
         crate::v1::onboarding::applications,
         crate::v1::onboarding::approve,

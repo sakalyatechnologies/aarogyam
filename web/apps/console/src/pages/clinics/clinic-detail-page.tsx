@@ -7,6 +7,7 @@ import { ApiErrorNotice, formatDate, formatDateTime, formatNumber, useDocumentTi
 import { Avatar, Button, Card, DataTable, Dialog, EmptyState, Field, PageHeader, Select, Skeleton, TextInput, useToast, type DataTableColumn, type Tone } from "@sakalya/ui";
 
 import { useClinicDetail, useInviteToClinic, useOwnerInvitationDelivery, useResendOwnerInvitation } from "../../api.js";
+import { WhatsappNumberCard } from "./whatsapp-number-card.js";
 import { StatusChip } from "../../ui/status-chip.js";
 import { Tile } from "../../ui/tile.js";
 import { ADDRESS_STATUS, AddressStatusPill } from "./address-status.js";
@@ -190,6 +191,9 @@ export function ClinicDetailPage() {
             </ul>
           )}
         </Card>
+      </div>
+      <div className="mb-4">
+        <WhatsappNumberCard clinicId={id} current={clinic.whatsapp_phone_number_id ?? null} />
       </div>
       <div className="flex flex-col gap-4">
         <Card title={`Staff (${String(clinic.members.length)})`}>

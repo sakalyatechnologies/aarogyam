@@ -94,6 +94,7 @@ import type {
   ClinicInvited,
   OwnerInvitationDelivery,
   ResentOwnerInvitation,
+  ClinicWhatsappNumber,
   ClinicSettings,
   ClinicSettingsChanges,
   Letterhead,
@@ -1040,6 +1041,8 @@ export interface ApiClient {
   inviteToClinic(id: ClinicId, input: NewClinicInvitation, options?: RequestOptions): Promise<ApiResult<ClinicInvited>>;
   /** Sends the owner's invitation again (new link, old one stops working) while the owner hasn't joined. */
   resendOwnerInvitation(id: ClinicId, options?: RequestOptions): Promise<ApiResult<ResentOwnerInvitation>>;
+  /** Console host: sets (or with null clears) the clinic's own WhatsApp number. Needs onboarding rights; 409 `number_in_use` when another clinic has it. */
+  setClinicWhatsappNumber(id: ClinicId, input: ClinicWhatsappNumber, options?: RequestOptions): Promise<ApiResult<ClinicWhatsappNumber>>;
   /** Console host: whether the owner's invitation email went out (status, provider, attempts, failure reason, times). Never the address or link. */
   getOwnerInvitationDelivery(id: ClinicId, options?: RequestOptions): Promise<ApiResult<OwnerInvitationDelivery>>;
 

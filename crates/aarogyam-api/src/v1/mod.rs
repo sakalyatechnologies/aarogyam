@@ -695,6 +695,10 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
             post(onboarding::invite),
         )
         .route(
+            "/console/clinics/{id}/whatsapp-number",
+            put(onboarding::set_whatsapp_number),
+        )
+        .route(
             "/console/clinics/{id}/owner-invitation/resend",
             post(onboarding::resend_owner_invitation),
         )

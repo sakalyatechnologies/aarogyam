@@ -168,6 +168,17 @@ export function useResendOwnerInvitation(id: ClinicId | undefined) {
   });
 }
 
+/** Sets or clears a clinic's WhatsApp number and refreshes its detail. Failures reject with an ApiFailure. */
+export function useSetClinicWhatsappNumber(id: ClinicId | undefined) {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (phoneNumberId: string | null) =>
+      id === undefined ? Promise.reject(new Error("no clinic")) : unwrap(api.setClinicWhatsappNumber(id, { phone_number_id: phoneNumberId })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["clinic", id] }),
+  });
+}
+
 export function useApplications(status?: ApplicationStatus) {
   const api = useApi();
   return useQuery({

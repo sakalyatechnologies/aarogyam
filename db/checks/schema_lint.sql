@@ -52,7 +52,8 @@ join pg_class c on c.oid = x.indrelid
 join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'aarogyam' and x.indisunique and not x.indisprimary
   and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'org_id' and not a.attisdropped)
-  and c.relname not in ('org_domains')
+  -- org_domains: hostnames; org_settings: the WhatsApp number routes patient messages, so it is unique across clinics (0773).
+  and c.relname not in ('org_domains', 'org_settings')
   and (select a.attname from pg_attribute a where a.attrelid = c.oid and a.attnum = x.indkey[0]) is distinct from 'org_id';
 
 -- name: foreign_keys_to_clinic_tables_without_org_id

@@ -623,6 +623,7 @@ export type ClinicInvitation = Schemas["ClinicInvitation"];
 export type ClinicDetail = Schemas["ClinicDetail"];
 export type NewClinicInvitation = Schemas["NewClinicInvitation"];
 export type ClinicInvited = Schemas["ClinicInvited"];
+export type ClinicWhatsappNumber = Schemas["ClinicWhatsappNumber"];
 export type ResentOwnerInvitation = Schemas["ResentOwnerInvitation"];
 export type OwnerInvitationDelivery = Schemas["OwnerInvitationDelivery"];
 

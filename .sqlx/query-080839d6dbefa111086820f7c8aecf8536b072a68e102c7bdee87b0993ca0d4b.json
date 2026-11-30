@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id as \"id!\", slug as \"slug!\", name as \"name!\", specialty as \"specialty!\",\n                  status as \"status!\", timezone as \"timezone!\", created_at as \"created_at!\",\n                  hosts as \"hosts!\", address_status, address_error, active_members as \"active_members!\", patients as \"patients!\",\n                  pending_invitations as \"pending_invitations!\"\n           from app.console_clinic($1)",
+  "query": "select id as \"id!\", slug as \"slug!\", name as \"name!\", specialty as \"specialty!\",\n                  status as \"status!\", timezone as \"timezone!\", created_at as \"created_at!\",\n                  hosts as \"hosts!\", address_status, address_error, active_members as \"active_members!\", patients as \"patients!\",\n                  pending_invitations as \"pending_invitations!\", whatsapp_phone_number_id\n           from app.console_clinic($1)",
   "describe": {
     "columns": [
       {
@@ -80,6 +80,12 @@
         "name": "pending_invitations!",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "whatsapp_phone_number_id",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -100,8 +106,9 @@
       null,
       null,
       null,
+      null,
       null
     ]
   },
-  "hash": "a4b6afa64b87fc2535367d06a0f781ffaa32d841b6b73fef59c370b080093fce"
+  "hash": "080839d6dbefa111086820f7c8aecf8536b072a68e102c7bdee87b0993ca0d4b"
 }

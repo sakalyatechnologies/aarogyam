@@ -5,10 +5,11 @@
 use aarogyam_app::onboarding as app;
 use aarogyam_domain::access::PlatformRole;
 use aarogyam_domain::ids::ClinicId;
+use aarogyam_domain::patient_thread::WhatsappNumberId;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use sakalya_http::{ApiError, ApiJson, ApiPath, ApiQuery};
+use sakalya_http::{ApiError, ApiJson, ApiPath, ApiQuery, ErrorKind};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -324,6 +325,9 @@ pub struct ClinicDetail {
     pub patients: i64,
     /// Open invitations.
     pub pending_invitations: i64,
+    /// The clinic's own `WhatsApp` number (Meta's phone number id); null means the shared Sakalya
+    /// number.
+    pub whatsapp_phone_number_id: Option<String>,
     /// The staff.
     pub members: Vec<ClinicMember>,
     /// Invitations neither accepted nor expired.
@@ -365,6 +369,7 @@ pub(crate) async fn clinic(
         active_members: clinic.active_members,
         patients: clinic.patients,
         pending_invitations: clinic.pending_invitations,
+        whatsapp_phone_number_id: clinic.whatsapp_phone_number_id,
         members: overview
             .members
             .into_iter()
@@ -551,6 +556,63 @@ pub(crate) async fn owner_invitation_delivery(
             queued_at: Some(rfc3339(d.queued_at)),
             sent_at: d.sent_at.map(rfc3339),
         },
+    }))
+}
+
+/// A clinic's `WhatsApp` number.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+pub struct ClinicWhatsappNumber {
+    /// Meta's phone number id: 1 to 30 digits. Null clears it (the shared Sakalya number is used).
+    pub phone_number_id: Option<String>,
+}
+
+/// Sets or clears the clinic's `WhatsApp` number. It routes the clinic's patient messages, so only
+/// Sakalya staff who onboard clinics may set it, and no two clinics share one.
+#[utoipa::path(
+    put,
+    path = "/api/v1/console/clinics/{id}/whatsapp-number",
+    operation_id = "setClinicWhatsappNumber",
+    tag = "console",
+    params(("id" = String, Path, description = "The clinic")),
+    request_body = ClinicWhatsappNumber,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = ClinicWhatsappNumber),
+        (status = 403, description = "Not allowed to onboard clinics"),
+        (status = 404, description = "No such clinic"),
+        (status = 409, description = "Another clinic has the number (number_in_use)"),
+        (status = 422, description = "Not 1 to 30 digits")
+    )
+)]
+pub(crate) async fn set_whatsapp_number(
+    State(state): State<AppState>,
+    request: PlatformRequest,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<ClinicWhatsappNumber>,
+) -> Result<Json<ClinicWhatsappNumber>, ApiFailure> {
+    require_onboarding(&request)?;
+    let number = body
+        .phone_number_id
+        .as_deref()
+        .map(WhatsappNumberId::parse)
+        .transpose()
+        .map_err(|error| {
+            ApiFailure::Error(ApiError::new(
+                ErrorKind::Unprocessable,
+                "invalid_whatsapp_number",
+                format!("phone_number_id {error}."),
+            ))
+        })?;
+    aarogyam_app::console::set_whatsapp_number(
+        state.db(),
+        &request.staff,
+        ClinicId::from_uuid(id),
+        number.as_ref(),
+    )
+    .await?;
+    tracing::info!(clinic_id = %id, cleared = number.is_none(), "clinic WhatsApp number set");
+    Ok(Json(ClinicWhatsappNumber {
+        phone_number_id: number.map(|n| n.as_str().to_owned()),
     }))
 }
 

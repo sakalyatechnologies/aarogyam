@@ -2425,6 +2425,64 @@
         ]
       }
     },
+    "/api/v1/console/clinics/{id}/whatsapp-number": {
+      "put": {
+        "tags": [
+          "console"
+        ],
+        "summary": "Sets or clears the clinic's `WhatsApp` number. It routes the clinic's patient messages, so only\nSakalya staff who onboard clinics may set it, and no two clinics share one.",
+        "operationId": "setClinicWhatsappNumber",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The clinic",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClinicWhatsappNumber"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicWhatsappNumber"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed to onboard clinics"
+          },
+          "404": {
+            "description": "No such clinic"
+          },
+          "409": {
+            "description": "Another clinic has the number (number_in_use)"
+          },
+          "422": {
+            "description": "Not 1 to 30 digits"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/console/insights/cost": {
       "get": {
         "tags": [
@@ -26066,6 +26124,13 @@
           "timezone": {
             "type": "string",
             "description": "Its time zone."
+          },
+          "whatsapp_phone_number_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The clinic's own `WhatsApp` number (Meta's phone number id); null means the shared Sakalya\nnumber."
           }
         }
       },
@@ -26527,6 +26592,19 @@
             "type": "integer",
             "format": "int64",
             "description": "Visits started."
+          }
+        }
+      },
+      "ClinicWhatsappNumber": {
+        "type": "object",
+        "description": "A clinic's `WhatsApp` number.",
+        "properties": {
+          "phone_number_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Meta's phone number id: 1 to 30 digits. Null clears it (the shared Sakalya number is used)."
           }
         }
       },

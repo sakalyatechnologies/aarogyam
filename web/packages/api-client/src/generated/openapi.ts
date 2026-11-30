@@ -777,6 +777,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/console/clinics/{id}/whatsapp-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets or clears the clinic's `WhatsApp` number. It routes the clinic's patient messages, so only
+         *     Sakalya staff who onboard clinics may set it, and no two clinics share one.
+         */
+        put: operations["setClinicWhatsappNumber"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/console/insights/cost": {
         parameters: {
             query?: never;
@@ -8486,6 +8506,11 @@ export interface components {
             status: string;
             /** @description Its time zone. */
             timezone: string;
+            /**
+             * @description The clinic's own `WhatsApp` number (Meta's phone number id); null means the shared Sakalya
+             *     number.
+             */
+            whatsapp_phone_number_id?: string | null;
         };
         /** @description The clinic's opening hours. */
         ClinicHours: {
@@ -8664,6 +8689,11 @@ export interface components {
              * @description Visits started.
              */
             visits: number;
+        };
+        /** @description A clinic's `WhatsApp` number. */
+        ClinicWhatsappNumber: {
+            /** @description Meta's phone number id: 1 to 30 digits. Null clears it (the shared Sakalya number is used). */
+            phone_number_id?: string | null;
         };
         /**
          * @description Patient 360's safety banner. Anyone who can see the patient learns that flags exist and how
@@ -21472,6 +21502,60 @@ export interface operations {
             };
             /** @description Supabase could not create the sign-in account */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setClinicWhatsappNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The clinic */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicWhatsappNumber"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicWhatsappNumber"];
+                };
+            };
+            /** @description Not allowed to onboard clinics */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such clinic */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another clinic has the number (number_in_use) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not 1 to 30 digits */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -25,6 +25,9 @@ pub enum AppError {
     /// The request conflicts with existing data (for example a taken subdomain).
     #[error("{0}")]
     Conflict(&'static str),
+    /// Another clinic already has that `WhatsApp` number (`409 number_in_use`).
+    #[error("another clinic already has that WhatsApp number")]
+    WhatsappNumberInUse,
     /// The client-chosen id already belongs to a record with different content. The same id with
     /// the same content is a retry and succeeds; this is for anything else.
     #[error("that id is already used by a different record")]

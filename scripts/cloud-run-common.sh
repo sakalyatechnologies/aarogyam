@@ -23,6 +23,8 @@ SECRET_SUPABASE_KEY="aarogyam-supabase-secret-key"  # SUPABASE_SECRET_KEY (.env.
 SECRET_FILES_KEY="aarogyam-files-signing-key"  # ARO_FILES__SIGNING_KEY (generated once)
 SECRET_RESEND="aarogyam-resend-api-key"        # ARO_EMAIL__RESEND_API_KEY (optional)
 SECRET_CLOUDFLARE="aarogyam-cloudflare-token"  # ARO_EDGE__CLOUDFLARE_API_TOKEN (.env.cloudflare; outbox job only)
+SECRET_APNS="aarogyam-apns-key-p8"            # ARO_PUSH__APNS_KEY_P8 (the APNs .p8 text; outbox job only; optional)
+SECRET_FCM="aarogyam-fcm-service-account"     # ARO_PUSH__FCM_SERVICE_ACCOUNT_JSON (outbox job only; optional)
 SECRET_GIT_TOKEN="sakalya-backend-read-token"  # Cloud Build only: private cargo dependency
 
 DRY_RUN="${DRY_RUN:-0}"

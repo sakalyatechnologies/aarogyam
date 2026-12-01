@@ -3426,6 +3426,31 @@ export const shareLink = z.object({
 }) satisfies z.ZodType<C.ShareLink>;
 export type ShareLink = z.output<typeof shareLink>;
 
+export const recordShare = z.object({
+  id: z.string().min(1),
+  token: z.string().min(1),
+  pin: z.string().min(1),
+  expires_at: timestamp,
+  record_types: z.array(z.string()),
+}) satisfies z.ZodType<C.RecordShare>;
+export type RecordShare = z.output<typeof recordShare>;
+export type NewRecordShare = C.NewRecordShare;
+
+export const recordShareItem = z.object({
+  id: z.string().min(1),
+  created_at: timestamp,
+  expires_at: timestamp,
+  opened_at: optionalTimestamp,
+  open_count: z.number().int(),
+  record_types: z.array(z.string()),
+  /** `usable`, `expired` or `locked`. */
+  state: z.string(),
+}) satisfies z.ZodType<C.RecordShareItem>;
+export type RecordShareItem = z.output<typeof recordShareItem>;
+
+export const recordShares = z.object({ items: z.array(recordShareItem) }) satisfies z.ZodType<C.RecordShares>;
+export type RecordShares = z.output<typeof recordShares>;
+
 /** Body of `POST /api/v1/prescriptions/{id}/share` and `POST /api/v1/visits/{id}/share`: both fields optional. */
 export type ShareInput = C.ShareRequest;
 

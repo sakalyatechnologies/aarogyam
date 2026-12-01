@@ -158,6 +158,8 @@ import {
   sessionResponse,
   slugCheck,
   shareLink,
+  recordShare,
+  recordShares,
   closedVisit,
   finishedVisit,
   visitLink,
@@ -1265,6 +1267,11 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "POST", path: `/api/v1/prescriptions/${encodeURIComponent(id)}/share`, schema: shareLink, signal: opts?.signal }),
     createShareLinkWith: (id, input, opts) =>
       call({ method: "POST", path: `/api/v1/prescriptions/${encodeURIComponent(id)}/share`, schema: shareLink, body: input, signal: opts?.signal }),
+
+    listRecordShares: (id, opts) =>
+      call({ method: "GET", path: `/api/v1/patients/${encodeURIComponent(id)}/record-shares`, schema: recordShares, signal: opts?.signal }),
+    createRecordShare: (id, input, opts) =>
+      call({ method: "POST", path: `/api/v1/patients/${encodeURIComponent(id)}/record-shares`, schema: recordShare, body: input, signal: opts?.signal }),
 
     getSharedPreview: (token, opts) =>
       call({ method: "GET", path: `/api/v1/shared/${encodeURIComponent(token)}`, schema: sharedPreview, signal: opts?.signal }),

@@ -265,6 +265,9 @@ import type {
   Session,
   SessionId,
   ShareLink,
+  NewRecordShare,
+  RecordShare,
+  RecordShares,
   ShareInput,
   ClosedVisit,
   CloseVisitInput,
@@ -1230,6 +1233,10 @@ export interface ApiClient {
   createShareLink(id: PrescriptionId, options?: RequestOptions): Promise<ApiResult<ShareLink>>;
   /** Clinic host: like `createShareLink`, with how long the link works (`expires_in_hours`, 24 to 720) and `channel` (`whatsapp`, `sms`, `qr` or `link`). */
   createShareLinkWith(id: PrescriptionId, input: ShareInput, options?: RequestOptions): Promise<ApiResult<ShareLink>>;
+  /** Clinic host (`patients.read`): the patient's links to records, newest first, without secrets. */
+  listRecordShares(id: PatientId, options?: RequestOptions): Promise<ApiResult<RecordShares>>;
+  /** Clinic host: a link to one to three kinds of records (`chart`, `xrays`, `bills`); each kind needs its own read permission. */
+  createRecordShare(id: PatientId, input: NewRecordShare, options?: RequestOptions): Promise<ApiResult<RecordShare>>;
 
   /** Any host, public: whether a share link exists and which clinic sent it. */
   getSharedPreview(token: string, options?: RequestOptions): Promise<ApiResult<SharedPreview>>;

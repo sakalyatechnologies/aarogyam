@@ -214,6 +214,8 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
   /** Patient-app links and waiting codes, per patient (the fake keeps them in memory only). */
   /** Patients on legal hold: the first time they were held, and the latest reason. */
   const legalHolds = new Map<string, { reason: string; since: string }>();
+  /** Links to records, newest last. */
+  const recordShares: (S.RecordShareItem & { patient_id: string; clinic_id: string })[] = [];
   const appAccess = new Map<string, { links: C.PatientAppLink[]; code_expires_at: string | null }>();
   const appAccessOf = (patient: string) => {
     let found = appAccess.get(patient);
@@ -3687,6 +3689,70 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           signup.status = "merged";
           for (const f of flags) f.dismissed = true;
           return reply({ patient_id: keeper.id, appointments_moved: moved.length } satisfies C.Merged);
+        }),
+
+      listRecordShares: (id, opts) =>
+        respond(S.recordShares, opts?.signal, async () => {
+          const caller = await inClinic("patients.read");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          if (!state.patients.some((p) => p.id === id && p.clinic_id === caller.clinic.id)) {
+            return notFound;
+          }
+          const now = clock().getTime();
+          const items = recordShares
+            .filter((r) => r.patient_id === id && r.clinic_id === caller.clinic.id)
+            .map((r) => ({
+              id: r.id,
+              created_at: r.created_at,
+              expires_at: r.expires_at,
+              ...(r.opened_at === undefined ? {} : { opened_at: r.opened_at }),
+              open_count: r.open_count,
+              record_types: r.record_types,
+              state: Date.parse(r.expires_at) <= now ? "expired" : r.state,
+            }))
+            .reverse();
+          return reply({ items } satisfies C.RecordShares);
+        }),
+
+      createRecordShare: (id, input, opts) =>
+        respond(S.recordShare, opts?.signal, async () => {
+          const caller = await inClinic("patients.read");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          if (!state.patients.some((p) => p.id === id && p.clinic_id === caller.clinic.id)) {
+            return notFound;
+          }
+          const life = { "1h": 1, "24h": 24, "7d": 168 }[input.expires_in];
+          const kinds = input.record_types;
+          if (life === undefined) {
+            return invalid("expires_in", "must be 1h, 24h or 7d");
+          }
+          if (kinds.length < 1 || kinds.length > 3 || new Set(kinds).size !== kinds.length || kinds.some((k) => k !== "chart" && k !== "xrays" && k !== "bills")) {
+            return invalid("record_types", "give one to three of chart, xrays, bills");
+          }
+          const granted = caller.membership.role.permissions;
+          for (const kind of kinds) {
+            if (!hasPermission(granted, kind === "bills" ? "billing.read" : "clinical.read")) {
+              return refuse(403, "forbidden", "You don't have permission to do that.");
+            }
+          }
+          const now = clock();
+          const made = {
+            id: fakeUuid(random, now),
+            created_at: now.toISOString(),
+            expires_at: new Date(now.getTime() + life * 3_600_000).toISOString(),
+            opened_at: null,
+            open_count: 0,
+            record_types: kinds,
+            state: "usable",
+            patient_id: id,
+            clinic_id: caller.clinic.id,
+          };
+          recordShares.push(made);
+          return reply({ id: made.id, token: random.hex(32), pin: String(random.int(100_000, 999_999)), expires_at: made.expires_at, record_types: kinds } satisfies C.RecordShare);
         }),
 
       setPatientLegalHold: (id, hold, opts) =>

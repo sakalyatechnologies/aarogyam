@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronLeft, CircleCheck, History, MessageCircle, Pencil, Scale } from "lucide-react";
+import { CalendarPlus, ChevronLeft, CircleCheck, History, MessageCircle, Pencil, Scale, Share2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 
@@ -19,6 +19,7 @@ import { Celebration } from "./celebration.js";
 import { PatientIntakeCard } from "../../../components/intake/patient-intake-card.js";
 import { usePatientIntake, useIntakeOptions } from "../../../intake-queries.js";
 import { LegalHoldDialog, LegalHoldTag } from "./legal-hold.js";
+import { RecordShareDialog } from "./record-share.js";
 import { PatientFacts } from "./patient-facts.js";
 import { ConsoleLayout, StageLayout, TabsLayout, type LayoutProps } from "./layouts.js";
 import { useP360Layout } from "./use-layout.js";
@@ -91,17 +92,20 @@ function Patient360View({ patient }: { patient: Patient }) {
   const canMarkDone = appointment?.status === "in_chair" && session.finishedVisit !== undefined && can("appointments.write");
 
   const [holdOpen, setHoldOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const phone = patient.phone ?? "";
-  const moreItems: MenuItem<"edit" | "message" | "follow-up" | "complete" | "legal-hold">[] = [
+  const moreItems: MenuItem<"edit" | "message" | "follow-up" | "complete" | "legal-hold" | "share-records">[] = [
     ...(canMarkDone ? [{ id: "complete" as const, label: "Mark visit complete", icon: <CircleCheck aria-hidden="true" /> }] : []),
     ...(can("patients.write") ? [{ id: "edit" as const, label: "Edit", icon: <Pencil aria-hidden="true" /> }] : []),
     ...(can("patients.contact") && phone !== "" ? [{ id: "message" as const, label: "Message", icon: <MessageCircle aria-hidden="true" /> }] : []),
+    ...(can("patients.read") && (can("clinical.read") || can("billing.read")) ? [{ id: "share-records" as const, label: "Share records…", icon: <Share2 aria-hidden="true" /> }] : []),
     { id: "follow-up" as const, label: "Follow-up", icon: <CalendarPlus aria-hidden="true" /> },
     ...(can("settings.manage") ? [{ id: "legal-hold" as const, label: "Legal hold…", icon: <Scale aria-hidden="true" /> }] : []),
   ];
-  const onMore = (id: "edit" | "message" | "follow-up" | "complete" | "legal-hold") => {
+  const onMore = (id: "edit" | "message" | "follow-up" | "complete" | "legal-hold" | "share-records") => {
     if (id === "complete" && appointment !== undefined) setStatus.mutate({ id: appointment.id, change: { status: "completed" } });
     else if (id === "legal-hold") setHoldOpen(true);
+    else if (id === "share-records") setShareOpen(true);
     else if (id === "edit") void navigate(`${patientPath(patient)}/edit`);
     else if (id === "follow-up") void navigate(`/calendar?book=1&patient=${patient.id}`);
     else {
@@ -142,6 +146,7 @@ function Patient360View({ patient }: { patient: Patient }) {
           {!can("clinical.write") && appointment !== undefined ? <AppointmentActionButton appointment={appointment} /> : null}
           <Menu label="More" items={moreItems} onSelect={onMore} />
         </div>
+        <RecordShareDialog patient={patient} open={shareOpen} onClose={() => { setShareOpen(false); }} />
         {can("settings.manage") ? <LegalHoldDialog patientId={patient.id} open={holdOpen} onClose={() => { setHoldOpen(false); }} /> : null}
         <PatientFacts patient={patient} />
         <PatientIntakeCard patientId={patient.id} />

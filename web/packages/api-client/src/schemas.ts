@@ -192,6 +192,8 @@ export const patient = z.object({
   address: z.lazy(() => patientAddress).nullable().exactOptional(),
   /** On legal hold since; `reason` only with `settings.manage`. Null when not held. */
   legal_hold: z.object({ since: timestamp, reason: z.string().exactOptional() }).nullable().exactOptional(),
+  /** Lowercase tags (patient data), on the record; absent elsewhere. */
+  tags: z.array(z.string()).exactOptional(),
   status: z.enum(["active", "inactive", "deceased", "merged"]),
   created_at: timestamp,
   last_visit_at: optionalTimestamp,
@@ -1300,6 +1302,17 @@ export const legalHold = z.object({
   since: optionalTimestamp,
 }) satisfies z.ZodType<C.LegalHold>;
 export type LegalHold = z.output<typeof legalHold>;
+
+/** Body of `PUT /api/v1/patients/{id}/tags`: the whole set, at most 10 tags of 1 to 40 characters. */
+export type SetPatientTags = C.SetPatientTags;
+
+export const patientTags = z.object({ tags: z.array(z.string()) }) satisfies z.ZodType<C.PatientTags>;
+export type PatientTags = z.output<typeof patientTags>;
+
+export const tagCounts = z.object({
+  items: z.array(z.object({ tag: z.string(), patients: z.number().int() })),
+}) satisfies z.ZodType<C.TagCounts>;
+export type TagCounts = z.output<typeof tagCounts>;
 
 // Console host -------------------------------------------------------------------------------
 

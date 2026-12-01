@@ -3325,6 +3325,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patient-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The clinic's tags with how many patients carry each, most used first, at most 100: for
+         *     suggestions when tagging.
+         */
+        get: operations["listPatientTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/patient-threads": {
         parameters: {
             query?: never;
@@ -4335,6 +4355,26 @@ export interface paths {
          *     The change history records each change.
          */
         put: operations["savePatientSummaryNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/patients/{id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replaces the patient's tags (patient data; they are not logged). Changes go through the
+         *     patient change history like any edit.
+         */
+        put: operations["setPatientTags"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14071,6 +14111,12 @@ export interface components {
             sex: string;
             /** @description `active`, `inactive`, `deceased` or `merged`. */
             status: string;
+            /**
+             * @description The patient's tags (lowercase, at most 10), sent with the record only and `[]`
+             *     elsewhere. They can be sensitive: treat as patient data. Optional in the schema, so
+             *     apps built before it read on.
+             */
+            tags?: string[];
         };
         /** @description A postal address in India. Every part is optional; the PIN code, when given, is six digits. */
         PatientAddress: {
@@ -14628,6 +14674,11 @@ export interface components {
         PatientSessionList: {
             /** @description Live sessions, most recently used first, at most 50. */
             items: components["schemas"]["PatientSession"][];
+        };
+        /** @description A patient's tags. */
+        PatientTags: {
+            /** @description The saved tags. */
+            tags: string[];
         };
         /** @description A conversation with one phone, as the inbox lists it. */
         PatientThread: {
@@ -16506,6 +16557,14 @@ export interface components {
             /** @description Why, 3 to 300 characters; required when `held`. No clinical detail. */
             reason?: string | null;
         };
+        /** @description Replaces a patient's tags. */
+        SetPatientTags: {
+            /**
+             * @description The whole set: each 1 to 40 characters, lowercased on save, duplicates dropped, at
+             *     most 10.
+             */
+            tags: string[];
+        };
         /** @description Where a first-run setup stands. */
         Setup: {
             /** @description `solo`, `team` or `multi`, once the owner said (the clinic's setup only). */
@@ -17631,6 +17690,21 @@ export interface components {
             starts_at: string;
             /** @description `active`, `ended` or `revoked`. */
             status: string;
+        };
+        /** @description One tag in use at the clinic. */
+        TagCount: {
+            /**
+             * Format: int64
+             * @description Patients carrying it.
+             */
+            patients: number;
+            /** @description The tag. */
+            tag: string;
+        };
+        /** @description The clinic's tags in use. */
+        TagCounts: {
+            /** @description Most used first, at most 100. */
+            items: components["schemas"]["TagCount"][];
         };
         /** @description A task as the manager sees it. */
         Task: {
@@ -29132,6 +29206,39 @@ export interface operations {
             };
         };
     };
+    listPatientTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagCounts"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks patients.read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listPatientThreads: {
         parameters: {
             query?: never;
@@ -32716,6 +32823,60 @@ export interface operations {
             };
             /** @description `stale_version`: the note changed since the `If-Match` version; the current version is in `ETag` */
             412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setPatientTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The patient */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPatientTags"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientTags"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks patients.write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such patient in this clinic */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A bad tag, or more than 10 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

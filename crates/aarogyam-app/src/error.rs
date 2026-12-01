@@ -152,6 +152,7 @@ impl AppError {
             PatientError::Email => "email",
             PatientError::Language => "preferred_language",
             PatientError::UnknownValue => "sex",
+            PatientError::Tag | PatientError::TooManyTags => "tags",
         };
         Self::invalid(field, error)
     }

@@ -205,6 +205,8 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
         )
         .route("/patients/lookup", post(patients::lookup))
         .route("/patients/{id}", get(patients::open).patch(patients::edit))
+        .route("/patients/{id}/tags", put(patients::set_tags))
+        .route("/patient-tags", get(patients::tag_counts))
         .route(
             "/patients/{id}/identifiers",
             get(imports::identifiers).post(imports::add_identifier),

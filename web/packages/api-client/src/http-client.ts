@@ -199,7 +199,7 @@ import { ownDentalTerm, ownDentalTermList, supportActionList, supportGrantList, 
 import { sterilisationCycle, sterilisationCycleList } from "./schemas.js";
 import { patientThreadDetail, patientThreadList } from "./schemas.js";
 import { myTasks, task, taskHistory, taskList, taskOccurrence, taskPreview, taskProofUploaded } from "./schemas.js";
-import { checkedIn, duplicateList, legalHold, merged, consentLink, consentRequested, consentSigned, familyLink, familyList, patientsSummary, phoneMatches, quickPicks, startedVisit, walkIn } from "./schemas.js";
+import { checkedIn, duplicateList, legalHold, merged, patientTags, tagCounts, consentLink, consentRequested, consentSigned, familyLink, familyList, patientsSummary, phoneMatches, quickPicks, startedVisit, walkIn } from "./schemas.js";
 import { conversation, labReminders, messageStats } from "./schemas.js";
 import {
   audience,
@@ -543,6 +543,9 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "POST", path: `/api/v1/patient-duplicates/${encodeURIComponent(id)}/dismiss`, schema: voidResponse, signal: opts?.signal }),
     mergePatient: (id, into, opts) =>
       call({ method: "POST", path: `/api/v1/patients/${encodeURIComponent(id)}/merge`, schema: merged, body: into, signal: opts?.signal }),
+    setPatientTags: (id, tags, opts) =>
+      call({ method: "PUT", path: `/api/v1/patients/${encodeURIComponent(id)}/tags`, schema: patientTags, body: { tags: [...tags] }, signal: opts?.signal }),
+    listPatientTags: (opts) => call({ method: "GET", path: "/api/v1/patient-tags", schema: tagCounts, signal: opts?.signal }),
     setPatientLegalHold: (id, hold, opts) =>
       call({ method: "PUT", path: `/api/v1/patients/${encodeURIComponent(id)}/legal-hold`, schema: legalHold, body: hold, signal: opts?.signal }),
     dismissIncompletePatient: (id, opts) =>

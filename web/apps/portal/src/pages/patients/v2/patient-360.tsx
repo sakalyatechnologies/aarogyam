@@ -19,6 +19,7 @@ import { Celebration } from "./celebration.js";
 import { PatientIntakeCard } from "../../../components/intake/patient-intake-card.js";
 import { usePatientIntake, useIntakeOptions } from "../../../intake-queries.js";
 import { LegalHoldDialog, LegalHoldTag } from "./legal-hold.js";
+import { PatientTags } from "./patient-tags.js";
 import { RecordShareDialog } from "./record-share.js";
 import { PatientFacts } from "./patient-facts.js";
 import { ConsoleLayout, StageLayout, TabsLayout, type LayoutProps } from "./layouts.js";
@@ -137,6 +138,7 @@ function Patient360View({ patient }: { patient: Patient }) {
             <ConsentLine patientId={patient.id} />
             <IntakeChips patientId={patient.id} />
             <LegalHoldTag patientId={patient.id} />
+            <PatientTags patientId={patient.id} />
             {patient.status === "active" ? null : <Tag tone="wait">{patient.status === "inactive" ? "Inactive" : patient.status}</Tag>}
           </div>
           </div>

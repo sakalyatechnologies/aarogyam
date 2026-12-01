@@ -432,6 +432,10 @@ export type MergeRequest = Schemas["MergeRequest"];
 export type Merged = Schemas["Merged"];
 export type LegalHold = Schemas["LegalHold"];
 export type SetLegalHold = Schemas["SetLegalHold"];
+export type SetPatientTags = Schemas["SetPatientTags"];
+export type PatientTags = Schemas["PatientTags"];
+export type TagCounts = Schemas["TagCounts"];
+export type TagCount = Schemas["TagCount"];
 export type IncompletePatient = Schemas["IncompletePatient"];
 
 // Clinical flags: allergies and conditions (M4) --------------------------------------------------

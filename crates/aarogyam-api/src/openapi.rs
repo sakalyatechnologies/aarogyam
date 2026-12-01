@@ -64,6 +64,8 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         crate::v1::patients::register,
         crate::v1::patients::open,
         crate::v1::patients::edit,
+        crate::v1::patients::set_tags,
+        crate::v1::patients::tag_counts,
         crate::v1::imports::identifiers,
         crate::v1::imports::add_identifier,
         crate::v1::imports::remove_identifier,

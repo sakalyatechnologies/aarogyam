@@ -1138,3 +1138,11 @@ Attaching and removing need `expenses.write` and `finance.view` (the permissions
 ## Clinic WhatsApp number (30 Nov 2026)
 
 **What.** A clinic's WhatsApp number (`org_settings.whatsapp_phone_number_id`, Meta's phone number id) is set by Sakalya staff in the console, never by the clinic, and is unique per clinic. It routes inbound patient messages (`app.whatsapp_inbound`, 0770), so a wrong or malicious value would send another clinic's patients' messages to the wrong place. `PUT /api/v1/console/clinics/{id}/whatsapp-number` with `{ "phone_number_id": "<1 to 30 digits>" | null }` (null clears; needs onboarding rights): `200`, `403`, `404` unknown clinic, `409 number_in_use` when another clinic has it, `422` for anything but digits. Migration 0773 adds a unique partial index (replacing the plain one) and the definer `app.set_clinic_whatsapp_number`; the console clinic detail shows the value. The console shows it as a card on the clinic page; empty means the shared Sakalya number. Logs carry clinic ids only.
+
+## Patient tags (30 Nov 2026)
+
+**What.** Staff tag patients on Patient 360 (`PUT /api/v1/patients/{id}/tags`, `patients.write`; `GET /api/v1/patient-tags` for suggestions with counts, `patients.read`). Campaign audiences filter by tag.
+
+**Rules.** Lowercase, trimmed, 1 to 40 characters, no control characters, at most 10 per patient, duplicates dropped. One `PatientTag` type in the domain crate serves both the patient and the audience filter, so they cannot disagree. A bad tag or too many is `422`; another clinic's patient is `404`.
+
+**Why.** Tags can name a condition, so they are patient data: never logged, never in a URL or a push payload. Changes go through the patients table, so the change history covers them like any edit.

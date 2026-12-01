@@ -11,8 +11,9 @@ import { useTodayDate } from "../../../lib/patients.js";
 import { useClinic } from "../../../clinic.js";
 import { useAudiencePreview, useCampaigns, useDebounced, useTemplates, why } from "./queries.js";
 import { StatusTag } from "./status.js";
+import { usePatientTagSuggestions } from "../../patients/v2/patient-tags.js";
 
-type Kind = "all_active" | "last_visit" | "birthday_month" | "age_band" | "sex";
+type Kind = "all_active" | "last_visit" | "birthday_month" | "age_band" | "sex" | "tag";
 
 const KINDS: readonly { value: Kind; label: string }[] = [
   { value: "all_active", label: "All active patients" },
@@ -20,6 +21,7 @@ const KINDS: readonly { value: Kind; label: string }[] = [
   { value: "birthday_month", label: "Birthday in a month" },
   { value: "age_band", label: "An age band" },
   { value: "sex", label: "Women, men or others" },
+  { value: "tag", label: "Patients with a tag" },
 ];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -30,6 +32,7 @@ interface Draft {
   min: string;
   max: string;
   sex: string;
+  tag: string;
 }
 
 /** The API filter for what is typed, or null while it is not complete enough to count. */
@@ -49,6 +52,10 @@ function filterOf(d: Draft): AudienceFilter | null {
     }
     case "sex":
       return { kind: "sex", sex: d.sex };
+    case "tag": {
+      const tag = d.tag.trim().toLowerCase();
+      return tag === "" || tag.length > 40 ? null : { kind: "tag", tag };
+    }
   }
 }
 
@@ -63,13 +70,14 @@ export function OfferPanel() {
   const { api, access } = useClinic();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft>({ kind: "all_active", before: sixMonthsAgo(), month: String(new Date().getMonth() + 1), min: "", max: "", sex: "female" });
+  const [draft, setDraft] = useState<Draft>({ kind: "all_active", before: sixMonthsAgo(), month: String(new Date().getMonth() + 1), min: "", max: "", sex: "female", tag: "" });
   const [name, setName] = useState("");
   const today = useTodayDate();
   const [offer, setOffer] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
-  const ids = { kind: useId(), date: useId(), month: useId(), min: useId(), max: useId(), sex: useId(), name: useId(), offer: useId() };
+  const ids = { kind: useId(), date: useId(), month: useId(), min: useId(), max: useId(), sex: useId(), tag: useId(), tags: useId(), name: useId(), offer: useId() };
 
+  const tagSuggestions = usePatientTagSuggestions(draft.kind === "tag");
   const wanted = filterOf(draft);
   // Typing an age should not count on every key.
   const settled = useDebounced(draft, 300);
@@ -170,6 +178,19 @@ export function OfferPanel() {
               <input id={ids.max} type="number" min={0} max={120} className="mk-tin" value={draft.max} onChange={(e) => { set({ max: e.target.value }); }} />
             </div>
           </div>
+        ) : null}
+        {draft.kind === "tag" ? (
+          <>
+            <label className="mk-flabel" htmlFor={ids.tag}>
+              Tag
+            </label>
+            <input id={ids.tag} className="mk-tin" list={ids.tags} maxLength={40} value={draft.tag} onChange={(e) => { set({ tag: e.target.value }); }} />
+            <datalist id={ids.tags}>
+              {(tagSuggestions.data?.items ?? []).map((t) => (
+                <option key={t.tag} value={t.tag} label={`${String(t.patients)} patients`} />
+              ))}
+            </datalist>
+          </>
         ) : null}
         {draft.kind === "sex" ? (
           <>

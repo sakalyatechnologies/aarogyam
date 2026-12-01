@@ -35,6 +35,58 @@ pub enum PatientError {
     /// A status or sex value the database doesn't know.
     #[error("unknown value")]
     UnknownValue,
+    /// A tag is empty, over 40 characters, or has control characters.
+    #[error("a tag must be 1 to 40 characters of text")]
+    Tag,
+    /// More than 10 tags.
+    #[error("a patient has at most 10 tags")]
+    TooManyTags,
+}
+
+/// Most tags on one patient.
+pub const MAX_PATIENT_TAGS: usize = 10;
+
+/// A patient tag: trimmed, lowercase, 1 to 40 characters without control characters. Tags can
+/// name a condition, so treat them as patient data: never log them or put them in a URL.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PatientTag(String);
+
+impl PatientTag {
+    /// Parses and lowercases a tag.
+    ///
+    /// # Errors
+    /// [`PatientError::Tag`] when empty, over 40 characters, or with control characters.
+    pub fn parse(text: &str) -> Result<Self, PatientError> {
+        let tag = text.trim();
+        if tag.is_empty() || tag.chars().count() > 40 || tag.chars().any(char::is_control) {
+            return Err(PatientError::Tag);
+        }
+        Ok(Self(tag.to_lowercase()))
+    }
+
+    /// The tag text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Parses a set of tags: lowercased, duplicates removed (order kept), at most 10.
+    ///
+    /// # Errors
+    /// [`PatientError::Tag`] for a bad tag; [`PatientError::TooManyTags`] over 10 distinct.
+    pub fn parse_set<S: AsRef<str>>(texts: &[S]) -> Result<Vec<Self>, PatientError> {
+        let mut tags: Vec<Self> = Vec::new();
+        for text in texts {
+            let tag = Self::parse(text.as_ref())?;
+            if !tags.contains(&tag) {
+                tags.push(tag);
+            }
+        }
+        if tags.len() > MAX_PATIENT_TAGS {
+            return Err(PatientError::TooManyTags);
+        }
+        Ok(tags)
+    }
 }
 
 macro_rules! text_enum {

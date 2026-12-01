@@ -214,6 +214,7 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
   /** Patient-app links and waiting codes, per patient (the fake keeps them in memory only). */
   /** Patients on legal hold: the first time they were held, and the latest reason. */
   const legalHolds = new Map<string, { reason: string; since: string }>();
+  const patientTagSets = new Map<string, string[]>();
   /** Links to records, newest last. */
   const recordShares: (S.RecordShareItem & { patient_id: string; clinic_id: string })[] = [];
   const appAccess = new Map<string, { links: C.PatientAppLink[]; code_expires_at: string | null }>();
@@ -1202,6 +1203,7 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           hold === undefined
             ? null
             : { since: hold.since, ...(hasPermission(caller.membership.role.permissions, "settings.manage") ? { reason: hold.reason } : {}) })(legalHolds.get(p.id)),
+        tags: patientTagSets.get(p.id) ?? [],
         status: p.status,
         created_at: p.created_at,
         last_visit_at: p.last_visit_at ?? null,
@@ -3753,6 +3755,38 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           };
           recordShares.push(made);
           return reply({ id: made.id, token: random.hex(32), pin: String(random.int(100_000, 999_999)), expires_at: made.expires_at, record_types: kinds } satisfies C.RecordShare);
+        }),
+
+      setPatientTags: (id, tags, opts) =>
+        respond(S.patientTags, opts?.signal, async () => {
+          const caller = await inClinic("patients.write");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          if (!state.patients.some((p) => p.id === id && p.clinic_id === caller.clinic.id)) {
+            return notFound;
+          }
+          const cleaned = [...new Set(tags.map((t) => t.trim().toLowerCase()))];
+          if (cleaned.some((t) => t.length < 1 || t.length > 40) || cleaned.length > 10) {
+            return refuse(422, "invalid_tags", "a tag must be 1 to 40 characters and a patient has at most 10");
+          }
+          patientTagSets.set(id, cleaned);
+          return reply({ tags: cleaned } satisfies C.PatientTags);
+        }),
+
+      listPatientTags: (opts) =>
+        respond(S.tagCounts, opts?.signal, async () => {
+          const caller = await inClinic("patients.read");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          const counts = new Map<string, number>();
+          for (const p of state.patients) {
+            if (p.clinic_id !== caller.clinic.id) continue;
+            for (const t of patientTagSets.get(p.id) ?? []) counts.set(t, (counts.get(t) ?? 0) + 1);
+          }
+          const items = [...counts].map(([tag, patients]) => ({ tag, patients })).sort((a, b) => b.patients - a.patients || a.tag.localeCompare(b.tag)).slice(0, 100);
+          return reply({ items } satisfies C.TagCounts);
         }),
 
       setPatientLegalHold: (id, hold, opts) =>

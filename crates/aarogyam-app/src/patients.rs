@@ -79,6 +79,8 @@ pub struct PatientView {
     pub address: Option<PatientAddress>,
     /// The legal hold, when the patient is on one; read with a single patient (the record).
     pub legal_hold: Option<LegalHoldView>,
+    /// The patient's tags (patient data); filled by the record only.
+    pub tags: Vec<String>,
 }
 
 /// A patient's legal hold as the record shows it.
@@ -372,6 +374,7 @@ fn view(
         has_photo: flags.has_photo,
         address: None,
         legal_hold: None,
+        tags: Vec::new(),
     }
 }
 
@@ -826,6 +829,7 @@ pub async fn open(
         .ok_or(AppError::NotFound("patient"))?;
         let mut view = listed(row.listed, actor, today);
         view.address = stored_address(row.address);
+        view.tags = row.tags;
         let manage = actor.permissions.allows(Permission::SettingsManage);
         view.legal_hold = row.legal_hold_at.map(|since| LegalHoldView {
             since,
@@ -1135,4 +1139,47 @@ pub(crate) async fn lookup_phone_in(
             family_group,
         })
     }
+}
+
+/// Replaces a patient's tags: lowercased, duplicates dropped, at most 10. Returns the saved tags.
+///
+/// # Errors
+/// [`AppError::Invalid`] for a bad tag or more than 10; [`AppError::NotFound`] for a patient
+/// outside this clinic or the member's reach.
+pub async fn set_tags(
+    db: &Db,
+    actor: &ClinicActor,
+    request_id: Option<Uuid>,
+    patient_id: PatientId,
+    tags: &[String],
+) -> Result<Vec<String>, AppError> {
+    actor.require(Permission::PatientsWrite)?;
+    let tags: Vec<String> = aarogyam_domain::patient::PatientTag::parse_set(tags)
+        .map_err(|error| AppError::invalid("tags", error))?
+        .iter()
+        .map(|tag| tag.as_str().to_owned())
+        .collect();
+    let reach = actor.reach(Permission::PatientsRead).member();
+    db.scoped(&scope(actor, request_id), async |tx| {
+        patients::set_tags(tx.conn(), patient_id.uuid(), reach, &tags)
+            .await?
+            .ok_or(AppError::NotFound("patient"))
+    })
+    .await
+}
+
+/// The clinic's tags with their patient counts, most used first, at most 100.
+///
+/// # Errors
+/// [`AppError::Db`] on database failures.
+pub async fn tag_counts(
+    db: &Db,
+    actor: &ClinicActor,
+    request_id: Option<Uuid>,
+) -> Result<Vec<(String, i64)>, AppError> {
+    actor.require(Permission::PatientsRead)?;
+    db.scoped(&scope(actor, request_id), async |tx| {
+        Ok(patients::tag_counts(tx.conn(), 100).await?)
+    })
+    .await
 }

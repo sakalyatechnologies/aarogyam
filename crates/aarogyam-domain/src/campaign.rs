@@ -209,15 +209,10 @@ impl AudienceFilter {
                     .map_err(|_| CampaignError::Field("sex"))
             }
             "tag" => {
-                let tag = parts
-                    .tag
-                    .as_deref()
-                    .ok_or(CampaignError::Field("tag"))?
-                    .trim();
-                if tag.is_empty() || tag.chars().count() > 40 || tag.chars().any(char::is_control) {
-                    return Err(CampaignError::Field("tag"));
-                }
-                Ok(Self::Tag(tag.to_owned()))
+                let tag = parts.tag.as_deref().ok_or(CampaignError::Field("tag"))?;
+                let tag = crate::patient::PatientTag::parse(tag)
+                    .map_err(|_| CampaignError::Field("tag"))?;
+                Ok(Self::Tag(tag.as_str().to_owned()))
             }
             _ => Ok(Self::AllActive),
         }

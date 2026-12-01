@@ -10150,6 +10150,37 @@
         ]
       }
     },
+    "/api/v1/patient-tags": {
+      "get": {
+        "tags": [
+          "patients"
+        ],
+        "summary": "The clinic's tags with how many patients carry each, most used first, at most 100: for\nsuggestions when tagging.",
+        "operationId": "listPatientTags",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagCounts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The role lacks patients.read"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/patient-threads": {
       "get": {
         "tags": [
@@ -13951,6 +13982,64 @@
           },
           "412": {
             "description": "`stale_version`: the note changed since the `If-Match` version; the current version is in `ETag`"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/patients/{id}/tags": {
+      "put": {
+        "tags": [
+          "patients"
+        ],
+        "summary": "Replaces the patient's tags (patient data; they are not logged). Changes go through the\npatient change history like any edit.",
+        "operationId": "setPatientTags",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The patient",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPatientTags"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientTags"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The role lacks patients.write"
+          },
+          "404": {
+            "description": "No such patient in this clinic"
+          },
+          "422": {
+            "description": "A bad tag, or more than 10"
           }
         },
         "security": [
@@ -39345,6 +39434,13 @@
           "status": {
             "type": "string",
             "description": "`active`, `inactive`, `deceased` or `merged`."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The patient's tags (lowercase, at most 10), sent with the record only and `[]`\nelsewhere. They can be sensitive: treat as patient data. Optional in the schema, so\napps built before it read on."
           }
         }
       },
@@ -40797,6 +40893,22 @@
               "$ref": "#/components/schemas/PatientSession"
             },
             "description": "Live sessions, most recently used first, at most 50."
+          }
+        }
+      },
+      "PatientTags": {
+        "type": "object",
+        "description": "A patient's tags.",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The saved tags."
           }
         }
       },
@@ -45464,6 +45576,22 @@
           }
         }
       },
+      "SetPatientTags": {
+        "type": "object",
+        "description": "Replaces a patient's tags.",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The whole set: each 1 to 40 characters, lowercased on save, duplicates dropped, at\nmost 10."
+          }
+        }
+      },
       "Setup": {
         "type": "object",
         "description": "Where a first-run setup stands.",
@@ -48092,6 +48220,41 @@
           "status": {
             "type": "string",
             "description": "`active`, `ended` or `revoked`."
+          }
+        }
+      },
+      "TagCount": {
+        "type": "object",
+        "description": "One tag in use at the clinic.",
+        "required": [
+          "tag",
+          "patients"
+        ],
+        "properties": {
+          "patients": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Patients carrying it."
+          },
+          "tag": {
+            "type": "string",
+            "description": "The tag."
+          }
+        }
+      },
+      "TagCounts": {
+        "type": "object",
+        "description": "The clinic's tags in use.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagCount"
+            },
+            "description": "Most used first, at most 100."
           }
         }
       },

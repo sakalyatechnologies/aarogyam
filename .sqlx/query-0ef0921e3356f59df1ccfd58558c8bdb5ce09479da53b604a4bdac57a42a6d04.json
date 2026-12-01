@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update aarogyam.patients set tags = $2\n           where id = $1 and deleted_at is null and app.patient_in_reach(id, $3)\n           returning tags",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tags",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.patients",
+            "name": "tags"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0ef0921e3356f59df1ccfd58558c8bdb5ce09479da53b604a4bdac57a42a6d04"
+}

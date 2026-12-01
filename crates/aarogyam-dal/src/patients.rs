@@ -998,7 +998,7 @@ pub async fn open(
                   s.lifetime_paid_paise as "lifetime_paid_paise!", s.recall_due as "recall_due!",
                   f.allergy_alert as "allergy_alert!", f.consent_pending as "consent_pending!",
                   f.has_photo as "has_photo!", p.address,
-                  p.legal_hold_at, p.legal_hold_reason
+                  p.legal_hold_at, p.legal_hold_reason, p.tags
            from found p
            cross join lateral app.patient_summary(p.id, $8, $9) s
            cross join lateral app.patient_flags(p.id) f"#,
@@ -1042,6 +1042,7 @@ pub async fn open(
         address: row.address,
         legal_hold_at: row.legal_hold_at,
         legal_hold_reason: row.legal_hold_reason,
+        tags: row.tags,
     }))
 }
 
@@ -1056,6 +1057,51 @@ pub struct OpenedPatient {
     pub legal_hold_at: Option<OffsetDateTime>,
     /// Why, while held.
     pub legal_hold_reason: Option<String>,
+    /// The patient's tags (patient data: never log them).
+    pub tags: Vec<String>,
+}
+
+/// Replaces a patient's tags. `None` when no such patient is in reach.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn set_tags(
+    conn: &mut PgConnection,
+    id: Uuid,
+    member: Option<Uuid>,
+    tags: &[String],
+) -> Result<Option<Vec<String>>, DbError> {
+    let row = sqlx::query!(
+        r#"update aarogyam.patients set tags = $2
+           where id = $1 and deleted_at is null and app.patient_in_reach(id, $3)
+           returning tags"#,
+        id,
+        tags,
+        member
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.map(|row| row.tags))
+}
+
+/// The clinic's tags with how many patients carry each, most used first, at most `limit`.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn tag_counts(
+    conn: &mut PgConnection,
+    limit: i64,
+) -> Result<Vec<(String, i64)>, DbError> {
+    let rows = sqlx::query!(
+        r#"select t as "tag!", count(*) as "patients!"
+           from aarogyam.patients p, unnest(p.tags) t
+           where p.deleted_at is null and p.status <> 'merged'
+           group by t order by count(*) desc, t limit $1"#,
+        limit
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.tag, r.patients)).collect())
 }
 
 /// The oldest active patient of the current clinic with this email, if any, counting a record

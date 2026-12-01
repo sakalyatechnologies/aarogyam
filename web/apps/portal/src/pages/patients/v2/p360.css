@@ -256,3 +256,8 @@
 .p360-viewmenu .mk-flabel:first-child { margin-top: 0; }
 .p360-addmore { font-size: 13px; color: var(--primary-text, inherit); text-decoration: underline; }
 .p360-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+
+.p360-tagchip { display: inline-flex; align-items: center; gap: 2px; }
+.p360-tagchip button { border: 0; background: none; padding: 0 2px; cursor: pointer; color: inherit; font: inherit; line-height: 1; }
+.p360-tagadd { border: 1px dashed var(--line, #c9ccd1); background: none; border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 12px; cursor: pointer; color: inherit; }
+.p360-taginput { width: 120px; font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line, #c9ccd1); }

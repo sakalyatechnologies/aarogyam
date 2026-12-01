@@ -91,6 +91,112 @@ pub struct Patient {
     /// apps built before it read on.
     #[schema(required = false)]
     pub legal_hold: Option<PatientLegalHold>,
+    /// The patient's tags (lowercase, at most 10), sent with the record only and `[]`
+    /// elsewhere. They can be sensitive: treat as patient data. Optional in the schema, so
+    /// apps built before it read on.
+    #[schema(required = false)]
+    pub tags: Vec<String>,
+}
+
+/// Replaces a patient's tags.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetPatientTags {
+    /// The whole set: each 1 to 40 characters, lowercased on save, duplicates dropped, at
+    /// most 10.
+    pub tags: Vec<String>,
+}
+
+/// A patient's tags.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PatientTags {
+    /// The saved tags.
+    pub tags: Vec<String>,
+}
+
+/// One tag in use at the clinic.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagCount {
+    /// The tag.
+    pub tag: String,
+    /// Patients carrying it.
+    pub patients: i64,
+}
+
+/// The clinic's tags in use.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagCounts {
+    /// Most used first, at most 100.
+    pub items: Vec<TagCount>,
+}
+
+/// Replaces the patient's tags (patient data; they are not logged). Changes go through the
+/// patient change history like any edit.
+#[utoipa::path(
+    put,
+    path = "/api/v1/patients/{id}/tags",
+    operation_id = "setPatientTags",
+    tag = "patients",
+    params(("id" = String, Path, description = "The patient")),
+    request_body = SetPatientTags,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = PatientTags),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "The role lacks patients.write"),
+        (status = 404, description = "No such patient in this clinic"),
+        (status = 422, description = "A bad tag, or more than 10")
+    )
+)]
+pub(crate) async fn set_tags(
+    State(state): State<AppState>,
+    Require { request, .. }: Require<PatientsWrite>,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<SetPatientTags>,
+) -> Result<Json<PatientTags>, ApiFailure> {
+    aarogyam_domain::patient::PatientTag::parse_set(&body.tags).map_err(|error| {
+        ApiError::new(
+            sakalya_http::ErrorKind::Unprocessable,
+            "invalid_tags",
+            error.to_string(),
+        )
+    })?;
+    let tags = app::set_tags(
+        state.db(),
+        &request.actor,
+        request.request_id,
+        PatientId::from_uuid(id),
+        &body.tags,
+    )
+    .await?;
+    tracing::info!(patient_id = %id, count = tags.len(), "patient tags set");
+    Ok(Json(PatientTags { tags }))
+}
+
+/// The clinic's tags with how many patients carry each, most used first, at most 100: for
+/// suggestions when tagging.
+#[utoipa::path(
+    get,
+    path = "/api/v1/patient-tags",
+    operation_id = "listPatientTags",
+    tag = "patients",
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = TagCounts),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "The role lacks patients.read")
+    )
+)]
+pub(crate) async fn tag_counts(
+    State(state): State<AppState>,
+    Require { request, .. }: Require<PatientsRead>,
+) -> Result<Json<TagCounts>, ApiFailure> {
+    let rows = app::tag_counts(state.db(), &request.actor, request.request_id).await?;
+    Ok(Json(TagCounts {
+        items: rows
+            .into_iter()
+            .map(|(tag, patients)| TagCount { tag, patients })
+            .collect(),
+    }))
 }
 
 /// A patient's legal hold, as the record shows it.
@@ -186,6 +292,7 @@ impl From<PatientView> for Patient {
             consent_pending: view.consent_pending,
             has_photo: view.has_photo,
             address: view.address.map(Into::into),
+            tags: view.tags,
             legal_hold: view.legal_hold.map(|hold| PatientLegalHold {
                 since: rfc3339(hold.since),
                 reason: hold.reason,

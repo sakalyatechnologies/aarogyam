@@ -43,8 +43,27 @@ function Check({ auth, children }: { auth: EmailCodeAuthClient; children: ReactN
     );
   }
   if (phase.kind === "error") {
-    // Never lock people out because the check itself failed: they simply continue without the prompt.
-    return <>{children}</>;
+    // Fail closed: if the check itself failed we can't tell whether a second step is needed.
+    return (
+      <PortalAuthShell>
+        <AuthHeading title="Couldn't check your sign-in" subtitle="Check your connection and try again." />
+        <div className="mt-4 flex flex-col gap-3">
+          <Button
+            onClick={() => {
+              setPhase({ kind: "loading" });
+              setRound(round + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+        <p className="mt-6 text-sm text-muted">
+          <button type="button" className="font-semibold text-primary-text underline-offset-2 hover:underline" onClick={() => void signOutToSite(auth, centralSignInSetting())}>
+            Sign out
+          </button>
+        </p>
+      </PortalAuthShell>
+    );
   }
   const { status } = phase;
   if (status.step !== "verify") {

@@ -813,6 +813,10 @@ export type MedicineSetList = Schemas["MedicineSetList"];
 export type MedicineSetValues = Schemas["MedicineSetValues"];
 export type QuickSetMedicine = Schemas["QuickSetMedicine"];
 export type SharedPreview = Schemas["SharedPreview"];
+export type SharedRecords = Schemas["SharedRecords"];
+export type SharedBill = Schemas["SharedBill"];
+export type SharedChartEntry = Schemas["SharedChartEntry"];
+export type SharedXray = Schemas["SharedXray"];
 export type Verification = Schemas["Verification"];
 export type Unsubscribed = Schemas["Unsubscribed"];
 

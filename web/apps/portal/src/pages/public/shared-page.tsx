@@ -3,7 +3,7 @@ import { Printer, ShieldAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 
-import type { Prescription } from "@aarogyam/api-client";
+import type { Prescription, SharedRecords } from "@aarogyam/api-client";
 import { useDocumentTitle } from "@aarogyam/app-kit";
 import { Button, EmptyState, Skeleton } from "@sakalya/ui";
 
@@ -11,6 +11,7 @@ import { useServices } from "../../clinic.js";
 import { PoweredBy } from "../../components/public-brand.js";
 import { LetterheadSheet } from "../../components/letterhead/letterhead.js";
 import { plainLetterhead } from "../../components/letterhead/sample.js";
+import { RecordsBody } from "./shared-records.js";
 import { VisitPage } from "../../visit-page/visit-page.js";
 import "../../visit-page/visit-page.css";
 import "./shared-page.css";
@@ -70,11 +71,13 @@ export function SharedPage() {
   });
   const [locked, setLocked] = useState(false);
   const [prescription, setPrescription] = useState<Prescription>();
+  const [records, setRecords] = useState<SharedRecords>();
   const [failed, setFailed] = useState(false);
   const usable =
     preview.data?.ok === true &&
     preview.data.value.state === "usable" &&
     preview.data.value.resource !== "visit";
+  const isRecords = preview.data?.ok === true && preview.data.value.resource === "records";
 
   // The preview holds no data; the prescription itself comes only from this POST, once per link.
   useEffect(() => {
@@ -82,12 +85,19 @@ export function SharedPage() {
       return;
     }
     let live = true;
-    void services.neutral.openShared(token).then((opened) => {
+    const open = isRecords
+      ? services.neutral.openSharedRecords(token).then((r) => (r.ok ? ({ ok: true, records: r.value } as const) : r))
+      : services.neutral.openShared(token).then((r) => (r.ok ? ({ ok: true, prescription: r.value } as const) : r));
+    void open.then((opened) => {
       if (!live) {
         return;
       }
       if (opened.ok) {
-        setPrescription(opened.value);
+        if ("records" in opened) {
+          setRecords(opened.records);
+        } else {
+          setPrescription(opened.prescription);
+        }
       } else if (opened.error.status === 423) {
         setLocked(true);
       } else {
@@ -97,7 +107,7 @@ export function SharedPage() {
     return () => {
       live = false;
     };
-  }, [usable, token, services]);
+  }, [usable, isRecords, token, services]);
 
   if (preview.data === undefined || letterhead.data === undefined) {
     return (
@@ -130,9 +140,9 @@ export function SharedPage() {
         : "missing";
 
   const Toolbar =
-    prescription === undefined ? null : (
+    prescription === undefined && records === undefined ? null : (
       <div className="shp-bar">
-        <span>Your prescription</span>
+        <span>{records === undefined ? "Your prescription" : "Your records"}</span>
         <Button
           icon={<Printer aria-hidden="true" className="size-4" />}
           onClick={() => {
@@ -149,7 +159,9 @@ export function SharedPage() {
       {Toolbar}
       <div className="shp-page">
         <LetterheadSheet document={document}>
-          {prescription === undefined ? (
+          {records !== undefined ? (
+            <RecordsBody records={records} />
+          ) : prescription === undefined ? (
             <Unavailable state={state} />
           ) : (
             <PrescriptionBody prescription={prescription} />

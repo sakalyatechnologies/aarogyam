@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { patientId } from "@aarogyam/api-client";
 import { fakeTokenFor } from "@aarogyam/api-client/fake";
 
 import { NOW, PEOPLE, fakeApi, renderPortal } from "../../test/render.js";
@@ -59,5 +60,33 @@ describe("Shared prescription page", () => {
     renderPortal("/shared/not-a-real-token");
     expect(await screen.findByText("This link isn't available")).toBeTruthy();
     expect(screen.queryByLabelText(/^PIN/)).toBeNull();
+  });
+
+  it("opens a records link: the chart, an X-ray with its signed link, and the bills", async () => {
+    let pid = "";
+    const backend = fakeApi((fixtures) => {
+      const entry = fixtures.chartEntries[0];
+      const bill = fixtures.invoices.find((i) => i.status === "issued");
+      if (entry === undefined || bill === undefined) throw new Error("expected a chart entry and a bill");
+      pid = bill.patient_id;
+      fixtures.chartEntries.push({ ...entry, id: "chart-x", patient_id: pid });
+      fixtures.attachments.push({
+        id: "xray-1", clinic_id: entry.clinic_id, patient_id: pid, kind: "xray", mime_type: "image/jpeg", size_bytes: 10,
+        sha256: "0".repeat(64), label: "OPG", tooth: 46, taken_at: "2026-11-01T10:00:00Z", created_at: "2026-11-01T10:00:00Z", url: "blob:x",
+      });
+    });
+    const client = backend.client({ host: SUNRISE, getToken: () => fakeTokenFor({ id: PEOPLE.asha }), now: () => NOW });
+    const made = await client.createRecordShare(patientId.parse(pid), { record_types: ["chart", "xrays", "bills"], expires_in: "7d" });
+    if (!made.ok) throw new Error("expected a records link");
+    renderPortal(`/shared/${made.value.token}`, { backend });
+
+    expect(await screen.findByRole("heading", { name: "Chart" })).toBeTruthy();
+    expect(screen.getByText("Tooth 46 (D): filled")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "X-rays" })).toBeTruthy();
+    const link = screen.getAllByRole("link", { name: /OPG/ })[0];
+    expect(link?.getAttribute("href")).toMatch(/\/records\/xrays\/xray-1\?sig=/);
+    expect(screen.getByRole("heading", { name: "Bills" })).toBeTruthy();
+    expect(screen.getAllByText(/Total .* Paid .* Balance/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("heading", { name: "Sunrise Dental" })).toBeTruthy();
   });
 });

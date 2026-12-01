@@ -175,6 +175,7 @@ import {
   savedMedicineSet,
   savedMedicineSetList,
   sharedPreview,
+  sharedRecords,
   staffResponse,
   statusChanged,
   conflictPolicy,
@@ -654,6 +655,8 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "PUT", path: "/api/v1/me/ui-prefs", schema: uiPrefs, body: input, signal: opts?.signal }),
     openSharedVisit: (token, opts) =>
       call({ method: "POST", path: `/api/v1/shared/${encodeURIComponent(token)}/visit`, schema: visitSummary, signal: opts?.signal }),
+    openSharedRecords: (token, opts) =>
+      call({ method: "POST", path: `/api/v1/shared/${encodeURIComponent(token)}/records`, schema: sharedRecords, signal: opts?.signal }),
     listMedicineSets: (opts) => call({ method: "GET", path: "/api/v1/medicine-sets", schema: savedMedicineSetList, signal: opts?.signal }),
     createMedicineSet: (input, opts) =>
       call({ method: "POST", path: "/api/v1/medicine-sets", schema: savedMedicineSet, body: input, signal: opts?.signal }),

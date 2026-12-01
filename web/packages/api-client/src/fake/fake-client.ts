@@ -216,7 +216,7 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
   const legalHolds = new Map<string, { reason: string; since: string }>();
   const patientTagSets = new Map<string, string[]>();
   /** Links to records, newest last. */
-  const recordShares: (S.RecordShareItem & { patient_id: string; clinic_id: string })[] = [];
+  const recordShares: (S.RecordShareItem & { patient_id: string; clinic_id: string; token?: string })[] = [];
   const appAccess = new Map<string, { links: C.PatientAppLink[]; code_expires_at: string | null }>();
   const appAccessOf = (patient: string) => {
     let found = appAccess.get(patient);
@@ -3753,8 +3753,9 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
             patient_id: id,
             clinic_id: caller.clinic.id,
           };
-          recordShares.push(made);
-          return reply({ id: made.id, token: random.hex(32), pin: String(random.int(100_000, 999_999)), expires_at: made.expires_at, record_types: kinds } satisfies C.RecordShare);
+          const token = random.hex(32);
+          recordShares.push({ ...made, token });
+          return reply({ id: made.id, token, pin: String(random.int(100_000, 999_999)), expires_at: made.expires_at, record_types: kinds } satisfies C.RecordShare);
         }),
 
       setPatientTags: (id, tags, opts) =>
@@ -5005,6 +5006,56 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
             expires_at: link.expires_at,
             recipient: "patient",
           } satisfies C.VisitPatientMessage);
+        }),
+
+      openSharedRecords: (token, opts) =>
+        respond(S.sharedRecords, opts?.signal, () => {
+          const link = recordShares.find((r) => r.token === token);
+          if (link === undefined) {
+            return notFound;
+          }
+          if (new Date(link.expires_at) < clock()) {
+            return refuse(410, "expired", "This link has expired.");
+          }
+          const patient = state.patients.find((p) => p.id === link.patient_id);
+          const kinds = link.record_types;
+          return reply({
+            patient_name: patient?.full_name ?? "",
+            expires_at: link.expires_at,
+            record_types: kinds,
+            ...(kinds.includes("chart")
+              ? {
+                  chart: state.chartEntries
+                    .filter((c) => c.patient_id === link.patient_id && c.status === "current")
+                    .map((c) => ({ effective_at: c.effective_at, finding: c.finding, surface: c.surface ?? null, tooth: c.tooth, note: c.note ?? null })),
+                }
+              : {}),
+            ...(kinds.includes("xrays")
+              ? {
+                  xrays: state.attachments
+                    .filter((a) => a.patient_id === link.patient_id && a.kind === "xray")
+                    .map((a) => ({
+                      id: a.id,
+                      caption: a.caption ?? null,
+                      label: a.label ?? null,
+                      mime_type: a.mime_type,
+                      taken_at: a.taken_at ?? a.created_at,
+                      tooth: a.tooth ?? null,
+                      url: `/api/v1/shared/${token}/records/xrays/${a.id}?sig=fake`,
+                    })),
+                }
+              : {}),
+            ...(kinds.includes("bills")
+              ? {
+                  bills: state.invoices
+                    .filter((i) => i.patient_id === link.patient_id && i.status === "issued")
+                    .map((i) => {
+                      const wired = wireInvoice(i, state, true);
+                      return { id: i.id, number: i.number ?? null, issued_at: i.issued_at ?? null, total_paise: wired.total_paise, paid_paise: wired.paid_paise };
+                    }),
+                }
+              : {}),
+          } satisfies C.SharedRecords);
         }),
 
       openSharedVisit: (token, opts) =>
@@ -10156,6 +10207,16 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
 
       getSharedPreview: (token, opts) =>
         respond(S.sharedPreview, opts?.signal, () => {
+          const records = recordShares.find((r) => r.token === token);
+          if (records !== undefined) {
+            return reply({
+              resource: "records",
+              state: new Date(records.expires_at) < clock() ? "expired" : "usable",
+              clinic_name: state.clinics.find((c) => c.id === records.clinic_id)?.name ?? "",
+              expires_at: records.expires_at,
+              record_types: records.record_types,
+            } satisfies C.SharedPreview);
+          }
           const link = state.shareLinks.find((l) => l.token === token);
           if (link === undefined) {
             return notFound;
@@ -10173,7 +10234,7 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
 
       getSharedLetterhead: (token, opts) =>
         respond(S.letterheadDocument, opts?.signal, () => {
-          const link = state.shareLinks.find((l) => l.token === token);
+          const link = state.shareLinks.find((l) => l.token === token) ?? recordShares.find((r) => r.token === token);
           const clinic = link === undefined ? undefined : state.clinics.find((c) => c.id === link.clinic_id);
           return clinic === undefined ? notFound : reply(wireLetterheadDocument(clinic, state.practitioners) satisfies C.LetterheadDocument);
         }),

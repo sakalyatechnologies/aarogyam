@@ -3608,8 +3608,55 @@ export const sharedPreview = z.object({
   state: z.string(),
   clinic_name: z.string(),
   expires_at: timestamp,
+  record_types: z.array(z.string()).nullable().exactOptional(),
 }) satisfies z.ZodType<C.SharedPreview>;
 export type SharedPreview = z.output<typeof sharedPreview>;
+
+export const sharedRecords = z.object({
+  patient_name: z.string(),
+  expires_at: timestamp,
+  record_types: z.array(z.string()),
+  chart: z
+    .array(
+      z.object({
+        effective_at: timestamp,
+        elsewhere: z.boolean().exactOptional(),
+        finding: z.string().nullable().exactOptional(),
+        note: z.string().nullable().exactOptional(),
+        surface: z.string().nullable().exactOptional(),
+        tooth: z.number().int().nullable().exactOptional(),
+      }),
+    )
+    .nullable()
+    .exactOptional(),
+  xrays: z
+    .array(
+      z.object({
+        id: z.string(),
+        caption: z.string().nullable().exactOptional(),
+        label: z.string().nullable().exactOptional(),
+        mime_type: z.string(),
+        taken_at: timestamp,
+        tooth: z.number().int().nullable().exactOptional(),
+        url: z.string(),
+      }),
+    )
+    .nullable()
+    .exactOptional(),
+  bills: z
+    .array(
+      z.object({
+        id: z.string(),
+        issued_at: timestamp.nullable().exactOptional(),
+        number: z.string().nullable().exactOptional(),
+        paid_paise: z.number().int(),
+        total_paise: z.number().int(),
+      }),
+    )
+    .nullable()
+    .exactOptional(),
+}) satisfies z.ZodType<C.SharedRecords>;
+export type SharedRecords = z.output<typeof sharedRecords>;
 
 /** Body of `POST /api/v1/shared/{token}/open`. */
 

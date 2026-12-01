@@ -39,7 +39,11 @@ function useSaveTags(patientId: PatientId) {
 export function PatientTags({ patientId }: { patientId: PatientId }) {
   const { can } = useClinic();
   const writable = can("patients.write");
-  const tags = usePatient(patientId).data?.tags ?? [];
+  const recordTags = usePatient(patientId).data?.tags;
+  const recordKey = JSON.stringify(recordTags ?? []);
+  // The latest tags we know: from the record, then from each save's reply, so two quick adds both stick.
+  const [saved, setSaved] = useState<{ key: string; tags: readonly string[] }>();
+  const tags = saved?.key === recordKey ? saved.tags : (recordTags ?? []);
   const suggestions = usePatientTagSuggestions(writable);
   const save = useSaveTags(patientId);
   const toast = useToast();
@@ -48,7 +52,7 @@ export function PatientTags({ patientId }: { patientId: PatientId }) {
   const listId = useId();
 
   const put = (next: readonly string[]) => {
-    save.mutate(next, { onError: () => { toast.show({ tone: "danger", title: "Couldn't save the tags" }); } });
+    save.mutate(next, { onSuccess: (reply) => { setSaved({ key: recordKey, tags: reply.tags }); }, onError: () => { toast.show({ tone: "danger", title: "Couldn't save the tags" }); } });
   };
   const add = () => {
     const tag = text.trim().toLowerCase();
@@ -79,6 +83,7 @@ export function PatientTags({ patientId }: { patientId: PatientId }) {
               list={listId}
               maxLength={40}
               autoFocus
+              disabled={save.isPending}
               value={text}
               onChange={(e) => { setText(e.target.value); }}
               onKeyDown={(e) => {
@@ -94,7 +99,7 @@ export function PatientTags({ patientId }: { patientId: PatientId }) {
             </datalist>
           </>
         ) : (
-          <button type="button" className="p360-tagadd" onClick={() => { setAdding(true); }}>
+          <button type="button" className="p360-tagadd" disabled={save.isPending} onClick={() => { setAdding(true); }}>
             + Tag
           </button>
         )

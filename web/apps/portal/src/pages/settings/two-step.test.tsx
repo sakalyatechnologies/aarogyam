@@ -7,7 +7,8 @@ import { AuthProvider, type EmailCodeAuthClient, type MfaClient, type MfaStatus 
 import { SecondStepGate } from "../../layout/second-step.js";
 import { TwoStepCard } from "./two-step-card.js";
 
-function client(initial: MfaStatus) {
+function client(initial: MfaStatus, failFirst = false) {
+  let failures = failFirst ? 1 : 0;
   let status = initial;
   const verify = vi.fn<MfaClient["verify"]>(() => {
     status = { step: "done", factorId: "f1", addedAt: "2026-11-01T12:00:00Z" };
@@ -18,7 +19,13 @@ function client(initial: MfaStatus) {
     return Promise.resolve({ ok: true as const });
   });
   const mfa: MfaClient = {
-    status: () => Promise.resolve({ ok: true, status }),
+    status: () => {
+      if (failures > 0) {
+        failures -= 1;
+        return Promise.resolve({ ok: false as const, message: "offline" });
+      }
+      return Promise.resolve({ ok: true as const, status });
+    },
     enrol: () => Promise.resolve({ ok: true, enrolment: { factorId: "f1", qrCode: "data:image/svg+xml;utf8,<svg/>", secret: "SECRETKEY" } }),
     verify,
     disable,
@@ -87,6 +94,16 @@ describe("Portal second step", () => {
 
   it("lets a user without a factor straight in", async () => {
     withAuth(client({ step: "enrol" }).auth, <SecondStepGate><p>Portal content</p></SecondStepGate>);
+    expect(await screen.findByText("Portal content")).toBeTruthy();
+  });
+
+  it("fails closed when the check can't be made, and Retry lets them through once it can", async () => {
+    withAuth(client({ step: "enrol" }, true).auth, <SecondStepGate><p>Portal content</p></SecondStepGate>);
+    expect(await screen.findByRole("heading", { name: "Couldn't check your sign-in" })).toBeTruthy();
+    expect(screen.getByText("Check your connection and try again.")).toBeTruthy();
+    expect(screen.queryByText("Portal content")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Portal content")).toBeTruthy();
   });
 });

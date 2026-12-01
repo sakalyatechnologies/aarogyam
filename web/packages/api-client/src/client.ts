@@ -280,6 +280,7 @@ import type {
   SavedMedicineSetList,
   MedicineSetInput,
   SharedPreview,
+  SharedRecords,
   Staff,
   StatusChange,
   StatusChanged,
@@ -906,6 +907,8 @@ export interface ApiClient {
   saveUiPrefs(input: NewUiPrefs, options?: RequestOptions): Promise<ApiResult<UiPrefs>>;
   /** Public: opens a visit summary link. No PIN; an old link locked by wrong PINs stays locked (423). */
   openSharedVisit(token: string, options?: RequestOptions): Promise<ApiResult<VisitSummary>>;
+  /** Public: opens a link to records (chart, X-rays, bills). No PIN; an old link locked by wrong PINs stays locked (423). */
+  openSharedRecords(token: string, options?: RequestOptions): Promise<ApiResult<SharedRecords>>;
 
   /** Clinic host: the clinic's saved medicine sets. Needs `prescriptions.issue` or `clinical.read`. */
   listMedicineSets(options?: RequestOptions): Promise<ApiResult<SavedMedicineSetList>>;

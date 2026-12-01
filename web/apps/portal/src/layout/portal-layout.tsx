@@ -11,6 +11,7 @@ import { centralSignInSetting } from "../env.js";
 import { ClinicProvider, useClinicChoice, useMe, useServices, useSession, type ClinicContextValue } from "../clinic.js";
 import { MOCKUP_BRAND, mockupTheme, mockupVars } from "./mockup-theme.js";
 import { loadMotionFeatures } from "./motion-features.js";
+import { SecondStepGate } from "./second-step.js";
 import { SetupGate } from "../pages/setup/setup-gate.js";
 import { ShellChoice } from "./shell-v2.js";
 
@@ -52,7 +53,11 @@ export function RequireAuth() {
     }
     return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;
   }
-  return <Outlet />;
+  return (
+    <SecondStepGate>
+      <Outlet />
+    </SecondStepGate>
+  );
 }
 
 /**

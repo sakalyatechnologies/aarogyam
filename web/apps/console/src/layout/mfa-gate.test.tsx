@@ -15,6 +15,7 @@ function client(initial: MfaStatus, verify = vi.fn<(factor: string, code: string
       status = { step: "done" };
       return verify(factor, code);
     },
+    disable: () => Promise.resolve({ ok: true }),
   };
   const auth: EmailCodeAuthClient = {
     kind: "email_code",

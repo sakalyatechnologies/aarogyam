@@ -94,9 +94,9 @@ export type OAuthProvider = "google" | "apple";
 /** Where a person stands with the authenticator-app (TOTP) second step. */
 export type MfaStatus =
   /** The session already passed the second step. */
-  | { step: "done" }
+  | { step: "done"; factorId?: string; addedAt?: string }
   /** An authenticator is enrolled: ask for its code. */
-  | { step: "verify"; factorId: string }
+  | { step: "verify"; factorId: string; addedAt?: string }
   /** None enrolled yet: show the QR code. */
   | { step: "enrol" };
 
@@ -116,6 +116,8 @@ export interface MfaClient {
   enrol: () => Promise<MfaResult<{ enrolment: MfaEnrolment }>>;
   /** Checks a 6-digit code for the factor. On success the session is upgraded and its token carries `aal2`. */
   verify: (factorId: string, code: string) => Promise<AuthOutcome>;
+  /** Turns the second step off: checks a current code, then removes the factor. */
+  disable: (factorId: string, code: string) => Promise<AuthOutcome>;
 }
 
 export type AuthClient = DevAuthClient | EmailCodeAuthClient;

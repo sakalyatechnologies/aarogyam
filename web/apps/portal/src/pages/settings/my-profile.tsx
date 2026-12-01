@@ -7,6 +7,7 @@ import { Field, Select, Switch, useToast } from "@sakalya/ui";
 
 import { Initials, MkCard } from "../../components/mk/index.js";
 import { useClinic } from "../../clinic.js";
+import { TwoStepCard } from "./two-step-card.js";
 import { useVisitAlerts } from "../../layout/visit-alerts.js";
 import { useDictationLanguage } from "../../lib/dictation-language.js";
 import { useUiPrefs, useSaveUiPrefs } from "../../queries.js";
@@ -225,6 +226,7 @@ export function MyProfile() {
           </button>
         </div>
       </form>
+      <TwoStepCard />
       <div className="st-me-prefs" role="group" aria-label="On this browser">
       <p className="st-me-prefs-title">On this browser</p>
       <div className="st-me-alerts" style={{ marginTop: 16 }}>

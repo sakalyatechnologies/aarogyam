@@ -1146,3 +1146,5 @@ Attaching and removing need `expenses.write` and `finance.view` (the permissions
 **Rules.** Lowercase, trimmed, 1 to 40 characters, no control characters, at most 10 per patient, duplicates dropped. One `PatientTag` type in the domain crate serves both the patient and the audience filter, so they cannot disagree. A bad tag or too many is `422`; another clinic's patient is `404`.
 
 **Why.** Tags can name a condition, so they are patient data: never logged, never in a URL or a push payload. Changes go through the patients table, so the change history covers them like any edit.
+
+**Optional two-step sign-in for clinic users.** Clinic users may turn on two-step sign-in (an authenticator app) in My profile; the portal asks for the code after sign-in when a verified factor exists, reusing the console's Supabase TOTP flow. The API does not enforce `aal2` for clinic routes (only the console's), and the phone apps do not prompt yet, so it is optional protection, not a policy. Development sign-in has no second step. A required-by-role setting is later.

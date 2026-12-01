@@ -57,7 +57,7 @@ export interface SupabaseAuthApi {
       error: SupabaseError | null;
     }>;
     listFactors(): Promise<{
-      data: { all: { id: string; factor_type: string; status: string }[] } | null;
+      data: { all: { id: string; factor_type: string; status: string; created_at?: string }[] } | null;
       error: SupabaseError | null;
     }>;
     enroll(params: { factorType: "totp"; friendlyName: string }): Promise<{
@@ -310,15 +310,16 @@ export function createSupabaseAuth(api: SupabaseAuthApi, options: SupabaseAuthOp
           if (level.error !== null || level.data === null) {
             return { ok: false, message: MFA_UNAVAILABLE };
           }
-          if (level.data.currentLevel === "aal2") {
-            return { ok: true, status: { step: "done" } };
-          }
           const factors = await api.mfa.listFactors();
           if (factors.error !== null || factors.data === null) {
             return { ok: false, message: MFA_UNAVAILABLE };
           }
           const verified = factors.data.all.find((f) => f.factor_type === "totp" && f.status === "verified");
-          return { ok: true, status: verified === undefined ? { step: "enrol" } : { step: "verify", factorId: verified.id } };
+          const added = verified?.created_at === undefined ? {} : { addedAt: verified.created_at };
+          if (level.data.currentLevel === "aal2") {
+            return { ok: true, status: { step: "done", ...(verified === undefined ? {} : { factorId: verified.id }), ...added } };
+          }
+          return { ok: true, status: verified === undefined ? { step: "enrol" } : { step: "verify", factorId: verified.id, ...added } };
         } catch {
           return { ok: false, message: AUTH_MESSAGES.network };
         }
@@ -351,6 +352,21 @@ export function createSupabaseAuth(api: SupabaseAuthApi, options: SupabaseAuthOp
             return failed("rate_limited", AUTH_MESSAGES.rateLimited);
           }
           return isNetworkFailure(error) ? failed("network", AUTH_MESSAGES.network) : failed("invalid_code", MFA_WRONG_CODE);
+        } catch {
+          return failed("network", AUTH_MESSAGES.network);
+        }
+      },
+      disable: async (factorId, code) => {
+        try {
+          const checked = await api.mfa.challengeAndVerify({ factorId, code });
+          if (checked.error !== null) {
+            if (isRateLimited(checked.error)) {
+              return failed("rate_limited", AUTH_MESSAGES.rateLimited);
+            }
+            return isNetworkFailure(checked.error) ? failed("network", AUTH_MESSAGES.network) : failed("invalid_code", MFA_WRONG_CODE);
+          }
+          const removed = await api.mfa.unenroll({ factorId });
+          return removed.error === null ? { ok: true } : failed("network", MFA_UNAVAILABLE);
         } catch {
           return failed("network", AUTH_MESSAGES.network);
         }

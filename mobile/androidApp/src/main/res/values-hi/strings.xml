@@ -130,4 +130,7 @@
     <string name="rx_alt_for">%1$s के विकल्प</string>
     <string name="rx_alt_loading">विकल्प लोड हो रहे हैं…</string>
     <string name="rx_alt_none">कोई विकल्प नहीं मिला।</string>
+    <string name="mfa_title">अपने ऑथेंटिकेटर ऐप का कोड डालें</string>
+    <string name="mfa_body">इस खाते के लिए दो-चरण साइन-इन चालू है। अपना ऑथेंटिकेटर ऐप खोलें और Aarogyam का 6 अंकों का कोड डालें।</string>
+    <string name="mfa_sign_out">साइन आउट करें</string>
 </resources>

@@ -76,6 +76,7 @@ import com.aarogyam.staff.share.RecordSharesStateHolder
 import com.aarogyam.staff.signin.DeleteAccountHolder
 import com.aarogyam.staff.signin.InviteStateHolder
 import com.aarogyam.staff.signin.RegistrationStateHolder
+import com.aarogyam.staff.signin.SecondFactorStateHolder
 import com.aarogyam.staff.signin.SignInStateHolder
 import com.aarogyam.staff.story.PresentStateHolder
 import com.aarogyam.staff.tasks.MyTasksHolder
@@ -270,6 +271,9 @@ class AppGraph private constructor(
     }
 
     fun signIn(scope: CoroutineScope): SignInStateHolder = SignInStateHolder(sessions, scope)
+
+    /** The authenticator-app code, while the session is `SecondFactorNeeded`. */
+    fun secondFactor(scope: CoroutineScope): SecondFactorStateHolder = SecondFactorStateHolder(sessions, scope)
 
     /** "Delete account": on success this device signs out without telling Supabase (the server revoked every session). */
     fun deleteAccount(scope: CoroutineScope): DeleteAccountHolder =

@@ -86,6 +86,16 @@ private fun Signed(graph: PatientGraph) {
             )
         }
 
+        // The patient app has no authenticator step; a staff account with one turned on can only leave.
+        is SessionState.SecondFactorNeeded -> {
+            SkEmptyState(
+                stringResource(R.string.second_factor_title),
+                stringResource(R.string.second_factor_message),
+                actionLabel = stringResource(R.string.sign_out),
+                onAction = graph::signOut,
+            )
+        }
+
         else -> {
             val signedIn = session is SessionState.SignedIn
             LaunchedEffect(signedIn) { if (signedIn) graph.loadClinics() }

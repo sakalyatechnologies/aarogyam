@@ -113,12 +113,12 @@ final class ThemeTests: XCTestCase {
 final class BuildSettingsTests: XCTestCase {
     func test_reads_the_environment_and_supabase_settings() {
         let config = BuildSettings.config(
-            info: ["AarogyamEnvironment": "Demo", "CFBundleShortVersionString": "0.1.0"],
+            info: ["AarogyamEnvironment": "Demo", "CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "19"],
             secrets: ["SupabaseURL": "https://example.supabase.co", "SupabaseKey": "publishable"],
             debug: true
         )
         XCTAssertEqual(config.environment, .demo)
-        XCTAssertEqual(config.version, "0.1.0")
+        XCTAssertEqual(config.version, "0.1.0-19")
         XCTAssertEqual(config.supabaseUrl, "https://example.supabase.co")
         XCTAssertEqual(config.prodAppHost, "")
     }

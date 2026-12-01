@@ -154,4 +154,7 @@
     <string name="rx_alt_for">Alternatives for %1$s</string>
     <string name="rx_alt_loading">Loading alternatives…</string>
     <string name="rx_alt_none">No alternatives found.</string>
+    <string name="mfa_title">Enter the code from your authenticator app</string>
+    <string name="mfa_body">Two-step sign-in is on for this account. Open your authenticator app and enter the 6-digit code for Aarogyam.</string>
+    <string name="mfa_sign_out">Sign out</string>
 </resources>

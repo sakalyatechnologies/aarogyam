@@ -138,4 +138,6 @@
         <item quantity="one">for %1$d day</item>
         <item quantity="other">for %1$d days</item>
     </plurals>
+    <string name="second_factor_title">Two-step sign-in is on</string>
+    <string name="second_factor_message">This account uses an authenticator app, which the patient app doesn\'t support yet. Sign out and use another account.</string>
 </resources>

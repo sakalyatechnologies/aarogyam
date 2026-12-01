@@ -138,4 +138,6 @@
         <item quantity="one">%1$d दिवसासाठी</item>
         <item quantity="other">%1$d दिवसांसाठी</item>
     </plurals>
+    <string name="second_factor_title">दोन-टप्पी साइन-इन चालू आहे</string>
+    <string name="second_factor_message">हे खाते ऑथेंटिकेटर ॲप वापरते, जे पेशंट ॲपमध्ये अजून नाही. साइन आउट करून दुसरे खाते वापरा.</string>
 </resources>

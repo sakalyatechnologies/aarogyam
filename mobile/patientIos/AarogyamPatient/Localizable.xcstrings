@@ -3267,6 +3267,52 @@
           }
         }
       }
+    },
+    "second_factor.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-step sign-in is on"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "दो-चरण साइन-इन चालू है"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "दोन-टप्पी साइन-इन चालू आहे"
+          }
+        }
+      }
+    },
+    "second_factor.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account uses an authenticator app, which the patient app doesn't support yet. Sign out and use another account."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह खाता ऑथेंटिकेटर ऐप इस्तेमाल करता है, जो पेशेंट ऐप में अभी नहीं है। साइन आउट करके दूसरे खाते से आएँ।"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "हे खाते ऑथेंटिकेटर ॲप वापरते, जे पेशंट ॲपमध्ये अजून नाही. साइन आउट करून दुसरे खाते वापरा."
+          }
+        }
+      }
     }
   }
 }

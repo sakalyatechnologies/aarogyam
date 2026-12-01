@@ -35,10 +35,14 @@ fun testConfig(environment: AppEnvironment = AppEnvironment.Demo): AppConfig =
     AppConfig(environment, version = "0.1.0", debug = true, supabaseUrl = "https://$SUPABASE", supabaseKey = "pk-test")
 
 /** A JWT-shaped access token for [USER_ID]; the signature is not real. */
-fun jwt(marker: String = "a"): String {
+fun jwt(
+    marker: String = "a",
+    aal: String? = null,
+): String {
     val encoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
     val header = encoder.encode("""{"alg":"HS256"}""".encodeToByteArray())
-    val payload = encoder.encode("""{"sub":"$USER_ID","m":"$marker"}""".encodeToByteArray())
+    val level = aal?.let { ""","aal":"$it"""" } ?: ""
+    val payload = encoder.encode("""{"sub":"$USER_ID","m":"$marker"$level}""".encodeToByteArray())
     return "$header.$payload.signature"
 }
 

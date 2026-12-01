@@ -24,7 +24,8 @@ enum BuildSettings {
             }
         return AppConfig(
             environment: environment,
-            version: info["CFBundleShortVersionString"] as? String ?? "0",
+            // `1.0-19`: the build goes in `x-client` too, so the server can require a minimum build.
+            version: "\(info["CFBundleShortVersionString"] as? String ?? "0")-\(info["CFBundleVersion"] as? String ?? "0")",
             debug: debug,
             supabaseUrl: secrets["SupabaseURL"] as? String ?? "",
             supabaseKey: secrets["SupabaseKey"] as? String ?? "",

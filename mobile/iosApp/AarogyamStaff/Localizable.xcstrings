@@ -10353,6 +10353,75 @@
           }
         }
       }
+    },
+    "mfa.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the code from your authenticator app"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अपने ऑथेंटिकेटर ऐप का कोड डालें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "तुमच्या ऑथेंटिकेटर ॲपमधील कोड टाका"
+          }
+        }
+      }
+    },
+    "mfa.body": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two-step sign-in is on for this account. Open your authenticator app and enter the 6-digit code for Aarogyam."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इस खाते के लिए दो-चरण साइन-इन चालू है। अपना ऑथेंटिकेटर ऐप खोलें और Aarogyam का 6 अंकों का कोड डालें।"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "या खात्यासाठी दोन-टप्पी साइन-इन चालू आहे. तुमचे ऑथेंटिकेटर ॲप उघडा आणि Aarogyam चा 6 अंकी कोड टाका."
+          }
+        }
+      }
+    },
+    "mfa.sign_out": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "साइन आउट करें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "साइन आउट करा"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

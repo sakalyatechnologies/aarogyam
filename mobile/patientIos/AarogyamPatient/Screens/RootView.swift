@@ -47,6 +47,14 @@ struct RootView: View {
             .safeAreaInset(edge: .bottom) { DevSignInPanel(graph: graph) }
             #endif
             .id("sign-in")
+        case .secondFactorNeeded:
+            // The patient app has no authenticator step; a staff account with one turned on can only leave.
+            SkEmptyState(
+                String(localized: "second_factor.title"),
+                message: String(localized: "second_factor.message"),
+                actionTitle: String(localized: "sign_out"),
+                action: graph.signOut
+            )
         case .signedIn:
             if let me = app.me {
                 if me.clinics.isEmpty {

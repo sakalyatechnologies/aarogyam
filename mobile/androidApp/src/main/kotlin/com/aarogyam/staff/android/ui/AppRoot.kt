@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.flowOf
 
 private object Routes {
     const val SIGN_IN = "sign-in"
+    const val SECOND_FACTOR = "second-factor"
     const val INVITE = "invite"
     const val CLINICS = "clinics"
     const val MAIN = "main"
@@ -119,6 +120,7 @@ private fun Signed(
             else -> {
                 val target =
                     when {
+                        session is SessionState.SecondFactorNeeded -> Routes.SECOND_FACTOR
                         session !is SessionState.SignedIn -> Routes.SIGN_IN
                         invite != null -> Routes.INVITE
                         clinic == null -> Routes.CLINICS
@@ -135,6 +137,7 @@ private fun Signed(
                     }
                 }
                 NavHost(nav, startDestination = target) {
+                    composable(Routes.SECOND_FACTOR) { SecondFactorScreen(graph) }
                     composable(Routes.SIGN_IN) {
                         LaunchedEffect(Unit) { chose = false }
                         Box(Modifier.fillMaxSize()) {

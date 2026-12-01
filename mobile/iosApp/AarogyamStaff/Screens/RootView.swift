@@ -104,6 +104,11 @@ struct RootView: View {
             .safeAreaInset(edge: .bottom) { DevSignInPanel(graph: graph) }
             #endif
             .id("sign-in")
+        case .secondFactorNeeded:
+            ScreenHost(make: { graph.secondFactor(screen: $0) }, state: { $0.state }) { holder, state in
+                SecondFactorView(holder: holder, state: state, onSignOut: graph.signOut)
+            }
+            .id("second-factor")
         case .signedIn:
             if let link = app.pendingInvite {
                 RoutesA.joinInvite(graph: graph, link: link) { app.pendingInvite = nil }.id("invite")

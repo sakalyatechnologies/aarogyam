@@ -36,6 +36,7 @@ import com.aarogyam.staff.share.RecordSharesStateHolder
 import com.aarogyam.staff.signin.DeleteAccountHolder
 import com.aarogyam.staff.signin.InviteStateHolder
 import com.aarogyam.staff.signin.RegistrationStateHolder
+import com.aarogyam.staff.signin.SecondFactorStateHolder
 import com.aarogyam.staff.signin.SignInStateHolder
 import com.aarogyam.staff.team.BadgesStateHolder
 import com.aarogyam.staff.team.ChatListStateHolder
@@ -97,6 +98,8 @@ class ScreenScope {
 
 /** The sign-in state holder, living as long as [screen]. */
 fun AppGraph.signIn(screen: ScreenScope): SignInStateHolder = signIn(screen.scope)
+
+fun AppGraph.secondFactor(screen: ScreenScope): SecondFactorStateHolder = secondFactor(screen.scope)
 
 /** The account-deletion state holder, living as long as [screen]. */
 fun AppGraph.deleteAccount(screen: ScreenScope): DeleteAccountHolder = deleteAccount(screen.scope)

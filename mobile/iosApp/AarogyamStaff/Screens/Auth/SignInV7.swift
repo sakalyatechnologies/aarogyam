@@ -103,7 +103,7 @@ struct SignInV7Screen: View {
 }
 
 /// The lock's blob: the brand gradient, slowly morphing.
-private struct SignInBlob: View {
+struct SignInBlob: View {
     @Environment(\.skTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

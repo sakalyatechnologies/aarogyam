@@ -52,7 +52,7 @@ class AarogyamApp : Application() {
         val config =
             AppConfig(
                 environment = AppEnvironment.valueOf(BuildConfig.ENVIRONMENT),
-                version = BuildConfig.VERSION_NAME,
+                version = "${BuildConfig.VERSION_NAME}-${BuildConfig.VERSION_CODE}",
                 debug = BuildConfig.DEBUG,
                 supabaseUrl = BuildConfig.SUPABASE_URL,
                 supabaseKey = BuildConfig.SUPABASE_KEY,

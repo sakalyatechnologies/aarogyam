@@ -37826,7 +37826,9 @@
           "recall",
           "low_stock",
           "lab_due",
-          "quiet_hours"
+          "quiet_hours",
+          "promo_per_patient_per_week",
+          "promo_daily_cap"
         ],
         "properties": {
           "follow_up_booking": {
@@ -37844,6 +37846,18 @@
           "low_stock": {
             "type": "boolean",
             "description": "Show low stock on Today (default on)."
+          },
+          "promo_daily_cap": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Most promotional messages the clinic sends per UTC day (0 to 2000, default 200); the\nrest go on later days.",
+            "minimum": 0
+          },
+          "promo_per_patient_per_week": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Most promotional messages one patient gets in 7 days (0 to 14, default 2; 0 sends none).",
+            "minimum": 0
           },
           "quiet_hours": {
             "$ref": "#/components/schemas/QuietHoursView",
@@ -37910,6 +37924,24 @@
               "null"
             ],
             "description": "Low stock on Today."
+          },
+          "promo_daily_cap": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Most promotional messages the clinic sends per UTC day, 0 to 2000.",
+            "minimum": 0
+          },
+          "promo_per_patient_per_week": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Most promotional messages one patient gets in 7 days, 0 to 14.",
+            "minimum": 0
           },
           "quiet_hours": {
             "oneOf": [

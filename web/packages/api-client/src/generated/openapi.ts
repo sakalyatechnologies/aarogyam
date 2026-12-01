@@ -13384,6 +13384,17 @@ export interface components {
             lab_updates?: boolean;
             /** @description Show low stock on Today (default on). */
             low_stock: boolean;
+            /**
+             * Format: int32
+             * @description Most promotional messages the clinic sends per UTC day (0 to 2000, default 200); the
+             *     rest go on later days.
+             */
+            promo_daily_cap: number;
+            /**
+             * Format: int32
+             * @description Most promotional messages one patient gets in 7 days (0 to 14, default 2; 0 sends none).
+             */
+            promo_per_patient_per_week: number;
             /** @description Quiet hours for reminders and offers. */
             quiet_hours: components["schemas"]["QuietHoursView"];
             /** @description Tell staff when a patient's follow-up falls due (default on). */
@@ -13411,6 +13422,16 @@ export interface components {
             lab_updates?: boolean | null;
             /** @description Low stock on Today. */
             low_stock?: boolean | null;
+            /**
+             * Format: int32
+             * @description Most promotional messages the clinic sends per UTC day, 0 to 2000.
+             */
+            promo_daily_cap?: number | null;
+            /**
+             * Format: int32
+             * @description Most promotional messages one patient gets in 7 days, 0 to 14.
+             */
+            promo_per_patient_per_week?: number | null;
             quiet_hours?: components["schemas"]["QuietHoursChangesBody"] | null;
             /** @description Follow-up alerts to staff. */
             recall?: boolean | null;

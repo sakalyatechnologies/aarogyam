@@ -515,7 +515,9 @@ async fn notification_switches_have_defaults_validation_and_keep_other_keys() {
             "follow_up_booking": false,
             "thanks": true,
             "lab_updates": false,
-            "quiet_hours": { "enabled": true, "start": "21:00", "end": "09:00" }
+            "quiet_hours": { "enabled": true, "start": "21:00", "end": "09:00" },
+            "promo_per_patient_per_week": 2,
+            "promo_daily_cap": 200
         })
     );
     // settings.manage only.
@@ -595,6 +597,45 @@ async fn notification_switches_have_defaults_validation_and_keep_other_keys() {
     assert_eq!(beta["quiet_hours"]["start"], "21:00");
     let (status, _) = call(&app, ALPHA, BETA_OWNER, Method::GET, NOTIFICATIONS, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn offer_caps_change_read_back_and_refuse_out_of_range() {
+    let app = TestApp::start().await;
+    // The two offer caps change, read back, and refuse out-of-range values naming the field.
+    let capped = switches(
+        &app,
+        json!({ "promo_per_patient_per_week": 0, "promo_daily_cap": 2000 }),
+    )
+    .await;
+    assert_eq!(capped["promo_per_patient_per_week"], 0);
+    assert_eq!(capped["promo_daily_cap"], 2000);
+    let got = ok(&app, Method::GET, NOTIFICATIONS, None).await;
+    assert_eq!(got["promo_daily_cap"], 2000);
+    for (body, field) in [
+        (
+            json!({ "promo_per_patient_per_week": 15 }),
+            "promo_per_patient_per_week",
+        ),
+        (json!({ "promo_daily_cap": 2001 }), "promo_daily_cap"),
+        (json!({ "promo_daily_cap": 70000 }), "promo_daily_cap"),
+    ] {
+        let (status, error) = call(
+            &app,
+            ALPHA,
+            ALPHA_OWNER,
+            Method::PATCH,
+            NOTIFICATIONS,
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+        assert!(error.to_string().contains(field), "{field}: {error}");
+    }
+    let got = ok(&app, Method::GET, NOTIFICATIONS, None).await;
+    assert_eq!(got["promo_daily_cap"], 2000);
     app.finish().await;
 }
 

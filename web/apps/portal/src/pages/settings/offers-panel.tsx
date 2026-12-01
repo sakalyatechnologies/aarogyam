@@ -5,7 +5,7 @@ import { apiErrorOf, paise, unwrap, type OfferSettings } from "@aarogyam/api-cli
 import { ApiErrorNotice } from "@aarogyam/app-kit";
 import { Field, Select, TextInput, useToast } from "@sakalya/ui";
 
-import { useRoles } from "../../queries.js";
+import { useNotificationSettings, useRoles, useUpdateNotificationSettings } from "../../queries.js";
 import { MkCard, Toggle } from "../../components/mk/index.js";
 import { SkeletonRows } from "../../components/skeleton-rows.js";
 import { useClinic } from "../../clinic.js";
@@ -44,6 +44,86 @@ function NumberField({ label, hint, unit, value, onValue }: { label: string; hin
             setLastShown(unit === "percent" || unit === "rupees" ? stored / 100 : stored);
             onValue(stored);
           }
+        }}
+      />
+    </Field>
+  );
+}
+
+/** Settings, "Offers" → "Sending limits": how many promotional messages one patient and the clinic get, saved when the box loses focus. */
+function SendingLimits() {
+  const settings = useNotificationSettings();
+  const update = useUpdateNotificationSettings();
+  const toast = useToast();
+  const [problem, setProblem] = useState<string>();
+  if (settings.data === undefined) {
+    return (
+      <MkCard title="Sending limits" hint="How many offers go out">
+        {settings.isError ? <ApiErrorNotice title="Couldn't load sending limits" error={settings.error} onRetry={() => void settings.refetch()} /> : <SkeletonRows count={2} label="Loading sending limits" />}
+      </MkCard>
+    );
+  }
+  const current = settings.data;
+  const field = (label: string, hint: string, key: "promo_per_patient_per_week" | "promo_daily_cap", max: number) => (
+    <LimitField
+      label={label}
+      hint={hint}
+      value={current[key]}
+      onCommit={(next) => {
+        if (!Number.isInteger(next) || next < 0 || next > max) {
+          setProblem(`Enter a whole number from 0 to ${String(max)}.`);
+          return;
+        }
+        setProblem(undefined);
+        update.mutate(
+          { [key]: next },
+          {
+            onSuccess: () => {
+              toast.show({ title: "Sending limits saved", tone: "success" });
+            },
+            onError: (thrown) => {
+              const message = apiErrorOf(thrown)?.message ?? "Couldn't save that. Please try again.";
+              setProblem(message);
+              toast.show({ title: message, tone: "danger" });
+            },
+          },
+        );
+      }}
+    />
+  );
+  return (
+    <MkCard title="Sending limits" hint="Offers only. Reminders and visit messages are not limited.">
+      {field("Most offers one patient gets in a week", "0 sends no offers to patients", "promo_per_patient_per_week", 14)}
+      {field("Most offers the clinic sends in a day (the rest go the next day)", "Up to 2000", "promo_daily_cap", 2000)}
+      {problem === undefined ? null : (
+        <p role="alert" className="mk-hint" style={{ color: "var(--red)" }}>
+          Not saved. {problem}
+        </p>
+      )}
+    </MkCard>
+  );
+}
+
+function LimitField({ label, hint, value, onCommit }: { label: string; hint: string; value: number; onCommit: (next: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [lastValue, setLastValue] = useState(value);
+  if (lastValue !== value) {
+    setLastValue(value);
+    setText(String(value));
+  }
+  return (
+    <Field label={label} hint={hint}>
+      <TextInput
+        type="number"
+        inputMode="numeric"
+        min={0}
+        value={text}
+        onChange={(event) => {
+          setText(event.target.value);
+        }}
+        onBlur={() => {
+          if (text.trim() !== "" && Number(text) === value) return;
+          onCommit(text.trim() === "" ? Number.NaN : Number(text));
         }}
       />
     </Field>
@@ -171,6 +251,7 @@ function OffersForm({ saved, queryKey }: { saved: OfferSettings; queryKey: reado
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   return (
     <div className="st-two">
+      <SendingLimits />
       <MkCard title="Patient offer" hint="The one-tap offer on the Done screen">
         <SwitchRow title="Doctors can give an offer" text="Shows the offer chip after a visit" checked={offer.enabled} onChange={(v) => { setDraft({ ...draft, patient_offer: { ...offer, enabled: v } }); }} />
         <Field label="Type">

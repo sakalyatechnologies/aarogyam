@@ -465,6 +465,9 @@ export const notificationSettings = z.object({
   // Older servers leave it out: off.
   lab_updates: z.boolean().default(false),
   quiet_hours: quietHours,
+  // Older servers leave the offer caps out: the defaults.
+  promo_per_patient_per_week: z.number().int().default(2),
+  promo_daily_cap: z.number().int().default(200),
 }) satisfies z.ZodType<C.NotificationSettings>;
 export type NotificationSettings = z.output<typeof notificationSettings>;
 

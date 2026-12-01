@@ -20,6 +20,12 @@ pub enum PrefsError {
     /// Quiet hours that start and end at the same time cover nothing.
     #[error("must differ from the start; switch quiet hours off instead")]
     QuietSame,
+    /// The weekly cap per patient is above 14.
+    #[error("must be from 0 to 14")]
+    PromoPerPatientPerWeek,
+    /// The daily cap per clinic is above 2000.
+    #[error("must be from 0 to 2000")]
+    PromoDailyCap,
 }
 
 impl PrefsError {
@@ -29,6 +35,8 @@ impl PrefsError {
         match self {
             Self::QuietStart | Self::QuietSame => "quiet_hours.start",
             Self::QuietEnd => "quiet_hours.end",
+            Self::PromoPerPatientPerWeek => "promo_per_patient_per_week",
+            Self::PromoDailyCap => "promo_daily_cap",
         }
     }
 }
@@ -88,7 +96,17 @@ pub struct NotificationPrefs {
     pub lab_updates: bool,
     /// Quiet hours for reminders and offers.
     pub quiet_hours: QuietHours,
+    /// Most promotional messages one patient gets in 7 days, 0 to 14 (default 2); 0 sends none.
+    pub promo_per_patient_per_week: u8,
+    /// Most promotional messages a clinic sends per UTC day, 0 to 2000 (default 200); the rest
+    /// go on later days.
+    pub promo_daily_cap: u16,
 }
+
+/// Highest weekly cap per patient.
+pub const PROMO_WEEK_MAX: u32 = 14;
+/// Highest daily cap per clinic.
+pub const PROMO_DAILY_MAX: u32 = 2000;
 
 impl Default for NotificationPrefs {
     fn default() -> Self {
@@ -105,6 +123,8 @@ impl Default for NotificationPrefs {
             thanks: true,
             lab_updates: false,
             quiet_hours: QuietHours::default(),
+            promo_per_patient_per_week: 2,
+            promo_daily_cap: 200,
         }
     }
 }
@@ -147,6 +167,10 @@ pub struct NotificationChanges {
     pub lab_updates: Option<bool>,
     /// Quiet hours.
     pub quiet_hours: Option<QuietHoursChanges>,
+    /// Weekly cap per patient, 0 to 14.
+    pub promo_per_patient_per_week: Option<u32>,
+    /// Daily cap per clinic, 0 to 2000.
+    pub promo_daily_cap: Option<u32>,
 }
 
 const HHMM: &[time::format_description::BorrowedFormatItem<'static>] =
@@ -164,6 +188,14 @@ fn parse_time(text: &str, error: PrefsError) -> Result<Time, PrefsError> {
 
 fn flag(object: &Value, key: &str, default: bool) -> bool {
     object.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+fn capped(object: &Value, key: &str, max: u32) -> Option<u32> {
+    object
+        .get(key)
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n <= max)
 }
 
 impl NotificationPrefs {
@@ -196,6 +228,16 @@ impl NotificationPrefs {
                 start: time_of("start", defaults.quiet_hours.start),
                 end: time_of("end", defaults.quiet_hours.end),
             },
+            promo_per_patient_per_week: capped(
+                stored,
+                "promo_per_patient_per_week",
+                PROMO_WEEK_MAX,
+            )
+            .and_then(|n| u8::try_from(n).ok())
+            .unwrap_or(defaults.promo_per_patient_per_week),
+            promo_daily_cap: capped(stored, "promo_daily_cap", PROMO_DAILY_MAX)
+                .and_then(|n| u16::try_from(n).ok())
+                .unwrap_or(defaults.promo_daily_cap),
         }
     }
 
@@ -216,6 +258,18 @@ impl NotificationPrefs {
             if next.quiet_hours.enabled && next.quiet_hours.start == next.quiet_hours.end {
                 return Err(PrefsError::QuietSame);
             }
+        }
+        if let Some(week) = changes.promo_per_patient_per_week {
+            next.promo_per_patient_per_week = u8::try_from(week)
+                .ok()
+                .filter(|n| u32::from(*n) <= PROMO_WEEK_MAX)
+                .ok_or(PrefsError::PromoPerPatientPerWeek)?;
+        }
+        if let Some(daily) = changes.promo_daily_cap {
+            next.promo_daily_cap = u16::try_from(daily)
+                .ok()
+                .filter(|n| u32::from(*n) <= PROMO_DAILY_MAX)
+                .ok_or(PrefsError::PromoDailyCap)?;
         }
         next.reminder_24h = changes.reminder_24h.unwrap_or(next.reminder_24h);
         next.reminder_2h = changes.reminder_2h.unwrap_or(next.reminder_2h);
@@ -260,6 +314,14 @@ impl NotificationPrefs {
                     "start": hhmm(self.quiet_hours.start),
                     "end": hhmm(self.quiet_hours.end),
                 }),
+            );
+            map.insert(
+                "promo_per_patient_per_week".to_owned(),
+                Value::from(self.promo_per_patient_per_week),
+            );
+            map.insert(
+                "promo_daily_cap".to_owned(),
+                Value::from(self.promo_daily_cap),
             );
         }
     }
@@ -306,6 +368,39 @@ mod tests {
         assert_eq!(stored["quiet_hours"]["start"], "22:00");
         assert_eq!(stored["quiet_hours"]["end"], "08:30");
         assert_eq!(stored["quiet_hours"]["enabled"], true);
+    }
+
+    #[test]
+    fn promo_caps_default_validate_and_tolerate_junk() {
+        let prefs = NotificationPrefs::from_stored(&json!({ "promo_daily_cap": "x" }));
+        assert_eq!(
+            (prefs.promo_per_patient_per_week, prefs.promo_daily_cap),
+            (2, 200)
+        );
+        let mut prefs = prefs;
+        let set = |week, daily| NotificationChanges {
+            promo_per_patient_per_week: week,
+            promo_daily_cap: daily,
+            ..Default::default()
+        };
+        assert!(prefs.apply(&set(Some(0), Some(2000))).is_ok());
+        assert_eq!(
+            (prefs.promo_per_patient_per_week, prefs.promo_daily_cap),
+            (0, 2000)
+        );
+        assert_eq!(
+            prefs.apply(&set(Some(15), None)),
+            Err(PrefsError::PromoPerPatientPerWeek)
+        );
+        assert_eq!(
+            prefs.apply(&set(None, Some(2001))),
+            Err(PrefsError::PromoDailyCap)
+        );
+        assert_eq!(
+            prefs.apply(&set(None, Some(70_000))),
+            Err(PrefsError::PromoDailyCap)
+        );
+        assert_eq!(prefs.promo_daily_cap, 2000);
     }
 
     #[test]

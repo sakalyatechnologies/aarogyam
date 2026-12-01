@@ -115,6 +115,8 @@ describe("notification switches", () => {
       thanks: true,
       lab_updates: false,
       quiet_hours: { enabled: true, start: "21:00", end: "09:00" },
+      promo_per_patient_per_week: 2,
+      promo_daily_cap: 200,
     });
     const changed = value(await asha.updateNotificationSettings({ receipts: true, quiet_hours: { start: "22:30" } }));
     expect([changed.receipts, changed.reminder_24h, changed.quiet_hours]).toEqual([true, true, { enabled: true, start: "22:30", end: "09:00" }]);

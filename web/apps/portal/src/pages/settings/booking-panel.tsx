@@ -31,7 +31,7 @@ export function BookingPanel() {
   );
 }
 
-type Switch = Exclude<keyof NotificationSettings, "quiet_hours">;
+type Switch = Exclude<keyof NotificationSettings, "quiet_hours" | "promo_per_patient_per_week" | "promo_daily_cap">;
 
 const PATIENT_SWITCHES: [Switch, string, string][] = [
   ["welcome", "Welcome message", "Sent when a new patient registers, with the wait time"],

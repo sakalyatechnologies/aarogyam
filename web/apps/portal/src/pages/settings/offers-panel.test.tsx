@@ -94,4 +94,22 @@ describe("Settings → Offers", () => {
       expect((await saved(backend)).caps.by_role).toHaveLength(0);
     });
   });
+
+  it("saves the sending limits when a box loses focus", async () => {
+    const user = userEvent.setup();
+    const backend = fakeApi();
+    renderPortal("/settings?tab=offers", { as: PEOPLE.asha, backend });
+    const week = await screen.findByLabelText("Most offers one patient gets in a week");
+    await user.clear(week);
+    await user.type(week, "3");
+    await user.tab();
+    await screen.findByText("Sending limits saved");
+    const api = backend.client({ host: "sunrise.localtest.me", getToken: () => fakeTokenFor({ id: PEOPLE.asha }), now: () => NOW });
+    expect((await unwrap(api.getNotificationSettings())).promo_per_patient_per_week).toBe(3);
+    const daily = screen.getByLabelText(/^Most offers the clinic sends in a day/);
+    await user.clear(daily);
+    await user.type(daily, "5000");
+    await user.tab();
+    await screen.findByText(/Enter a whole number from 0 to 2000/);
+  });
 });

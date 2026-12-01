@@ -553,6 +553,11 @@ pub struct NotificationSettings {
     pub lab_updates: bool,
     /// Quiet hours for reminders and offers.
     pub quiet_hours: QuietHoursView,
+    /// Most promotional messages one patient gets in 7 days (0 to 14, default 2; 0 sends none).
+    pub promo_per_patient_per_week: u8,
+    /// Most promotional messages the clinic sends per UTC day (0 to 2000, default 200); the
+    /// rest go on later days.
+    pub promo_daily_cap: u16,
 }
 
 impl From<NotificationPrefs> for NotificationSettings {
@@ -574,6 +579,8 @@ impl From<NotificationPrefs> for NotificationSettings {
                 start: hhmm(prefs.quiet_hours.start),
                 end: hhmm(prefs.quiet_hours.end),
             },
+            promo_per_patient_per_week: prefs.promo_per_patient_per_week,
+            promo_daily_cap: prefs.promo_daily_cap,
         }
     }
 }
@@ -616,6 +623,10 @@ pub struct NotificationSettingsChanges {
     pub lab_updates: Option<bool>,
     /// Quiet hours.
     pub quiet_hours: Option<QuietHoursChangesBody>,
+    /// Most promotional messages one patient gets in 7 days, 0 to 14.
+    pub promo_per_patient_per_week: Option<u32>,
+    /// Most promotional messages the clinic sends per UTC day, 0 to 2000.
+    pub promo_daily_cap: Option<u32>,
 }
 
 /// The clinic's notification switches and quiet hours.
@@ -678,6 +689,8 @@ pub(crate) async fn update_notifications(
             start: quiet.start,
             end: quiet.end,
         }),
+        promo_per_patient_per_week: body.promo_per_patient_per_week,
+        promo_daily_cap: body.promo_daily_cap,
     };
     let prefs =
         app::update_notification_prefs(state.db(), &request.actor, request.request_id, changes)

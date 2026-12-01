@@ -11962,6 +11962,8 @@ const NOTIFICATION_DEFAULTS: C.NotificationSettings = {
   thanks: true,
   lab_updates: false,
   quiet_hours: { enabled: true, start: "21:00", end: "09:00" },
+  promo_per_patient_per_week: 2,
+  promo_daily_cap: 200,
 };
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -11976,6 +11978,15 @@ function applyNotificationChanges(clinic: FakeClinic, changes: C.NotificationSet
   for (const key of ["reminder_24h", "reminder_2h", "receipts", "recall", "low_stock", "lab_due", "welcome", "visit_summary", "follow_up_booking", "thanks", "lab_updates"] as const) {
     const value = changes[key];
     if (value != null) {
+      next[key] = value;
+    }
+  }
+  for (const [key, max] of [["promo_per_patient_per_week", 14], ["promo_daily_cap", 2000]] as const) {
+    const value = changes[key];
+    if (value != null) {
+      if (!Number.isInteger(value) || value < 0 || value > max) {
+        return invalid(key, `must be from 0 to ${String(max)}`);
+      }
       next[key] = value;
     }
   }

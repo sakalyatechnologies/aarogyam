@@ -152,7 +152,7 @@ Newest first. Change a decision by adding an entry that supersedes it.
 
 **Why.** The plan's T5: clinics want recall and festival offers, and the review replaced two-person approval with the count token, caps and the kill switch.
 
-**Not done.** The portal composer, cost shown before sending (WhatsApp marketing is about 88 paise), a settings screen for the caps, tag management, a keyed count token, WhatsApp campaigns until a `promo.offer` template is approved at Meta, and a delivery report beyond the counts.
+**Not done.** The portal composer, cost shown before sending (WhatsApp marketing is about 88 paise), ~~a settings screen for the caps~~ (done 30 Nov 2026), tag management, a keyed count token, WhatsApp campaigns until a `promo.offer` template is approved at Meta, and a delivery report beyond the counts.
 
 ## 2026-10-09: WhatsApp channel and message templates
 

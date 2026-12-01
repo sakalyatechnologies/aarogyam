@@ -56,10 +56,12 @@ Very important for onboarding: many clinics keep **paper case sheets**; others h
 
 ## Contacting patients (6 Oct 2026)
 **Status (9 Oct): messaging core built, backend only** (decisions.md, "Patient messaging core"): the `messages` queue with send-time consent, opt-out and quiet-hour checks, the daily email budget, `POST /messages` (1 to 50 patients, `care.note`, `reminder.follow_up`, `promo.offer`), the patient's message list, contact preferences, one-click unsubscribe, Resend's webhook, and appointment reminders a day before. Still to build: the portal composer and Patient 360 list, ~~a portal page for the unsubscribe link in the email body~~ (done 17 Nov: `/unsubscribe#<token>`), a settings field for quiet hours (stored in `org_settings.notifications`), WhatsApp (T4) and campaigns (T5), and deploying `ARO_EMAIL__RESEND_WEBHOOK_SECRET` and `ARO_EMAIL__DAILY_BUDGET`.
+  **Update (30 Nov 2026):** the portal composer and Patient 360 list (`messages/v2/offer-panel.tsx`, `patients-tab.tsx`) and the quiet-hours setting (Settings, Booking & notifications) are built. Still open: WhatsApp sending (Meta credentials) and deploying the Resend webhook secret.
 - From a patient (web and mobile): **Call** (phone dialler) and **WhatsApp** (opens a chat with the patient's number), logged on the patient's timeline without message content.
 - **Templates:** appointment reminder, follow-up, birthday, festivals and new year, plus **custom** text; placeholders (name, clinic, date) filled safely.
 - **Campaigns:** choose all, active, or filtered patients (last visit, treatment, age, birthday month) and send an offer, camp or greeting; opt-out honoured, quiet hours, preview and count before sending, delivery report.
   **Status (10 Oct): built, backend only** (decisions.md, "Campaigns"): audiences (all active, last visit, birthday month, age band, sex, tag; no balance or treatment filters), a count-only preview with a count token, scheduling, batched fan-out, per-patient and per-clinic caps, a kill switch, counts by skip reason, test-send, owner-only `campaigns.manage`. Still to build: the portal composer and audience builder, cost shown before sending, ~~a settings screen for the caps~~ (done 30 Nov 2026), tag management, a keyed token, WhatsApp campaigns once Meta approves a `promo.offer` template.
+  **Update (30 Nov 2026):** the composer and audience builder (`messages/v2/offer-panel.tsx`) and the caps screen (Settings, Offers, "Sending limits") are built. Still open: cost before sending, tag management, a keyed count token, WhatsApp campaigns (Meta template).
 - **Design notes:** WhatsApp Business API (Meta-approved templates for outbound) and SMS via the notification service and outbox (AGENTS.md rule 10, never direct from handlers); consent and opt-out stored per patient (DPDP); campaigns need a permission, rate limits and an audit; costs per message shown before sending.
 
 - Built 28 Nov 2026: staff link an unmatched WhatsApp thread to a patient (`POST /patient-threads/{id}/patient`, "Link to patient" in the Inbox); only when unmatched, never overwritten.
@@ -74,6 +76,7 @@ Phones (28 Nov 2026): the staff apps have the chat list and threads (notices, ph
 
 ## Clinic notifications for online bookings (8 Oct 2026, important)
 **Status (8 Oct): backend built, UI pending.** Notifications written with the booking or patient cancellation, per-person read state and "handled by", scopes, the feed, count, read and inbox API, reminder then owner escalation in the outbox job, and `reminder_minutes` next to `auto_confirm` (docs/decisions.md, "Clinic notifications, reminders and escalation"). Waiting: the portal bell and list, Today's unhandled list, the staff app list, push (credentials), and real clinic opening hours for the job.
+  **Update (30 Nov 2026):** the portal bell and list (`layout/notifications.tsx`) and Today's requested list are built. Still open: push (credentials).
 
 Founder testing: a patient booked online from the clinic website and the booking appeared on the calendar, but nobody at the clinic was told. The bell in the top bar is a placeholder; it always says "You're all caught up".
 
@@ -105,6 +108,7 @@ Founder testing: a patient booked online from the clinic website and the booking
 - **Appointment window:** reason, visit kind and length are editable in its Change panel (16 Nov 2026), saved with the time, doctor and chair in one request ("Save changes" when only the details change); its fields line up. Still open:
   - the patient's phone shows, masked until "Show phone" (patients.contact); email not shown
 - **Online sign-ups:** backend built 8 Oct 2026 (`POST /appointments/{id}/check-in`, `registration_incomplete`, `GET /patient-duplicates`, merge and dismiss; `decisions.md`, "Online sign-ups"). Still to build: the portal check-in form at Mark arrived and the duplicates screen.
+  **Update (30 Nov 2026):** the check-in form (`components/check-in.tsx`) and the duplicates screen (`pages/patients/duplicates-page.tsx`) are built.
 - **Appointment edits:** backend already edits chair alone, reason, kind and length (tests 8 Oct 2026); the portal must send the chair with every save, not only Move appointment.
 - **Date and time fields:** the shared `sakalya-web` date field is the browser default (US order, no shortcuts) and time is typed as text. Build a proper date picker and slot-based time picker there, then use it everywhere.
 
@@ -249,7 +253,7 @@ The staff apps build these screens fully but show "Preview: needs server support
 - ~~Admin chair time~~: done 27 Nov 2026 (`admin` appointment kind, 0764).
 - After each deploy: send an email to a synthetic patient on the demo clinic and a lab reminder to a test contact.
 - Credentials still to set: WhatsApp (Meta account, `ARO_WHATSAPP__*`), the Resend webhook secret, Firebase/APNs for push.
-- Owner invitation from the console: show delivery status and the failure reason, add "Resend invite"; check the Resend sender domain is verified.
+- ~~Owner invitation from the console: show delivery status and the failure reason, add "Resend invite"~~ (built: `console/src/pages/clinics/clinic-detail-page.tsx`); check the Resend sender domain is verified.
 
 ## Portal v2 from the Lovable mockup (10 Oct 2026, planning)
 Port the look of `aarogyam-st` (Lovable) into the portal behind a "New look" switch; keep our data layer, routes and permission checks. Order: shell with expandable icon rail, Today (studio widgets, date picker that loads that day's queue and completed list), Settings (adopt its tabs; keep our website designer and letterhead; add its site templates), then the other tabs. Backend asks: per-user studio layout, edit own name and phone, booking auto-confirm and default visit length, notification switches, chair-occupancy heatmap, chair room and paused flag, GST on price items, chat clinic channel and attachments.

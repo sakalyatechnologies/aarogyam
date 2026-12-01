@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { z } from "zod";
 
 import { apiErrorOf, patientId, type PatientChanges, type PatientId, type Patient, type Sex } from "@aarogyam/api-client";
-import { ApiErrorNotice, useDocumentTitle } from "@aarogyam/app-kit";
+import { ApiErrorNotice, useDocumentTitle, tidyNameCase } from "@aarogyam/app-kit";
 import { Button, DateInput, Field, FormActions, PhoneInput, RadioGroup, Select, TextInput, useToast } from "@sakalya/ui";
 import { MkCard, Empty, PageHeader } from "../../components/mk/index.js";
 
@@ -186,7 +186,15 @@ function EditPatientForm({ id, patient, canEditContact }: { id: PatientId; patie
       <MkCard className="max-w-2xl">
         <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-5">
           <Field label="Full name" error={errors.fullName?.message} required>
-            <TextInput autoComplete="off" {...form.register("fullName")} />
+            <TextInput
+          autoComplete="off"
+          {...form.register("fullName", {
+            onBlur: (event: { target: { value: string } }) => {
+              const tidy = tidyNameCase(event.target.value);
+              if (tidy !== event.target.value) form.setValue("fullName", tidy, { shouldDirty: true });
+            },
+          })}
+        />
           </Field>
           <Controller
             control={form.control}

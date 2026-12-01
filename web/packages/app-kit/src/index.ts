@@ -11,6 +11,7 @@ export {
   formatRelative,
   formatRupees,
   formatTime,
+  tidyNameCase,
 } from "./format.js";
 export { createQueryClient, type QueryClientOptions } from "./query-client.js";
 export { RouterLinks, renderRouterLink } from "./router-links.js";

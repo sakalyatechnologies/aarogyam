@@ -1,4 +1,5 @@
 import type { Sex } from "@aarogyam/api-client";
+import { tidyNameCase } from "@aarogyam/app-kit";
 import { Field, TextInput } from "@sakalya/ui";
 
 import { EMPTY_PIN, PinCodeFields, useClinicPinLookup, type PinValue } from "../../components/pin-code-fields.js";
@@ -41,6 +42,10 @@ export function NewWalkInFields({ value, onChange }: { value: NewWalkIn; onChang
             value={value.fullName}
             onChange={(event) => {
               onChange({ ...value, fullName: event.target.value });
+            }}
+            onBlur={() => {
+              const tidy = tidyNameCase(value.fullName);
+              if (tidy !== value.fullName) onChange({ ...value, fullName: tidy });
             }}
           />
         </Field>

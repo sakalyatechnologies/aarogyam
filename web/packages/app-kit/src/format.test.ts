@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatMs, formatNumber, formatPercent, formatRelative, formatRupees, formatTime } from "./index.js";
+import { formatBytes, formatMs, formatNumber, formatPercent, formatRelative, formatRupees, formatTime, tidyNameCase } from "./index.js";
 
 describe("format", () => {
   it("groups digits the Indian way and shows rupees from paise", () => {
@@ -23,5 +23,20 @@ describe("format", () => {
     expect(formatRelative("2026-10-03T02:30:00Z", now)).toBe("3 hr ago");
     expect(formatRelative(now, now)).toBe("just now");
     expect(formatTime(now, "Asia/Kolkata")).toBe("11:00 am");
+  });
+});
+
+describe("tidyNameCase", () => {
+  it("title-cases a name typed in one case", () => {
+    expect(tidyNameCase("ram kumar")).toBe("Ram Kumar");
+    expect(tidyNameCase("SUNITA DESHPANDE")).toBe("Sunita Deshpande");
+    expect(tidyNameCase("anne-marie o'neil")).toBe("Anne-Marie O'Neil");
+  });
+
+  it("keeps a name the person spelled in mixed case, and names without case", () => {
+    expect(tidyNameCase("McDonald")).toBe("McDonald");
+    expect(tidyNameCase("Priya de Souza")).toBe("Priya de Souza");
+    expect(tidyNameCase("राम कुमार")).toBe("राम कुमार");
+    expect(tidyNameCase("")).toBe("");
   });
 });

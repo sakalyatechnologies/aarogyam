@@ -4,6 +4,7 @@ import { Controller, useController, useForm, useWatch, type UseFormReturn } from
 import { z } from "zod";
 
 import { apiErrorOf, type NewPatient, type Sex } from "@aarogyam/api-client";
+import { tidyNameCase } from "@aarogyam/app-kit";
 import { Field, PhoneInput, RadioGroup, Select, TextInput } from "@sakalya/ui";
 
 import { DobInput } from "../../components/dob-input.js";
@@ -111,7 +112,15 @@ export function PatientFields({ form }: { form: PatientForm }) {
   return (
     <>
       <Field label="Full name" error={errors.fullName?.message} required>
-        <TextInput autoComplete="off" {...form.register("fullName")} />
+        <TextInput
+          autoComplete="off"
+          {...form.register("fullName", {
+            onBlur: (event: { target: { value: string } }) => {
+              const tidy = tidyNameCase(event.target.value);
+              if (tidy !== event.target.value) form.setValue("fullName", tidy, { shouldDirty: true });
+            },
+          })}
+        />
       </Field>
       <Field label="Mobile" hint="Contact only: families often share a number." error={errors.phone?.message}>
         <PhoneInput autoComplete="off" {...form.register("phone")} />

@@ -5,7 +5,7 @@ import { useState, type SubmitEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import { apiErrorOf, unwrap, type Booked, type BookingOptions } from "@aarogyam/api-client";
-import { formatDateTime, formatTime, useDocumentTitle } from "@aarogyam/app-kit";
+import { formatDateTime, formatTime, useDocumentTitle, tidyNameCase } from "@aarogyam/app-kit";
 import { SignInPanel, useAuth, useAuthState } from "@aarogyam/auth";
 import { Button, EmptyState, Field, Select, Skeleton, TextArea, TextInput, ThemeScope } from "@sakalya/ui";
 
@@ -314,7 +314,7 @@ function Details({
           <Mail aria-hidden="true" className="size-4" /> Verified: {email ?? "your email"}
         </p>
         <Field label="Full name" required>
-          <TextInput autoComplete="name" value={fullName} onChange={(event) => { setFullName(event.currentTarget.value); }} />
+          <TextInput autoComplete="name" value={fullName} onChange={(event) => { setFullName(event.currentTarget.value); }} onBlur={() => { setFullName(tidyNameCase(fullName)); }} />
         </Field>
         <Field label="Phone" hint="The clinic may call to confirm." required>
           <TextInput type="tel" autoComplete="tel" inputMode="tel" value={phone} onChange={(event) => { setPhone(event.currentTarget.value); }} />

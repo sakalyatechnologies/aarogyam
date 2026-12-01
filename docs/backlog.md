@@ -163,7 +163,7 @@ Two walkthroughs of the live Sunrise portal (all tabs, then a Patients deep-dive
 - **Recent patients table:** Treatment and Bill columns are mostly "—"; hide empty columns.
 - **Patient breadcrumb:** shows "PATIENT 360"; show the clinic number (SD-14).
 - **Cut-off sentences:** the patient-app invite ("…bills in the Aarogyam") and the Consent tab description ("…withdraw. Th").
-- **Name case:** nudge names to title case on entry ("ram" → "Ram"), or display them that way.
+- ~~**Name case:** nudge names to title case on entry ("ram" → "Ram"), or display them that way.~~ Done 30 Nov 2026: patient name fields (register, edit, walk-in, online booking, QR arrival) title-case a name typed all in one case when the field is left; mixed case ("McDonald", "de Souza") is kept (`tidyNameCase`, app-kit).
 
 ## Analytics tab (6 Oct 2026)
 - A dedicated Analytics area for the owner/admin doctor (not staff), on web and the same on mobile. The founder will share a dashboard mock-up; plan from that, review, then build.

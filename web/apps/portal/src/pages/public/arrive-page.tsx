@@ -4,7 +4,7 @@ import { useState, type ReactNode, type SubmitEvent } from "react";
 import { useSearchParams } from "react-router";
 
 import { apiErrorOf, unwrap, type ArrivePage } from "@aarogyam/api-client";
-import { useDocumentTitle } from "@aarogyam/app-kit";
+import { useDocumentTitle, tidyNameCase } from "@aarogyam/app-kit";
 import { Button, Checkbox, EmptyState, Field, PhoneInput, Skeleton, TextInput, ThemeScope } from "@sakalya/ui";
 
 import { useServices } from "../../clinic.js";
@@ -154,10 +154,10 @@ function ArriveForm({
         </>
       )}
       <Field label={values.forSelf ? "First name" : "Patient's first name"} {...(problems.firstName === undefined ? {} : { error: problems.firstName })} required>
-        <TextInput className="h-12 text-base" autoComplete={values.forSelf ? "given-name" : "off"} value={values.firstName} onChange={(event) => { set({ firstName: event.currentTarget.value }); }} />
+        <TextInput className="h-12 text-base" autoComplete={values.forSelf ? "given-name" : "off"} value={values.firstName} onChange={(event) => { set({ firstName: event.currentTarget.value }); }} onBlur={() => { set({ firstName: tidyNameCase(values.firstName) }); }} />
       </Field>
       <Field label="Last name" hint="Optional.">
-        <TextInput className="h-12 text-base" autoComplete={values.forSelf ? "family-name" : "off"} value={values.lastName} onChange={(event) => { set({ lastName: event.currentTarget.value }); }} />
+        <TextInput className="h-12 text-base" autoComplete={values.forSelf ? "family-name" : "off"} value={values.lastName} onChange={(event) => { set({ lastName: event.currentTarget.value }); }} onBlur={() => { set({ lastName: tidyNameCase(values.lastName) }); }} />
       </Field>
       <Field label="Mobile number" hint="The clinic calls this number if needed." {...(problems.phone === undefined ? {} : { error: problems.phone })} required>
         <PhoneInput className="h-12 text-base" autoComplete="tel-national" value={values.phone} onValueChange={(digits) => { set({ phone: digits }); }} />

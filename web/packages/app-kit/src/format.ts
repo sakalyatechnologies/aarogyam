@@ -91,3 +91,16 @@ export function formatRelative(iso: string, now: string | Date): string {
   }
   return "just now";
 }
+
+/**
+ * A typed name in one case ("ram kumar", "RAM KUMAR") in title case ("Ram Kumar"). A name
+ * already in mixed case ("McDonald", "D'Souza", "de Souza") is the person's own spelling and
+ * stays as it is; scripts without case (Devanagari) are unchanged.
+ */
+export function tidyNameCase(name: string): string {
+  const letters = name.replace(/[^\p{L}]/gu, "");
+  if (letters === "" || (letters !== letters.toLowerCase() && letters !== letters.toUpperCase())) {
+    return name;
+  }
+  return name.toLowerCase().replace(/(^|[\s\-'’.])(\p{L})/gu, (_match, before: string, letter: string) => before + letter.toUpperCase());
+}

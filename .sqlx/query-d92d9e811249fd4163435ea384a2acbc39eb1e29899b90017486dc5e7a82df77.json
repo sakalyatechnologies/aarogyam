@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select price_paise from aarogyam.price_items\n               where code = $1 and active and deleted_at is null",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "price_paise",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.price_items",
+            "name": "price_paise"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d92d9e811249fd4163435ea384a2acbc39eb1e29899b90017486dc5e7a82df77"
+}

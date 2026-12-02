@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select price_paise from aarogyam.price_items\n           where lower(btrim(name)) = lower(btrim($1)) and active and deleted_at is null\n           limit 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "price_paise",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.price_items",
+            "name": "price_paise"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "49eeea1498359732e2c200d037fa58fbc92f3363613a3c647e93440af0389022"
+}

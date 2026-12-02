@@ -324,6 +324,16 @@ pub async fn record_procedure(
         let work = WorkView::parse(&input.work, planned.as_ref())?;
         let surface_texts = work.surface_texts();
         let price = price.or(item.as_ref().map(|item| Paise::new(item.estimate_paise)));
+        let price = match price {
+            Some(price) => Some(price),
+            None => treatment::list_price_for(
+                tx.conn(),
+                work.code.as_ref().map(|(_, code)| code.as_str()),
+                &work.name,
+            )
+            .await?
+            .map(Paise::new),
+        };
         let row = treatment::insert_procedure(
             tx.conn(),
             &NewProcedure {

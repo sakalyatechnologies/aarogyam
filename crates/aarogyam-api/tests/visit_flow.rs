@@ -1018,3 +1018,53 @@ async fn queue_status_picks_where_the_linked_token_goes_when_a_visit_closes() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(token_status(&app, &token).await, "in_chair");
 }
+
+#[tokio::test]
+async fn a_procedure_without_a_price_takes_the_price_list_price() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    for (code, name, paise) in [
+        ("RCT", "Root canal treatment", 600_000),
+        ("RCX", "Canal by code", 700_000),
+        ("DUP1", "Twin work", 1_000),
+        ("DUP2", "twin work ", 2_000),
+    ] {
+        let (status, made) = post(
+            &app,
+            ALPHA,
+            &owner,
+            "/api/v1/price-items",
+            Some(json!({ "code": code, "name": name, "price_paise": paise })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+    }
+    let patient = register(&app, &owner).await;
+    let visit = start_visit(&app, &owner, &patient).await;
+    let path = format!("/api/v1/visits/{visit}/procedures");
+    let price_of = |body: Value| {
+        let (app, owner, path) = (&app, &owner, &path);
+        async move {
+            let (status, made) = post(app, ALPHA, owner, path, Some(body)).await;
+            assert_eq!(status, StatusCode::CREATED, "{made}");
+            made["price_paise"].clone()
+        }
+    };
+    // By name, case and spacing aside.
+    let by_name = price_of(json!({ "name": " root canal TREATMENT", "tooth": 36 })).await;
+    assert_eq!(by_name, 600_000);
+    // A code match wins over a name match.
+    let by_code = price_of(json!({ "name": "Root canal treatment", "tooth": 36,
+        "code": { "system": "custom", "code": "RCX" } }))
+    .await;
+    assert_eq!(by_code, 700_000);
+    // An explicit price is kept; an ambiguous name and an unknown name give none.
+    let explicit = price_of(json!({ "name": "Root canal treatment", "price_paise": 5 })).await;
+    assert_eq!(explicit, 5);
+    assert!(price_of(json!({ "name": "Twin work" })).await.is_null());
+    assert!(
+        price_of(json!({ "name": "Unlisted thing" }))
+            .await
+            .is_null()
+    );
+}

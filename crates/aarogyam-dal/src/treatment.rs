@@ -449,6 +449,43 @@ pub async fn procedure_by_client_id(
     }))
 }
 
+/// The clinic's list price for a procedure: the active price item with this code, else the
+/// only one with this name (none when several share it). Read server side, so a caller without
+/// `billing.read` still gets the default.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn list_price_for(
+    conn: &mut PgConnection,
+    code: Option<&str>,
+    name: &str,
+) -> Result<Option<i64>, DbError> {
+    if let Some(code) = code {
+        let by_code = sqlx::query_scalar!(
+            r#"select price_paise from aarogyam.price_items
+               where code = $1 and active and deleted_at is null"#,
+            code
+        )
+        .fetch_optional(&mut *conn)
+        .await?;
+        if by_code.is_some() {
+            return Ok(by_code);
+        }
+    }
+    let by_name = sqlx::query_scalar!(
+        r#"select price_paise from aarogyam.price_items
+           where lower(btrim(name)) = lower(btrim($1)) and active and deleted_at is null
+           limit 2"#,
+        name
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(match by_name.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    })
+}
+
 /// Inserts a procedure.
 ///
 /// # Errors

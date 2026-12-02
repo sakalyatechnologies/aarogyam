@@ -4465,6 +4465,7 @@ export const notificationKind = z.enum([
   "booking_conflict",
   "plan_response",
   "payment_collected",
+  "patient_arrived",
 ]);
 /** The kinds this client knows. `Notification.kind` is any string: the server adds kinds without waiting for old apps. */
 export type NotificationKind = z.output<typeof notificationKind>;

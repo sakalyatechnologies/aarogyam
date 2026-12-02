@@ -267,3 +267,4 @@ The full page (`/patients/:id/history`) shipped first; design in `docs/plans/his
 - **Patient story** (side sheet): a fixed "30-second read" block, then folding Treatments, X-rays, Notes and voice, Medicines, Billing.
 - **Per-member choice:** `member_ui_prefs` (pattern of `member_message_prefs`, 0742), `GET/PUT /me/ui-prefs`, a "History opens as" choice in Settings and a switcher in the history header.
 - **Design note:** all three reuse `GET /patients/{id}/history`, `HistoryFilters`, `VisitDetailBody` and the tooth glyphs; only the layout differs.
+- `patient_arrived` banner on the phone apps (kind, `queue_token` id and number, href `/queue`; loc-key `push.patient_arrived`: "A patient has checked in") and Hindi and Marathi strings.

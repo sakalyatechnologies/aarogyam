@@ -37815,7 +37815,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`booking_requested`, `booking_confirmed_auto`, `booking_cancelled_by_patient`,\n`lab_overdue`, `arrival`, `payment_due`, `recall_due`, `patient_waiting`, `send_in`,\n`collect_payment`, `task_due`, `task_reminder`, `task_escalated`, `time_off_requested`,\n`time_off_decided`, `stock_alert`, `booking_conflict`, `plan_response` or `payment_collected`. More kinds may\ncome: clients show an unknown kind as a generic row."
+            "description": "`booking_requested`, `booking_confirmed_auto`, `booking_cancelled_by_patient`,\n`lab_overdue`, `arrival`, `payment_due`, `recall_due`, `patient_waiting`, `send_in`,\n`collect_payment`, `task_due`, `task_reminder`, `task_escalated`, `time_off_requested`,\n`time_off_decided`, `stock_alert`, `booking_conflict`, `plan_response`, `payment_collected` or `patient_arrived`. More kinds may\ncome: clients show an unknown kind as a generic row."
           },
           "lab_order": {
             "oneOf": [
@@ -37843,7 +37843,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/NotifiedQueueToken",
-                "description": "The queue token, for `patient_waiting` and `send_in`."
+                "description": "The queue token, for `patient_waiting`, `send_in` and `patient_arrived`."
               },
               {
                 "type": "null"
@@ -38244,7 +38244,7 @@
       },
       "NotifiedQueueToken": {
         "type": "object",
-        "description": "The queue token a `patient_waiting` or `send_in` alert is about.",
+        "description": "The queue token a `patient_waiting`, `send_in` or `patient_arrived` alert is about.",
         "required": [
           "id",
           "number"

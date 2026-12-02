@@ -87,6 +87,8 @@ stored_enum!(
         PlanResponse => "plan_response",
         /// A payment was recorded on a bill sent for payment; for the visit's doctor.
         PaymentCollected => "payment_collected",
+        /// A patient joined the queue (QR check-in, walk-in or appointment check-in); for the doctor.
+        PatientArrived => "patient_arrived",
     }
 );
 

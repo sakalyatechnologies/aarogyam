@@ -865,7 +865,7 @@ async fn a_doctors_remind_is_pushed_again() {
     assert_eq!(pushes(&f.fcm).len(), 1);
     assert_eq!(
         pushes(&f.fcm)[0].body["message"]["data"]["kind"],
-        "patient_waiting"
+        "patient_arrived"
     );
 
     // The notification is old by now, but a Remind makes it new again: pushed once more.
@@ -894,9 +894,6 @@ async fn a_doctors_remind_is_pushed_again() {
     );
     let sent = pushes(&f.fcm);
     assert_eq!(sent.len(), 2);
-    assert_eq!(
-        sent[0].body["message"]["data"]["id"],
-        sent[1].body["message"]["data"]["id"]
-    );
+    assert_eq!(sent[1].body["message"]["data"]["kind"], "patient_waiting");
     app.finish().await;
 }

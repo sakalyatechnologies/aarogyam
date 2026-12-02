@@ -916,3 +916,29 @@ async fn the_pin_code_route_names_district_and_state() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn accepting_a_qr_check_in_tells_the_doctors() {
+    let app = TestApp::start().await;
+    let key = enable(&app).await;
+    let desk = app.token(ALPHA_FRONT_DESK);
+    let (status, _) = send_arrival(&app, arrival(&key, "98765 43210")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = pending(&app, &desk, ALPHA).await[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, walk_in) = accept(&app, &desk, &id, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{walk_in}");
+    let token: Uuid = walk_in["token"]["id"].as_str().unwrap().parse().unwrap();
+    let written: i64 = sqlx::query_scalar(
+        "select count(*) from aarogyam.staff_notifications
+         where kind = 'patient_arrived' and queue_token_id = $1",
+    )
+    .bind(token)
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(written, 1);
+}

@@ -13387,7 +13387,7 @@ export interface components {
              * @description `booking_requested`, `booking_confirmed_auto`, `booking_cancelled_by_patient`,
              *     `lab_overdue`, `arrival`, `payment_due`, `recall_due`, `patient_waiting`, `send_in`,
              *     `collect_payment`, `task_due`, `task_reminder`, `task_escalated`, `time_off_requested`,
-             *     `time_off_decided`, `stock_alert`, `booking_conflict`, `plan_response` or `payment_collected`. More kinds may
+             *     `time_off_decided`, `stock_alert`, `booking_conflict`, `plan_response`, `payment_collected` or `patient_arrived`. More kinds may
              *     come: clients show an unknown kind as a generic row.
              */
             kind: string;
@@ -13554,7 +13554,7 @@ export interface components {
             /** @description The bill's visit; absent for a bill without one. */
             visit_id?: string | null;
         };
-        /** @description The queue token a `patient_waiting` or `send_in` alert is about. */
+        /** @description The queue token a `patient_waiting`, `send_in` or `patient_arrived` alert is about. */
         NotifiedQueueToken: {
             /** @description The token. */
             id: string;

@@ -56,7 +56,7 @@ pub struct NotifiedLabOrder {
     pub due_on: Option<String>,
 }
 
-/// The queue token a `patient_waiting` or `send_in` alert is about.
+/// The queue token a `patient_waiting`, `send_in` or `patient_arrived` alert is about.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct NotifiedQueueToken {
     /// The token.
@@ -115,7 +115,7 @@ pub struct Notification {
     /// `booking_requested`, `booking_confirmed_auto`, `booking_cancelled_by_patient`,
     /// `lab_overdue`, `arrival`, `payment_due`, `recall_due`, `patient_waiting`, `send_in`,
     /// `collect_payment`, `task_due`, `task_reminder`, `task_escalated`, `time_off_requested`,
-    /// `time_off_decided`, `stock_alert`, `booking_conflict`, `plan_response` or `payment_collected`. More kinds may
+    /// `time_off_decided`, `stock_alert`, `booking_conflict`, `plan_response`, `payment_collected` or `patient_arrived`. More kinds may
     /// come: clients show an unknown kind as a generic row.
     pub kind: String,
     /// When it happened (RFC 3339).
@@ -139,7 +139,7 @@ pub struct Notification {
     pub href: Option<String>,
     /// Who it was written for, `doctor` or `front_desk`; absent for older notifications.
     pub audience: Option<String>,
-    /// The queue token, for `patient_waiting` and `send_in`.
+    /// The queue token, for `patient_waiting`, `send_in` and `patient_arrived`.
     pub queue_token: Option<NotifiedQueueToken>,
     /// The bill, for `payment_due` and `collect_payment`.
     pub invoice: Option<NotifiedInvoice>,

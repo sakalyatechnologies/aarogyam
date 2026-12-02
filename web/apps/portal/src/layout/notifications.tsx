@@ -138,7 +138,7 @@ function dueText(item: Notification, timeZone: string): string {
 }
 
 /** The kinds that ask someone to act. Once handled they stay in the list, muted, and no longer count as unread. */
-const ACTIONABLE = new Set(["patient_waiting", "send_in", "collect_payment", "arrival"]);
+const ACTIONABLE = new Set(["patient_waiting", "send_in", "collect_payment", "arrival", "patient_arrived"]);
 
 /** Whether someone already did what the notification asks. */
 export function isSettled(item: Notification): boolean {
@@ -218,6 +218,15 @@ export function describeNotification(item: Notification, timeZone: string, name?
         title: label === "" ? "New patient waiting" : `New patient waiting · ${label}`,
         body: isSettled(item) ? handledText(item) : "Waiting to be called in.",
         icon: UserRound,
+      };
+    }
+    case "patient_arrived": {
+      const number = item.queue_token?.number;
+      return {
+        title: number == null ? "Patient checked in" : `Token ${String(number)} checked in`,
+        body: isSettled(item) ? handledText(item) : "Open the queue to see who is waiting.",
+        icon: BellRing,
+        to: item.href ?? "/queue",
       };
     }
     case "send_in": {

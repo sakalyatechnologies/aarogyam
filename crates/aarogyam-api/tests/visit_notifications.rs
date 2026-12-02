@@ -165,6 +165,9 @@ fn unread(items: &[Value]) -> usize {
     items
         .iter()
         .filter(|item| {
+            if item["kind"] == "patient_arrived" {
+                return false;
+            }
             let actionable = [
                 "patient_waiting",
                 "send_in",
@@ -1913,4 +1916,73 @@ async fn the_doctor_hears_when_the_desk_collects_a_bill_they_sent() {
             .all(|item| item["kind"] != "payment_collected")
     );
     app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn the_doctor_is_told_when_their_patient_checks_in() {
+    let app = TestApp::start().await;
+    let clinic = app.clinic_id("alpha").await;
+    let owner = app.token(ALPHA_OWNER);
+    let (doc_x, member_x) = new_member(&app, clinic, "doctor").await;
+    let (doc_y, member_y) = new_member(&app, clinic, "doctor").await;
+    let branch_one = branch(&app, clinic).await;
+    let x = on_rota(&app, clinic, member_x, branch_one, "Dr X").await;
+    let _y = on_rota(&app, clinic, member_y, branch_one, "Dr Y").await;
+    let patient = register(&app, &owner, "Meera Shah").await;
+
+    // A walk-in for X: X gets one patient_arrived about the token, nobody else does.
+    let token = walk_in(&app, &owner, &patient, Some(x)).await;
+    assert_eq!(token_rows(&app, &token, "patient_arrived").await, 1);
+    let row = about_token(&feed(&app, &doc_x).await, "patient_arrived", &token);
+    assert_eq!(row.len(), 1);
+    assert_eq!(row[0]["href"], "/queue");
+    assert!(row[0]["queue_token"]["number"].is_number());
+    assert!(row[0]["handled"].is_null());
+    for other in [&doc_y, &owner] {
+        assert!(!sees(&app, other, "patient_arrived", &token).await);
+    }
+    let leaked: i64 = sqlx::query_scalar(
+        "select count(*) from aarogyam.staff_notifications n
+         where kind = 'patient_arrived' and (n::text ilike '%Meera%' or n::text ilike '%Shah%')",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(leaked, 0);
+
+    // The doctor calls the patient in: the arrival is handled.
+    post_ok(
+        &app,
+        &owner,
+        &format!("/api/v1/queue/{token}/status"),
+        Some(json!({ "status": "called" })),
+    )
+    .await;
+    assert!(
+        about_token(&feed(&app, &doc_x).await, "patient_arrived", &token)[0]["handled"].is_object()
+    );
+
+    // No doctor on the token: the doctors on duty are told (both here), the desk is not.
+    let open = walk_in(&app, &owner, &patient, None).await;
+    assert!(sees(&app, &doc_x, "patient_arrived", &open).await);
+    assert!(sees(&app, &doc_y, "patient_arrived", &open).await);
+    assert!(!sees(&app, &app.token(ALPHA_FRONT_DESK), "patient_arrived", &open).await);
+
+    // A doctor who checks in their own patient is not told: the row is muted history.
+    let own = walk_in(&app, &doc_x, &patient, Some(x)).await;
+    assert!(
+        about_token(&feed(&app, &doc_x).await, "patient_arrived", &own)[0]["handled"].is_object()
+    );
+
+    // Another clinic gets nothing.
+    let beta = app.clinic_id("beta").await;
+    let beta_rows: i64 = sqlx::query_scalar(
+        "select count(*) from aarogyam.staff_notifications where org_id = $1 and kind = 'patient_arrived'",
+    )
+    .bind(beta)
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(beta_rows, 0);
 }

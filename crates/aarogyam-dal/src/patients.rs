@@ -983,6 +983,7 @@ pub async fn open(
     at: SummaryAt,
     member: Option<Uuid>,
 ) -> Result<Option<OpenedPatient>, DbError> {
+    let system = system_tags();
     let row = sqlx::query!(
         r#"with found as (
              select * from aarogyam.patients
@@ -998,7 +999,8 @@ pub async fn open(
                   s.lifetime_paid_paise as "lifetime_paid_paise!", s.recall_due as "recall_due!",
                   f.allergy_alert as "allergy_alert!", f.consent_pending as "consent_pending!",
                   f.has_photo as "has_photo!", p.address,
-                  p.legal_hold_at, p.legal_hold_reason, p.tags
+                  p.legal_hold_at, p.legal_hold_reason,
+                  array(select t from unnest(p.tags) t where t <> all($11)) as "tags!"
            from found p
            cross join lateral app.patient_summary(p.id, $8, $9) s
            cross join lateral app.patient_flags(p.id) f"#,
@@ -1011,7 +1013,8 @@ pub async fn open(
         access.request_id,
         at.now,
         at.today,
-        member
+        member,
+        &system
     )
     .fetch_optional(conn)
     .await?;
@@ -1061,7 +1064,14 @@ pub struct OpenedPatient {
     pub tags: Vec<String>,
 }
 
-/// Replaces a patient's tags. `None` when no such patient is in reach.
+fn system_tags() -> Vec<String> {
+    aarogyam_domain::patient::SYSTEM_TAGS
+        .iter()
+        .map(|tag| (*tag).to_owned())
+        .collect()
+}
+
+/// Replaces a patient's user tags, keeping the system tags. `None` when no such patient is in reach.
 ///
 /// # Errors
 /// [`DbError`] on a database failure.
@@ -1071,13 +1081,16 @@ pub async fn set_tags(
     member: Option<Uuid>,
     tags: &[String],
 ) -> Result<Option<Vec<String>>, DbError> {
+    let system = system_tags();
     let row = sqlx::query!(
-        r#"update aarogyam.patients set tags = $2
+        r#"update aarogyam.patients
+           set tags = array(select t from unnest(tags) t where t = any($4)) || $2
            where id = $1 and deleted_at is null and app.patient_in_reach(id, $3)
-           returning tags"#,
+           returning array(select t from unnest(tags) t where t <> all($4)) as "tags!""#,
         id,
         tags,
-        member
+        member,
+        &system
     )
     .fetch_optional(conn)
     .await?;
@@ -1091,13 +1104,18 @@ pub async fn set_tags(
 pub async fn tag_counts(
     conn: &mut PgConnection,
     limit: i64,
+    member: Option<Uuid>,
 ) -> Result<Vec<(String, i64)>, DbError> {
+    let system = system_tags();
     let rows = sqlx::query!(
         r#"select t as "tag!", count(*) as "patients!"
            from aarogyam.patients p, unnest(p.tags) t
            where p.deleted_at is null and p.status <> 'merged'
+             and t <> all($3) and app.patient_in_reach(p.id, $2)
            group by t order by count(*) desc, t limit $1"#,
-        limit
+        limit,
+        member,
+        &system
     )
     .fetch_all(conn)
     .await?;

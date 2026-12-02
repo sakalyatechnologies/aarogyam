@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select exists (select 1 from aarogyam.patients\n                          where id = $1 and app.patient_in_reach(id, $2)) as \"found!\"",
+  "query": "select exists (select 1 from aarogyam.patients\n                          where id = $1 and deleted_at is null and status <> 'merged'\n                            and app.patient_in_reach(id, $2)) as \"found!\"",
   "describe": {
     "columns": [
       {
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "df71b28635d469319f481ec11b70af6edae85f6b80870a4b649a23a85de7b3e4"
+  "hash": "79ee7f62fece73133ac7f07402f5b5c77410d9a56ec9f6965bb96825d3a0b624"
 }

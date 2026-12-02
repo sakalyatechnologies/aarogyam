@@ -143,3 +143,53 @@ async fn an_audience_tag_filter_counts_the_tagged_patient_whatever_the_case() {
     assert_eq!(status, StatusCode::OK, "{made}");
     assert_eq!(made["count"], 1);
 }
+
+/// The system tag `self_registered` is hidden, reserved, and kept when staff replace the tags.
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn the_system_tag_is_hidden_reserved_and_kept() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let priya = register(&app, &owner, "Priya Nair").await;
+    sqlx::query("update aarogyam.patients set tags = array['self_registered'] where id = $1::uuid")
+        .bind(&priya)
+        .execute(&app.owner)
+        .await
+        .unwrap();
+
+    let (status, saved) = put_tags(&app, ALPHA, &owner, &priya, &json!(["VIP"])).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["tags"], json!(["vip"]));
+    let stored: Vec<String> = sqlx::query_scalar(
+        "select unnest(tags) from aarogyam.patients where id = $1::uuid order by 1",
+    )
+    .bind(&priya)
+    .fetch_all(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(stored, ["self_registered", "vip"]);
+    let (_, record) = app
+        .send(
+            Method::GET,
+            ALPHA,
+            &format!("/api/v1/patients/{priya}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(record["tags"], json!(["vip"]));
+    let (_, counts) = app
+        .send(
+            Method::GET,
+            ALPHA,
+            "/api/v1/patient-tags",
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert!(!counts.to_string().contains("self_registered"), "{counts}");
+
+    let (status, _) = put_tags(&app, ALPHA, &owner, &priya, &json!(["Self_Registered"])).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    app.finish().await;
+}

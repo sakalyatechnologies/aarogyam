@@ -268,7 +268,7 @@ pub async fn mark_read(
     Ok(done.rows_affected() == 1)
 }
 
-/// Whether the patient is in this clinic and within `member`'s reach.
+/// Whether the active (not deleted or merged) patient is in this clinic and within `member`'s reach.
 ///
 /// # Errors
 /// [`DbError`] on a database failure.
@@ -279,7 +279,8 @@ pub async fn patient_reachable(
 ) -> Result<bool, DbError> {
     let found = sqlx::query_scalar!(
         r#"select exists (select 1 from aarogyam.patients
-                          where id = $1 and app.patient_in_reach(id, $2)) as "found!""#,
+                          where id = $1 and deleted_at is null and status <> 'merged'
+                            and app.patient_in_reach(id, $2)) as "found!""#,
         patient_id,
         member,
     )

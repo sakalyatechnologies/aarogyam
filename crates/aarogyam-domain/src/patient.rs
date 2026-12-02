@@ -38,6 +38,9 @@ pub enum PatientError {
     /// A tag is empty, over 40 characters, or has control characters.
     #[error("a tag must be 1 to 40 characters of text")]
     Tag,
+    /// The tag is reserved for the system.
+    #[error("that tag name is reserved")]
+    ReservedTag,
     /// More than 10 tags.
     #[error("a patient has at most 10 tags")]
     TooManyTags,
@@ -45,6 +48,9 @@ pub enum PatientError {
 
 /// Most tags on one patient.
 pub const MAX_PATIENT_TAGS: usize = 10;
+
+/// Tags the system writes itself: hidden from staff, never accepted as input, kept on edits.
+pub const SYSTEM_TAGS: [&str; 1] = ["self_registered"];
 
 /// A patient tag: trimmed, lowercase, 1 to 40 characters without control characters. Tags can
 /// name a condition, so treat them as patient data: never log them or put them in a URL.
@@ -55,13 +61,18 @@ impl PatientTag {
     /// Parses and lowercases a tag.
     ///
     /// # Errors
-    /// [`PatientError::Tag`] when empty, over 40 characters, or with control characters.
+    /// [`PatientError::Tag`] when empty, over 40 characters, or with control characters;
+    /// [`PatientError::ReservedTag`] for a [`SYSTEM_TAGS`] name.
     pub fn parse(text: &str) -> Result<Self, PatientError> {
         let tag = text.trim();
         if tag.is_empty() || tag.chars().count() > 40 || tag.chars().any(char::is_control) {
             return Err(PatientError::Tag);
         }
-        Ok(Self(tag.to_lowercase()))
+        let tag = tag.to_lowercase();
+        if SYSTEM_TAGS.contains(&tag.as_str()) {
+            return Err(PatientError::ReservedTag);
+        }
+        Ok(Self(tag))
     }
 
     /// The tag text.

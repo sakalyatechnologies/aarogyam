@@ -482,6 +482,17 @@ async fn staff_link_an_unmatched_thread_once_inside_their_clinic() {
     let (status, _) = call(&app, ALPHA, ALPHA_OWNER, Method::POST, &link, Some(foreign)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
+    // A soft-deleted patient cannot be linked either.
+    let gone = patient(&app, ALPHA, ALPHA_OWNER, "+919333333333").await;
+    sqlx::query("update aarogyam.patients set deleted_at = now() where id = $1::uuid")
+        .bind(&gone)
+        .execute(&app.owner)
+        .await
+        .unwrap();
+    let deleted = json!({ "patient_id": gone });
+    let (status, _) = call(&app, ALPHA, ALPHA_OWNER, Method::POST, &link, Some(deleted)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
     let (status, linked) = call(
         &app,
         ALPHA,

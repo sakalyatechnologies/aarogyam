@@ -1178,8 +1178,9 @@ pub async fn tag_counts(
     request_id: Option<Uuid>,
 ) -> Result<Vec<(String, i64)>, AppError> {
     actor.require(Permission::PatientsRead)?;
+    let member = actor.reach(Permission::PatientsRead).member();
     db.scoped(&scope(actor, request_id), async |tx| {
-        Ok(patients::tag_counts(tx.conn(), 100).await?)
+        Ok(patients::tag_counts(tx.conn(), 100, member).await?)
     })
     .await
 }

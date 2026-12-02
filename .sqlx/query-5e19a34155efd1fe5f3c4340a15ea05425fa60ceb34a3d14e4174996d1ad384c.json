@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update aarogyam.patients\n           set tags = array(select t from unnest(tags) t where t = any($4)) || $2\n           where id = $1 and deleted_at is null and app.patient_in_reach(id, $3)\n           returning array(select t from unnest(tags) t where t <> all($4)) as \"tags!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tags!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5e19a34155efd1fe5f3c4340a15ea05425fa60ceb34a3d14e4174996d1ad384c"
+}

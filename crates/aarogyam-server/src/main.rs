@@ -669,7 +669,7 @@ async fn drain(config: Config, every: Option<u64>) -> anyhow::Result<()> {
         .context("db.url is not a valid Postgres URL or the pool settings are invalid")?;
     // Deleted accounts' sign-in identities: without Supabase configured they stay queued.
     let supabase = accounts(&config)?;
-    let storage = file_storage(&config, local)?;
+    let storage = optional_file_storage(&config, local);
     let interval = every.map(|seconds| std::time::Duration::from_secs(seconds.max(1)));
     loop {
         // Insights first: the active-staff snapshot reads sign-in activity before the run moves on.
@@ -723,7 +723,7 @@ async fn drain(config: Config, every: Option<u64>) -> anyhow::Result<()> {
             Ok(deleted) => tracing::info!(deleted, "self check-in requests swept"),
             Err(error) => tracing::warn!(error = %error, "could not sweep self check-in requests"),
         }
-        purge_chat(&db, storage.as_ref()).await;
+        purge_chat(&db, storage.as_deref()).await;
         // Follow-ups that fell due and patients who have waited: alert staff once each.
         match aarogyam_notify::flag_alerts(&db, time::OffsetDateTime::now_utc()).await {
             Ok(report) if report != aarogyam_notify::FlagReport::default() => {
@@ -785,8 +785,10 @@ async fn refresh_review_demo(db: &Db) {
 }
 
 /// Staff chat past its retention (365 days): the files first, then the messages.
-async fn purge_chat(db: &Db, storage: &dyn Storage) {
-    purge_chat_files(db, storage).await;
+async fn purge_chat(db: &Db, storage: Option<&dyn Storage>) {
+    if let Some(storage) = storage {
+        purge_chat_files(db, storage).await;
+    }
     purge_chat_messages(db).await;
 }
 
@@ -1122,6 +1124,15 @@ async fn retention(config: &Config, sample: i32, apply: bool) -> anyhow::Result<
 }
 
 /// Where patient files' bytes live: local disk, or the private Supabase Storage bucket.
+/// The drain's file storage: chat files are purged only with it; messages are purged either way.
+fn optional_file_storage(config: &Config, local: bool) -> Option<Arc<dyn Storage>> {
+    file_storage(config, local)
+        .inspect_err(|_| {
+            tracing::warn!("chat files are not purged: file storage is not configured");
+        })
+        .ok()
+}
+
 fn file_storage(config: &Config, local: bool) -> anyhow::Result<Arc<dyn Storage>> {
     Ok(match config.files.backend {
         FileBackend::Local => {

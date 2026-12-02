@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select t as \"tag!\", count(*) as \"patients!\"\n           from aarogyam.patients p, unnest(p.tags) t\n           where p.deleted_at is null and p.status <> 'merged'\n             and t <> all($3) and app.patient_in_reach(p.id, $2)\n           group by t order by count(*) desc, t limit $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tag!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "patients!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "97566c39fafc021dd7ca67f107ba5c13437fcf90d55665a63e03c4c128a0517e"
+}

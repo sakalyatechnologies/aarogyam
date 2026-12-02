@@ -24,7 +24,7 @@ function useSetLegalHold(patientId: PatientId) {
   });
 }
 
-/** A small neutral tag when held. Only `settings.manage` sees the date and the reason (it may be sensitive). */
+/** A small neutral tag when held. Anyone who can read the patient sees the date; only `settings.manage` sees the reason (it may be sensitive). */
 export function LegalHoldTag({ patientId }: { patientId: PatientId }) {
   const hold = useLegalHold(patientId);
   if (hold == null) return null;

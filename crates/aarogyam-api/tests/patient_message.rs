@@ -608,6 +608,81 @@ async fn treatments_recorded_on_the_chart_are_in_the_summary_once() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
+async fn five_teeth_charted_like_the_phone_are_five_rows_five_marks_and_the_bill() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let patient = register(
+        &app,
+        &owner,
+        json!({ "full_name": "Ravi Kumar", "sex": "male", "age_years": 41,
+                "phone": "98765 43212" }),
+    )
+    .await;
+    let visit = start_visit(&app, &owner, &patient).await;
+    // What the phone saves: chart entries only, a stage in progress, a filling on two
+    // surfaces, and an old filling charted with no procedure.
+    for entry in [
+        json!({ "tooth": 16, "surface": "M", "finding": "filled", "procedure": "filling" }),
+        json!({ "tooth": 16, "surface": "O", "finding": "filled", "procedure": "filling" }),
+        json!({ "tooth": 26, "finding": "crown", "procedure": "crown_preparation", "in_progress": true }),
+        json!({ "tooth": 36, "finding": "root_canal", "procedure": "rct_access_opening", "in_progress": true }),
+        json!({ "tooth": 46, "surface": "O", "finding": "filled", "procedure": "filling" }),
+        // An old filling charted at the exam, no procedure: found, not done today.
+        json!({ "tooth": 47, "surface": "O", "finding": "filled" }),
+        json!({ "tooth": 21, "finding": "crown", "procedure": "crown" }),
+    ] {
+        chart(&app, &owner, &patient, &visit, entry).await;
+    }
+    let (status, closed) = post(
+        &app,
+        ALPHA,
+        &owner,
+        &format!("/api/v1/visits/{visit}/close"),
+        Some(json!({ "items": [
+            { "description": "Consultation", "unit_price_paise": 30_000 },
+            { "description": "Composite filling (tooth 16)", "unit_price_paise": 150_000, "tooth": 16, "treatment_code": "filling" }
+        ] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    let (text, page) = message_and_page(&app, &owner, &visit).await;
+
+    let treatments = page["treatments"].as_array().unwrap();
+    let teeth: Vec<_> = treatments
+        .iter()
+        .map(|t| t["tooth"].as_u64().unwrap())
+        .collect();
+    assert_eq!(teeth.len(), 5, "one row per tooth: {page}");
+    for tooth in [16, 21, 26, 36, 46] {
+        assert!(teeth.contains(&tooth), "{tooth} missing: {page}");
+    }
+    assert!(
+        !teeth.contains(&47),
+        "an old filling is not done today: {page}"
+    );
+    let marked = page["chart"]["teeth"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["today"] == "treated" || t["today"] == "in_progress")
+        .count();
+    assert_eq!(marked, 5, "{}", page["chart"]);
+
+    let bill = &page["bill"];
+    assert_eq!(bill["status"], "draft", "{page}");
+    assert_eq!(bill["lines"][1]["description"], "Composite filling");
+    assert_eq!(bill["lines"][1]["tooth"], 16);
+    assert_eq!(bill["lines"][1]["amount_paise"], 150_000);
+    assert_eq!(bill["total_paise"], 180_000);
+    assert_eq!(bill["balance_paise"], 180_000);
+    assert!(
+        text.contains("Today's bill:* ₹1,800, ₹1,800 to pay."),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
 async fn the_summary_reads_chips_findings_and_health_but_never_note_text() {
     let app = TestApp::start().await;
     let owner = app.token(ALPHA_OWNER);

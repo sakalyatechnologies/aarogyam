@@ -503,6 +503,25 @@ pub async fn invoice_lines(
     Ok(rows)
 }
 
+/// The visit's bill: its newest bill that isn't void, if any.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn visit_invoice(
+    conn: &mut PgConnection,
+    encounter_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    let id = sqlx::query_scalar!(
+        r#"select id from aarogyam.invoices
+           where encounter_id = $1 and status <> 'void'
+           order by created_at desc, id desc limit 1"#,
+        encounter_id
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(id)
+}
+
 /// What a patient's bills other than `except_visit`'s already charge per tooth and treatment:
 /// lines that name both, on bills that aren't void, before tax (price times quantity less the
 /// line's discounts).

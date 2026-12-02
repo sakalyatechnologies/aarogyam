@@ -50395,6 +50395,86 @@
           }
         }
       },
+      "VisitBill": {
+        "type": "object",
+        "description": "Today's bill on the patient's visit page.",
+        "required": [
+          "status",
+          "lines",
+          "total_paise",
+          "paid_paise",
+          "balance_paise"
+        ],
+        "properties": {
+          "balance_paise": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Still to pay, in paise."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisitBillLine"
+            },
+            "description": "The lines, in order."
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bill's number, once issued."
+          },
+          "paid_paise": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paid so far, in paise."
+          },
+          "status": {
+            "type": "string",
+            "description": "`draft` (the clinic may still change it) or `issued`."
+          },
+          "total_paise": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The total, in paise."
+          }
+        }
+      },
+      "VisitBillLine": {
+        "type": "object",
+        "description": "A line of today's bill.",
+        "required": [
+          "description",
+          "quantity",
+          "amount_paise"
+        ],
+        "properties": {
+          "amount_paise": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The line's amount with tax, in paise."
+          },
+          "description": {
+            "type": "string",
+            "description": "As printed on the bill."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many."
+          },
+          "tooth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The FDI tooth it charges for, when the line names one.",
+            "minimum": 0
+          }
+        }
+      },
       "VisitDetail": {
         "type": "object",
         "description": "Everything recorded in a visit.",
@@ -51039,6 +51119,17 @@
               "$ref": "#/components/schemas/SummaryAftercare"
             },
             "description": "Care at home after today's treatments, most important first."
+          },
+          "bill": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VisitBill",
+                "description": "Today's bill, when the visit has one that isn't void: line by line, with the total and\nwhat is paid and still to pay. Left out when there is none, and by older servers."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "booking_host": {
             "type": [

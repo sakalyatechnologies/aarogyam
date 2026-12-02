@@ -185,6 +185,31 @@ describe("Visit page (patient link)", () => {
     expect(document.body.innerHTML).not.toContain("wa.me/?text");
   });
 
+  it("shows today's bill line by line with the total and what is still to pay", async () => {
+    const visit = {
+      ...VISIT,
+      bill: {
+        status: "draft",
+        number: null,
+        lines: [
+          { description: "Consultation", tooth: null, quantity: 1, amount_paise: 30_000 },
+          { description: "Composite filling", tooth: 36, quantity: 1, amount_paise: 150_000 },
+        ],
+        total_paise: 180_000,
+        paid_paise: 50_000,
+        balance_paise: 130_000,
+      },
+    };
+    await openWith({}, visit);
+    const bill = screen.getByRole("region", { name: "Today's bill" });
+    expect(bill.textContent).toContain("Composite filling · tooth 36");
+    expect(bill.textContent).toContain(rupees(150_000));
+    expect(bill.textContent).toContain(`Total ${rupees(180_000)}`);
+    expect(bill.textContent).toContain(`${rupees(50_000)} paid, ${rupees(130_000)} to pay.`);
+    expect(bill.textContent).toContain("may still adjust");
+    expect(parseVisit(VISIT)?.bill).toBeUndefined();
+  });
+
   it("copies the message when the device has no share sheet", async () => {
     const shareText = "Use my code K7QM-4XRD at Sunrise Dental";
     const visit = { ...VISIT, referral: { code: "K7QM-4XRD", words: "10% off", valid_to: "2026-12-31", share_text: shareText } };

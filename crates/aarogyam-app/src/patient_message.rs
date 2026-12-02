@@ -197,7 +197,6 @@ pub(crate) async fn done_in(
     } else {
         dental_terms::some(tx.conn(), &clinic_ids).await?
     };
-    let procedures = done.len();
     for (tooth, data) in entries {
         let Some(code) = data.procedure else { continue };
         let seeded = matches!(
@@ -230,7 +229,8 @@ pub(crate) async fn done_in(
             sitting: data.sitting,
             material: data.material,
         };
-        let duplicate = done[..procedures]
+        // A procedure saved for the same work, or another surface of the same filling.
+        let duplicate = done
             .iter()
             .any(|d| message::same_treatment(&d.work(), &work.work()));
         if !duplicate {
@@ -693,6 +693,8 @@ struct Draft {
     offers: Vec<IssuedCode>,
     /// The referral to point to: only with the recipient's promotional consent (D3).
     referral: Option<IssuedCode>,
+    /// Today's bill, for its one line: the total and what is still to pay.
+    bill: Option<message::BillTotal>,
 }
 
 impl Draft {
@@ -745,6 +747,7 @@ impl Draft {
                 url,
             }),
             url,
+            bill: self.bill,
             sections,
             offers,
             referral: self.referral.as_ref().map(IssuedCode::discount),
@@ -857,7 +860,14 @@ async fn draft_in(
     } else {
         None
     };
+    let bill = crate::billing::visit_bill(tx, visit.id)
+        .await?
+        .map(|bill| message::BillTotal {
+            total: bill.amounts.total,
+            balance: bill.to_pay(),
+        });
     Ok(Draft {
+        bill,
         visit_id: visit.id,
         patient_id: patient.id,
         phone,

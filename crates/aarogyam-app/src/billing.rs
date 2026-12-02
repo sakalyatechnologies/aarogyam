@@ -784,6 +784,30 @@ async fn load_bare(tx: &mut ScopedTx, id: Uuid) -> Result<InvoiceView, AppError>
     Ok(invoice_view(row, lines, preview))
 }
 
+impl InvoiceView {
+    /// What is still to pay: the stored balance once issued; on a draft (which keeps no
+    /// balance yet) the total less what is paid.
+    #[must_use]
+    pub fn to_pay(&self) -> Paise {
+        if self.status == InvoiceStatus::Draft {
+            Paise::new((self.amounts.total.get() - self.paid.get()).max(0))
+        } else {
+            self.balance
+        }
+    }
+}
+
+/// The visit's bill (its newest that isn't void), for the patient's visit page and summary.
+pub(crate) async fn visit_bill(
+    tx: &mut ScopedTx,
+    encounter_id: Uuid,
+) -> Result<Option<InvoiceView>, AppError> {
+    match dal::visit_invoice(tx.conn(), encounter_id).await? {
+        Some(id) => Ok(Some(load_bare(tx, id).await?)),
+        None => Ok(None),
+    }
+}
+
 /// [`load`] for the promo code use cases.
 pub(crate) async fn load_view(tx: &mut ScopedTx, id: Uuid) -> Result<InvoiceView, AppError> {
     load(tx, id).await

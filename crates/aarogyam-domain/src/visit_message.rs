@@ -632,6 +632,9 @@ struct Template {
     book_reply: String,
     link: String,
     link_minor: String,
+    bill: String,
+    bill_paid: String,
+    bill_due: String,
     warning: String,
     warning_minor: String,
     offer: String,
@@ -768,6 +771,8 @@ pub struct MessageInput<'a> {
     pub learn: Option<LearnLink<'a>>,
     /// The link to the visit page.
     pub url: &'a str,
+    /// Today's bill: one line with the total and what is still to pay, above the link.
+    pub bill: Option<BillTotal>,
     /// The sections the doctor left ticked (spec 1.6).
     pub sections: SectionSet,
     /// The patient's own offers and rewards: lines under the Offer tick.
@@ -775,6 +780,15 @@ pub struct MessageInput<'a> {
     /// The referral the patient may share: a line that points to the page, never the code.
     /// None unless the recipient allows promotional messages (design D3).
     pub referral: Option<Discount>,
+}
+
+/// Today's bill in the message: the total and what is still to pay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BillTotal {
+    /// The bill's total.
+    pub total: Paise,
+    /// Still to pay.
+    pub balance: Paise,
 }
 
 /// What a code gives: a percentage (basis points) with its cap, or a fixed amount (paise).
@@ -1647,12 +1661,23 @@ fn build(t: &Template, input: &MessageInput<'_>, budget: Budget) -> String {
             || t.book_reply.clone(),
             |phone| fill(&t.book, &[("phone", &phone_in_words(phone))]),
         );
-    let tail = [
-        book,
-        fill(link, &[("first_name", first.as_str()), ("url", input.url)]),
-        fill(warning, &names),
-    ]
-    .join("\n");
+    let bill = input.bill.filter(|b| b.total.get() > 0).map(|b| {
+        let state = if b.balance.get() > 0 {
+            fill(&t.bill_due, &[("amount", &rupees(b.balance))])
+        } else {
+            t.bill_paid.clone()
+        };
+        fill(&t.bill, &[("total", &rupees(b.total)), ("state", &state)])
+    });
+    let tail = bill
+        .into_iter()
+        .chain([
+            book,
+            fill(link, &[("first_name", first.as_str()), ("url", input.url)]),
+            fill(warning, &names),
+        ])
+        .collect::<Vec<_>>()
+        .join("\n");
 
     let min = if desktop {
         Minimums {
@@ -1951,6 +1976,7 @@ mod tests {
             clinic_phone: Some("+919876500010"),
             learn: None,
             url: "https://sunrise.example/shared/tok3n",
+            bill: None,
             sections: SectionSet::ALL,
             offers: &[],
             referral: None,
@@ -1981,6 +2007,7 @@ mod tests {
             next_visit: Some(NextVisit::Booked(date!(2026 - 11 - 26))),
             clinic_phone: Some("+919800000010"),
             url: TOKEN_URL,
+            bill: None,
             ..sample(done, medicines, keys)
         }
     }

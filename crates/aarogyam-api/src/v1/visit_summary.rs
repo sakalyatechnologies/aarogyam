@@ -186,6 +186,11 @@ pub struct VisitSummary {
     #[schema(required = false)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chart: Option<super::mouth::MouthSnapshot>,
+    /// Today's bill, when the visit has one that isn't void: line by line, with the total and
+    /// what is paid and still to pay. Left out when there is none, and by older servers.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bill: Option<VisitBill>,
     /// "Options we discussed": only rows the doctor ticked for the patient. A price appears
     /// only when the clinic shows prices.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -367,7 +372,60 @@ impl From<Summary> for VisitSummary {
             }),
             practitioner_id: summary.practitioner_id,
             chart: summary.chart.map(super::mouth::MouthSnapshot::from),
+            bill: summary.bill.map(VisitBill::from),
             discussed: summary.discussed.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Today's bill on the patient's visit page.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VisitBill {
+    /// `draft` (the clinic may still change it) or `issued`.
+    pub status: String,
+    /// The bill's number, once issued.
+    pub number: Option<String>,
+    /// The lines, in order.
+    pub lines: Vec<VisitBillLine>,
+    /// The total, in paise.
+    pub total_paise: i64,
+    /// Paid so far, in paise.
+    pub paid_paise: i64,
+    /// Still to pay, in paise.
+    pub balance_paise: i64,
+}
+
+/// A line of today's bill.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VisitBillLine {
+    /// As printed on the bill.
+    pub description: String,
+    /// The FDI tooth it charges for, when the line names one.
+    pub tooth: Option<u8>,
+    /// How many.
+    pub quantity: i32,
+    /// The line's amount with tax, in paise.
+    pub amount_paise: i64,
+}
+
+impl From<aarogyam_app::visit_summary::PageBill> for VisitBill {
+    fn from(bill: aarogyam_app::visit_summary::PageBill) -> Self {
+        Self {
+            status: bill.status.to_owned(),
+            number: bill.number,
+            lines: bill
+                .lines
+                .into_iter()
+                .map(|line| VisitBillLine {
+                    description: line.description,
+                    tooth: line.tooth.map(aarogyam_domain::dental::Tooth::number),
+                    quantity: line.quantity,
+                    amount_paise: line.amount.get(),
+                })
+                .collect(),
+            total_paise: bill.total.get(),
+            paid_paise: bill.paid.get(),
+            balance_paise: bill.balance.get(),
         }
     }
 }

@@ -107,6 +107,25 @@ export interface Visit {
   /** Live offers and rewards; older servers leave it out. */
   readonly offers: readonly Offer[];
   readonly referral?: Referral | undefined;
+  /** Today's bill, line by line; left out when the visit has none, and by older servers. */
+  readonly bill?: Bill | undefined;
+}
+
+export interface BillLine {
+  readonly description: string;
+  readonly tooth: number | null;
+  readonly quantity: number;
+  readonly amountPaise: number;
+}
+
+export interface Bill {
+  /** `draft` while the clinic may still change it, else `issued`. */
+  readonly status: string;
+  readonly number: string | null;
+  readonly lines: readonly BillLine[];
+  readonly totalPaise: number;
+  readonly paidPaise: number;
+  readonly balancePaise: number;
 }
 
 /** Why a call failed, in the terms the page shows. */
@@ -168,6 +187,29 @@ export async function previewLink(token: string): Promise<Result<LinkPreview>> {
   };
 }
 
+function billOf(body: unknown): { bill?: Bill } {
+  if (!isObject(body)) return {};
+  const status = text(body["status"]);
+  const totalPaise = optNumber(body["total_paise"]);
+  if (status === undefined || totalPaise === null) return {};
+  return {
+    bill: {
+      status,
+      number: optText(body["number"]),
+      lines: list(body["lines"]).flatMap((line) => {
+        const description = text(line["description"]);
+        const amountPaise = optNumber(line["amount_paise"]);
+        return description === undefined || amountPaise === null
+          ? []
+          : [{ description, tooth: optNumber(line["tooth"]), quantity: optNumber(line["quantity"]) ?? 1, amountPaise }];
+      }),
+      totalPaise,
+      paidPaise: optNumber(body["paid_paise"]) ?? 0,
+      balancePaise: optNumber(body["balance_paise"]) ?? 0,
+    },
+  };
+}
+
 function chartOf(body: unknown): { chart?: MouthSnapshot } {
   const chart = parseChart(body);
   return chart === undefined ? {} : { chart };
@@ -206,6 +248,7 @@ export function parseVisit(body: unknown): Visit | undefined {
     clinicPhone: optText(body["clinic_phone"]),
     practitionerId: optText(body["practitioner_id"]),
     ...chartOf(body["chart"]),
+    ...billOf(body["bill"]),
     offers: list(body["offer"]).flatMap((row) => {
       const code = text(row["code"]);
       const validTo = text(row["valid_to"]);

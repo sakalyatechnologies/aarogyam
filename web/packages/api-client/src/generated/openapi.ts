@@ -6770,6 +6770,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/visits/{id}/bill-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The bill a visit suggests: a Consultation line, then a line for each piece of work charted or
+         *     done in the visit, priced from the price list. A root canal or crown bills each visit's
+         *     stages; the visit that completes it (its completing stage, or the treatment marked done)
+         *     bills one `balance` line instead. Changes nothing.
+         */
+        get: operations["suggestVisitBill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/visits/{id}/close": {
         parameters: {
             query?: never;
@@ -7994,6 +8016,11 @@ export interface components {
              */
             tasks_open: number;
         };
+        /** @description A visit's suggested bill. */
+        BillSuggestion: {
+            /** @description Consultation first, then the visit's work by tooth. */
+            lines: components["schemas"]["SuggestedLine"][];
+        };
         /** @description A doctor patients may pick. */
         BookableDoctor: {
             /** @description The doctor. */
@@ -8776,6 +8803,11 @@ export interface components {
              *     `patients.write`.
              */
             follow_up_on?: string | null;
+            /**
+             * @description The draft bill's lines, itemised (as on `POST /invoices`). When given and not empty, the
+             *     draft bill uses these lines and `fee_paise` is ignored. Same permission as `fee_paise`.
+             */
+            items?: components["schemas"]["InvoiceLineInput"][] | null;
             /**
              * @description The follow-up's reason, up to 300 characters; with a fee and no follow-up, the note printed
              *     on the draft bill.
@@ -10190,6 +10222,11 @@ export interface components {
              */
             follow_up_on?: string | null;
             /**
+             * @description The draft bill's lines, itemised (as on `POST /invoices`). When given and not empty, the
+             *     draft bill uses these lines and `fee_paise` is ignored. Same permission as `fee_paise`.
+             */
+            items?: components["schemas"]["InvoiceLineInput"][] | null;
+            /**
              * @description The follow-up's reason, up to 300 characters; with a fee and no follow-up, the note printed
              *     on the draft bill.
              */
@@ -10823,10 +10860,17 @@ export interface components {
              */
             taxable_paise: number;
             /**
+             * Format: int32
+             * @description The FDI tooth it charges for, when given.
+             */
+            tooth?: number | null;
+            /**
              * Format: int64
              * @description Taxable value plus GST.
              */
             total_paise: number;
+            /** @description The treatment it charges for, when given. */
+            treatment_code?: string | null;
             /**
              * Format: int64
              * @description Price of one, in paise.
@@ -10861,6 +10905,17 @@ export interface components {
             quantity?: number | null;
             /** @description SAC or HSN. */
             sac_hsn?: string | null;
+            /**
+             * Format: int32
+             * @description The FDI tooth it charges for (11-48, 51-85). Send it back from a bill suggestion's line.
+             */
+            tooth?: number | null;
+            /**
+             * @description The treatment it charges for: a seeded procedure id (`root_canal`, `rct_bmp`) or a clinic
+             *     term's id. Send it back from a bill suggestion's line: with `tooth`, it lets a later
+             *     visit's balance line take off what this line charged.
+             */
+            treatment_code?: string | null;
             /**
              * Format: int64
              * @description Price of one, in paise.
@@ -17534,6 +17589,62 @@ export interface components {
             /** @description Every item, critical first, then low, expiring and ok; each group by name. */
             items: components["schemas"]["StockLevel"][];
         };
+        /**
+         * @description A suggested bill line. Send `tooth` and `treatment_code` back on the bill's line
+         *     (`items` of `POST /invoices`, `PATCH /invoices/{id}`, or a visit's close or finish), so a
+         *     later visit's balance line takes off what this one charged.
+         */
+        SuggestedLine: {
+            /**
+             * Format: int64
+             * @description On a `balance` line: what the patient's other bills already charged for it, in paise.
+             */
+            billed_before_paise?: number | null;
+            /** @description As printed, without the tooth. */
+            description: string;
+            /**
+             * Format: int32
+             * @description GST percentage: 0, 5, 12 or 18.
+             */
+            gst_rate: number;
+            /**
+             * @description `consultation`; `treatment` (work without stages); `stage` (one stage of a root canal or
+             *     crown, in a visit that doesn't complete it); or `balance` (the visit completes the
+             *     treatment: its list price less what the patient's other bills charged for that tooth and
+             *     treatment, never below 0; stages up to the completing one are folded into it).
+             */
+            kind: string;
+            /**
+             * Format: int64
+             * @description The price list's price, in paise, when it has one.
+             */
+            list_price_paise?: number | null;
+            /** @description The price list entry. */
+            price_item_id?: string | null;
+            /** @description The procedure, for one recorded as done. */
+            procedure_id?: string | null;
+            /**
+             * Format: int32
+             * @description How many: 1.
+             */
+            quantity: number;
+            /**
+             * Format: int32
+             * @description The FDI tooth, for work on one.
+             */
+            tooth?: number | null;
+            /**
+             * @description The procedure id (seeded, such as `rct_bmp`, or a clinic term's id), the procedure's code
+             *     or name, or the finding it bills.
+             */
+            treatment_code?: string | null;
+            /**
+             * Format: int64
+             * @description The price to charge, in paise; null when the price list has none (the clinician fills it
+             *     in). A procedure recorded with a fee keeps that fee.
+             */
+            unit_price_paise?: number | null;
+        };
         /** @description Care at home after one of today's treatments. */
         SummaryAftercare: {
             /** @description When to call the clinic. */
@@ -18534,6 +18645,50 @@ export interface components {
             /** @description `open` or `closed`. */
             status: string;
         };
+        /** @description Today's bill on the patient's visit page. */
+        VisitBill: {
+            /**
+             * Format: int64
+             * @description Still to pay, in paise.
+             */
+            balance_paise: number;
+            /** @description The lines, in order. */
+            lines: components["schemas"]["VisitBillLine"][];
+            /** @description The bill's number, once issued. */
+            number?: string | null;
+            /**
+             * Format: int64
+             * @description Paid so far, in paise.
+             */
+            paid_paise: number;
+            /** @description `draft` (the clinic may still change it) or `issued`. */
+            status: string;
+            /**
+             * Format: int64
+             * @description The total, in paise.
+             */
+            total_paise: number;
+        };
+        /** @description A line of today's bill. */
+        VisitBillLine: {
+            /**
+             * Format: int64
+             * @description The line's amount with tax, in paise.
+             */
+            amount_paise: number;
+            /** @description As printed on the bill. */
+            description: string;
+            /**
+             * Format: int32
+             * @description How many.
+             */
+            quantity: number;
+            /**
+             * Format: int32
+             * @description The FDI tooth it charges for, when the line names one.
+             */
+            tooth?: number | null;
+        };
         /** @description Everything recorded in a visit. */
         VisitDetail: {
             /** @description Files attached to the visit. */
@@ -18816,6 +18971,7 @@ export interface components {
         VisitSummary: {
             /** @description Care at home after today's treatments, most important first. */
             aftercare?: components["schemas"]["SummaryAftercare"][] | null;
+            bill?: components["schemas"]["VisitBill"] | null;
             /** @description The clinic's verified portal host; the booking page is `https://{host}/book`. */
             booking_host?: string | null;
             /** @description Where to book the next visit: the clinic's public booking page, when it has a portal. */
@@ -40745,6 +40901,49 @@ export interface operations {
                 content?: never;
             };
             /** @description The role lacks clinical.read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such visit in this clinic */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    suggestVisitBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The visit */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillSuggestion"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks clinical.read and billing.read */
             403: {
                 headers: {
                     [name: string]: unknown;

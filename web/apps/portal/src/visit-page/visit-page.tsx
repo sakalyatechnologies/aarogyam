@@ -10,7 +10,7 @@ import { useRef, useEffect, useState } from "react";
 import { brushHighlight, brushingBand } from "@aarogyam/app-kit/mouth-view";
 
 import { ClinicBadge, PoweredBy } from "../components/public-brand.js";
-import { answerPlan, openVisit, previewLink, type Failure, type PlanChoice, type Visit } from "./public-client.js";
+import { answerPlan, openVisit, previewLink, type Bill, type Failure, type PlanChoice, type Visit } from "./public-client.js";
 import { OffersSection } from "./offers-section.js";
 import { BrushingBlock, MouthHero, ToothRow, foundRows } from "./mouth-sections.js";
 import { dayWords, doses, firstName, rupees, timingWords, toothWords } from "./words.js";
@@ -172,6 +172,8 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
           </ul>
         </Section>
       )}
+
+      {visit.bill === undefined || visit.bill.lines.length === 0 ? null : <BillSection bill={visit.bill} />}
 
       {found.length === 0 ? null : (
         <Section title="What we found">
@@ -388,6 +390,37 @@ function PlanReply({ token, phone }: { token: string; phone: string | undefined 
         </p>
       )}
     </div>
+  );
+}
+
+/** Today's bill, line by line like the clinic's, with the total and what is paid or still to pay. */
+export function BillSection({ bill }: { bill: Bill }) {
+  return (
+    <Section title="Today's bill">
+      <ul className="vp-list vp-bill">
+        {bill.lines.map((line, index) => (
+          <li key={index} className="vp-bill-line">
+            <span>
+              {line.description}
+              {line.tooth === null ? null : <span className="vp-muted"> · tooth {line.tooth}</span>}
+              {line.quantity > 1 ? <span className="vp-muted"> × {line.quantity}</span> : null}
+            </span>
+            <span className="vp-price">{rupees(line.amountPaise)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="vp-bill-total">
+        <strong>Total</strong> <strong className="vp-price">{rupees(bill.totalPaise)}</strong>
+      </p>
+      <p className="vp-fine">
+        {bill.balancePaise <= 0
+          ? "Paid. Thank you."
+          : bill.paidPaise > 0
+            ? `${rupees(bill.paidPaise)} paid, ${rupees(bill.balancePaise)} to pay.`
+            : `${rupees(bill.balancePaise)} to pay.`}
+        {bill.status === "draft" ? " The clinic may still adjust this bill." : bill.number === null ? null : ` Bill ${bill.number}.`}
+      </p>
+    </Section>
   );
 }
 

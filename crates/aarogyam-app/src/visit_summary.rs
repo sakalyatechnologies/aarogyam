@@ -16,6 +16,7 @@ use aarogyam_domain::permission::Permission;
 use aarogyam_domain::share::LinkState;
 use aarogyam_domain::visit_message::{self as message, Aftercare, PlanChoice, aftercare};
 use sakalya_db::{Db, ScopedTx};
+use sakalya_types::Paise;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -130,6 +131,73 @@ pub(crate) async fn create_in(
         },
         channel: options.channel,
     })
+}
+
+/// A line of today's bill.
+#[derive(Debug, Clone)]
+pub struct PageBillLine {
+    /// As printed on the bill.
+    pub description: String,
+    /// The tooth it charges for, when the line names one.
+    pub tooth: Option<Tooth>,
+    /// How many.
+    pub quantity: i32,
+    /// The line's amount with tax (a preview while the bill is a draft).
+    pub amount: Paise,
+}
+
+/// Today's bill as the patient sees it: lines, total, and what is paid and still to pay.
+#[derive(Debug, Clone)]
+pub struct PageBill {
+    /// `draft` (the clinic may still change it) or `issued`.
+    pub status: &'static str,
+    /// The bill's number, once issued.
+    pub number: Option<String>,
+    /// Lines, in order.
+    pub lines: Vec<PageBillLine>,
+    /// The total.
+    pub total: Paise,
+    /// Paid so far.
+    pub paid: Paise,
+    /// Still to pay.
+    pub balance: Paise,
+}
+
+impl From<crate::billing::InvoiceView> for PageBill {
+    fn from(bill: crate::billing::InvoiceView) -> Self {
+        let balance = bill.to_pay();
+        Self {
+            status: bill.status.as_str(),
+            number: bill.number,
+            lines: bill
+                .lines
+                .into_iter()
+                .map(|line| PageBillLine {
+                    description: without_tooth(&line.description, line.tooth),
+                    tooth: line.tooth,
+                    quantity: line.quantity,
+                    amount: line.amounts.total,
+                })
+                .collect(),
+            total: bill.amounts.total,
+            paid: bill.paid,
+            balance,
+        }
+    }
+}
+
+/// A bill line's description without a trailing "(tooth 36)" or "(36)" naming its own tooth:
+/// the page shows the tooth apart.
+fn without_tooth(description: &str, tooth: Option<Tooth>) -> String {
+    let Some(tooth) = tooth else {
+        return description.to_owned();
+    };
+    let n = tooth.number();
+    [format!(" (tooth {n})"), format!(" ({n})")]
+        .iter()
+        .find_map(|suffix| description.strip_suffix(suffix.as_str()))
+        .filter(|rest| !rest.trim().is_empty())
+        .map_or_else(|| description.to_owned(), |rest| rest.trim_end().to_owned())
 }
 
 /// A treatment done in the visit.
@@ -247,6 +315,8 @@ pub struct Summary {
     /// The mouth snapshot (section 1.12 of the visit story v2 design): the same allowlisted
     /// shape the doctor's Present mode shows.
     pub chart: Option<aarogyam_domain::mouth::MouthSnapshot>,
+    /// The visit's bill, when it has one that isn't void.
+    pub bill: Option<PageBill>,
     /// "Options we discussed": only the rows the doctor ticked for the patient (Show patient
     /// slice 2f). A price only when the clinic shows prices.
     pub discussed: Vec<aarogyam_domain::present_discussion::SharedDiscussion>,
@@ -436,6 +506,9 @@ pub async fn open(
             .map(|(name, _)| name);
         let extras = extras_in(tx, visit.id, visit.patient_id).await?;
         let chart = crate::mouth::of_visit(tx, &visit, now).await?;
+        let bill = crate::billing::visit_bill(tx, visit.id)
+            .await?
+            .map(PageBill::from);
         let discussed = shared_discussed(tx, visit.id).await?;
         let visited_on = clinic_today(&timezone, visit.started_at);
         let follow_up_on = dal::next_follow_up(tx.conn(), visit.patient_id, visited_on).await?;
@@ -483,6 +556,7 @@ pub async fn open(
             clinic_phone: extras.clinic_phone,
             practitioner_id: extras.practitioner_id,
             chart: Some(chart),
+            bill,
             discussed,
         })))
     })
@@ -591,4 +665,31 @@ pub(crate) async fn shared_discussed(
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bill_line_loses_only_its_own_tooth_suffix() {
+        let t36 = Tooth::new(36).ok();
+        assert_eq!(
+            without_tooth("Composite filling (tooth 36)", t36),
+            "Composite filling"
+        );
+        assert_eq!(
+            without_tooth("Composite filling (36)", t36),
+            "Composite filling"
+        );
+        assert_eq!(
+            without_tooth("Composite filling (tooth 46)", t36),
+            "Composite filling (tooth 46)"
+        );
+        assert_eq!(
+            without_tooth("Composite filling (tooth 36)", None),
+            "Composite filling (tooth 36)"
+        );
+        assert_eq!(without_tooth(" (36)", t36), " (36)");
+    }
 }

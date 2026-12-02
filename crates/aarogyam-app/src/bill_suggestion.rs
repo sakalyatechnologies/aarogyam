@@ -11,7 +11,7 @@ use aarogyam_dal::billing::{self as dal, PriceItemRow};
 use aarogyam_dal::visits;
 use aarogyam_domain::access::ClinicActor;
 use aarogyam_domain::clinical::ProcedureStatus;
-use aarogyam_domain::dental::{Finding, Tooth};
+use aarogyam_domain::dental::Tooth;
 use aarogyam_domain::dental_terms::{TermKind, completes, seeded_match, stages, treatment_of};
 use aarogyam_domain::ids::{EncounterId, ProcedureId};
 use aarogyam_domain::permission::Permission;
@@ -287,7 +287,8 @@ fn suggest(
     lines
 }
 
-/// The visit's work: its chart entries that are work done here (the latest per tooth and code),
+/// The visit's work: its chart entries that record a procedure done here (the latest per tooth
+/// and code),
 /// then its procedures done, skipping one already charted for the same tooth and code.
 fn works_of(
     entries: Vec<crate::chart::ChartEntryView>,
@@ -306,15 +307,12 @@ fn works_of(
         if entry.status == "entered_in_error" || entry.elsewhere {
             continue;
         }
-        let (code, label) = match entry.procedure {
-            Some(term) => (term.id, term.label),
-            None if entry.finding.is_work() && entry.finding != Finding::Missing => {
-                let code = entry.finding.as_str().to_owned();
-                let label = label_of(&code);
-                (code, label)
-            }
-            None => continue,
+        // A finding with no procedure is work found already there ("done before"), not done
+        // today: an exam charting old fillings bills nothing.
+        let Some(term) = entry.procedure else {
+            continue;
         };
+        let (code, label) = (term.id, term.label);
         put(
             Work {
                 tooth: Some(entry.tooth),

@@ -65,6 +65,8 @@ body {
 .vp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--vp-amber); transform: translateY(1px); }
 .vp-dot-done { background: var(--vp-brand); border-color: var(--vp-brand); }
 .vp-price { font-weight: 600; white-space: nowrap; }
+.vp-bill-line { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.vp-bill-total { display: flex; justify-content: space-between; gap: 12px; margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid var(--vp-line); }
 .vp-next { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--vp-amber-soft); color: var(--vp-amber); font-weight: 600; }
 .vp-care + .vp-care { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--vp-line); }
 .vp-care-title { margin: 0 0 6px; font-size: 15px; }

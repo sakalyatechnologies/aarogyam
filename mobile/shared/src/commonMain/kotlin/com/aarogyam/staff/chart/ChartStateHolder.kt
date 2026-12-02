@@ -38,6 +38,7 @@ class ChartStateHolder(
         val several: Boolean = false,
         val group: List<Int> = emptyList(),
         val terms: List<TermView> = emptyList(),
+        val stages: Map<String, List<String>> = emptyMap(),
         val addingTerm: Boolean = false,
         val addedTerm: TermView? = null,
         val termError: ScreenError? = null,
@@ -301,6 +302,7 @@ class ChartStateHolder(
             teeth = if (keep) teeth else teethOf(chart.current),
             caries = if (keep) caries else cariesOf(chart.current),
             terms = termsOf(chart.terms),
+            stages = chart.stages.orEmpty(),
             noted =
                 chart.toothNotes
                     .orEmpty()
@@ -345,6 +347,7 @@ class ChartStateHolder(
                 several = next.several,
                 group = next.group.sorted(),
                 terms = next.terms,
+                stages = next.stages,
                 addingTerm = next.addingTerm,
                 addedTerm = next.addedTerm,
                 termError = next.termError,

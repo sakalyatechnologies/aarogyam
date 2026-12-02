@@ -44,6 +44,18 @@ object ProcedureFindings {
             "extraction" to Finding.Missing,
             "bridge_abutment" to Finding.Bridge,
             "bridge_pontic" to Finding.Bridge,
+            // Stages (DentalChart.stages) mark the tooth like their procedure.
+            "rct_access_opening" to Finding.RootCanal,
+            "rct_working_length" to Finding.RootCanal,
+            "rct_bmp" to Finding.RootCanal,
+            "rct_dressing" to Finding.RootCanal,
+            "rct_obturation" to Finding.RootCanal,
+            "post_obturation_restoration" to Finding.RootCanal,
+            "post_and_core" to Finding.RootCanal,
+            "crown_preparation" to Finding.Crown,
+            "crown_impression" to Finding.Crown,
+            "crown_trial" to Finding.Crown,
+            "crown_cementation" to Finding.Crown,
         )
 
     /** The finding for [term], or null when it leaves none; a clinic's own term defaults to filled. */

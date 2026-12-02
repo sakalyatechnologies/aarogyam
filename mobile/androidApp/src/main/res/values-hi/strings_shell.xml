@@ -248,4 +248,6 @@
     <string name="sh_s_a_welcome_page">पेज %1$d में से %2$d</string>
     <string name="sh_dv10_waiting_more">+%1$s और प्रतीक्षा में</string>
     <string name="sh_v10_notif_patient_arrived">मरीज़ ने चेक-इन किया</string>
+    <string name="sh_lv10_arrived">टोकन %1$d ने चेक-इन किया</string>
+    <string name="sh_lv10_arrived_nonumber">एक मरीज़ ने चेक-इन किया</string>
 </resources>

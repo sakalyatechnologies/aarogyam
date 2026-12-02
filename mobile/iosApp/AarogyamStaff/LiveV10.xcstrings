@@ -162,6 +162,52 @@
           }
         }
       }
+    },
+    "lv10.arrived": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Token %d has checked in"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "टोकन %d ने चेक-इन किया"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "टोकन %d ने चेक-इन केले"
+          }
+        }
+      }
+    },
+    "lv10.arrived.nonumber": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A patient has checked in"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "एक मरीज़ ने चेक-इन किया"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "एका रुग्णाने चेक-इन केले"
+          }
+        }
+      }
     }
   }
 }

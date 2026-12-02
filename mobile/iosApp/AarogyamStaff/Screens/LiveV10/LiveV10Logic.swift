@@ -10,6 +10,8 @@ enum LiveV10Logic {
     static func text(kind: String, token: Int?) -> String? {
         let key: String.LocalizationValue
         switch (kind, token) {
+        case ("patient_arrived", .some): key = "lv10.arrived"
+        case ("patient_arrived", nil): key = "lv10.arrived.nonumber"
         case ("patient_waiting", .some): key = "lv10.waiting"
         case ("send_in", .some): key = "lv10.sendin"
         case ("collect_payment", .some): key = "lv10.collect"

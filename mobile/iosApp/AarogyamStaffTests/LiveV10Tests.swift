@@ -3,6 +3,7 @@ import XCTest
 
 final class LiveV10Tests: XCTestCase {
     func test_each_banner_kind_names_the_token() {
+        XCTAssertEqual(LiveV10Logic.text(kind: "patient_arrived", token: 12), "Token 12 has checked in")
         XCTAssertEqual(LiveV10Logic.text(kind: "patient_waiting", token: 12), "Token 12 is waiting for you")
         XCTAssertEqual(LiveV10Logic.text(kind: "send_in", token: 12), "Token 12: the doctor is ready for them")
         XCTAssertEqual(LiveV10Logic.text(kind: "collect_payment", token: 12), "Token 12 is ready to pay")

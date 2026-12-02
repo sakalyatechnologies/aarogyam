@@ -17,6 +17,13 @@ object LiveLogic {
     ): LiveLine? {
         val withToken = token != null
         return when (kind) {
+            "patient_arrived" -> {
+                LiveLine(
+                    if (withToken) R.string.sh_lv10_arrived else R.string.sh_lv10_arrived_nonumber,
+                    withToken,
+                )
+            }
+
             "patient_waiting" -> {
                 LiveLine(
                     if (withToken) R.string.sh_lv10_waiting else R.string.sh_lv10_waiting_nonumber,

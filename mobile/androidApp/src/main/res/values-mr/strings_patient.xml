@@ -311,4 +311,5 @@
         <item quantity="one">%1$d दातावर लागू करा</item>
         <item quantity="other">%1$d दातांवर लागू करा</item>
     </plurals>
+    <string name="pv_form_stage">टप्पा</string>
 </resources>

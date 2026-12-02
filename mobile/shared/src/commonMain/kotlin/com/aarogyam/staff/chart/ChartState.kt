@@ -46,8 +46,32 @@ sealed interface ChartState {
         val statuses: Map<Int, ToothStatusView> = emptyMap(),
         /** Teeth that have notes: the chart marks them with a dot. */
         val notedTeeth: Set<Int> = emptySet(),
+        /** A procedure's id (`root_canal`, `crown`) to the ordered ids of its stages, each one of [terms]. */
+        val stages: Map<String, List<String>> = emptyMap(),
     ) : ChartState {
         /** How many teeth the shown dentition has. */
         val total: Int get() = upper.size + lower.size
     }
+}
+
+/** A procedure with stages, and its stages in order, offered as chips once it is picked. */
+data class StageChoice(
+    val parent: TermView,
+    val stages: List<TermView>,
+)
+
+/** The ids of every stage procedure: they are offered under their procedure, not in the main list. */
+val ChartState.Loaded.stageIds: Set<String> get() = stages.values.flatten().toSet()
+
+/**
+ * The stages to offer for [chosen]: its own when it is a procedure with stages, or its procedure's
+ * when it is itself a stage; null otherwise. Stage ids missing from [ChartState.Loaded.terms] are skipped.
+ */
+fun ChartState.Loaded.stagesFor(chosen: TermView?): StageChoice? {
+    val id = chosen?.id ?: return null
+    val parentId = if (id in stages) id else stages.entries.firstOrNull { id in it.value }?.key ?: return null
+    val byId = terms.associateBy { it.id }
+    val parent = byId[parentId] ?: return null
+    val list = stages[parentId].orEmpty().mapNotNull { byId[it] }
+    return if (list.isEmpty()) null else StageChoice(parent, list)
 }

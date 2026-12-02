@@ -311,4 +311,5 @@
         <item quantity="one">%1$d दाँत पर लागू करें</item>
         <item quantity="other">%1$d दाँतों पर लागू करें</item>
     </plurals>
+    <string name="pv_form_stage">चरण</string>
 </resources>

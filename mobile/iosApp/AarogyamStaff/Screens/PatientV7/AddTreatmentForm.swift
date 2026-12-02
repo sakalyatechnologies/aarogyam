@@ -16,7 +16,12 @@ struct AddTreatmentForm: View {
     @State private var addingMaterial = false
     @Environment(\.skTheme) private var theme
 
-    private var procedures: [TermView] { ChartModelKt.matchTerms(terms: chart.terms, kind: .procedure, text: "") }
+    /// Stage procedures (root canal and crown steps) show under their procedure, not in the main list.
+    private var procedures: [TermView] {
+        let stageIds = chart.stageIds
+        return ChartModelKt.matchTerms(terms: chart.terms, kind: .procedure, text: "").filter { !stageIds.contains($0.id) }
+    }
+    private var stageChoice: StageChoice? { chart.stagesFor(chosen: form.treatment) }
     private var materials: [TermView] { ChartModelKt.matchTerms(terms: chart.terms, kind: .material, text: "") }
     private var wholeTooth: Bool { form.treatment.flatMap { ProcedureFindings.shared.of(term: $0) }?.wholeTooth ?? false }
 
@@ -33,8 +38,16 @@ struct AddTreatmentForm: View {
             .accessibilityLabel(pv("pv.form.back"))
             SkField(pv("pv.form.note"), text: Binding(get: { form.note }, set: { sheet.setNote(text: $0) }))
             V7Label(text: pv("pv.form.treatment"))
-            SkChoiceChips(procedures, selected: Set(form.treatment.map { [$0] } ?? []), label: { $0.own ? pvf("pv.form.own", $0.label) : $0.label }) {
-                sheet.chooseTreatment(term: $0 == form.treatment ? nil : $0)
+            let shown = stageChoice?.parent ?? form.treatment
+            SkChoiceChips(procedures, selected: Set(shown.map { [$0] } ?? []), label: { $0.own ? pvf("pv.form.own", $0.label) : $0.label }) {
+                sheet.chooseTreatment(term: $0 == shown ? nil : $0)
+            }
+            if let choice = stageChoice {
+                V7Label(text: pv("pv.form.stage"))
+                // The stage is recorded in the procedure's place; tapping it again goes back to the procedure.
+                SkChoiceChips(choice.stages, selected: Set(form.treatment.flatMap { choice.stages.contains($0) ? [$0] : nil } ?? []), label: { $0.label }) {
+                    sheet.chooseTreatment(term: $0 == form.treatment ? choice.parent : $0)
+                }
             }
             V7Label(text: pv("pv.form.status"))
             SkChoiceChips(Self.statusOrder, selected: [form.status], label: { $0.title }) { sheet.setStatus(status: $0) }

@@ -92,6 +92,6 @@ class LiveBannerHolder(
     private companion object {
         const val MAX_SEEN = 200
         const val SHOW_MILLIS = 6_000L
-        val KINDS = setOf("patient_waiting", "send_in", "collect_payment")
+        val KINDS = setOf("patient_arrived", "patient_waiting", "send_in", "collect_payment")
     }
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="sh_c_help_chat">Chat with Aarogyam</string>
     <string name="sh_c_help_chat_preview">Preview: in-app chat needs server support</string>
     <string name="sh_c_help_chat_sub">Inside the app</string>
@@ -249,4 +249,6 @@
     <string name="sh_s_a_welcome_page">Page %1$d of %2$d</string>
     <string name="sh_dv10_waiting_more">+%1$s more waiting</string>
     <string name="sh_v10_notif_patient_arrived">Patient checked in</string>
+    <string name="sh_lv10_arrived" tools:ignore="PluralsCandidate">Token %1$d has checked in</string>
+    <string name="sh_lv10_arrived_nonumber">A patient has checked in</string>
 </resources>

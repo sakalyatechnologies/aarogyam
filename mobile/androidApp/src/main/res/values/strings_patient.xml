@@ -311,4 +311,5 @@
         <item quantity="one">Apply to %1$d tooth</item>
         <item quantity="other">Apply to %1$d teeth</item>
     </plurals>
+    <string name="pv_form_stage">Stage</string>
 </resources>

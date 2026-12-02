@@ -87,6 +87,16 @@ class LiveBannerHolderTest {
         }
 
     @Test
+    fun a_new_check_in_raises_a_banner_with_its_token() =
+        runTest {
+            val r = rig(items())
+            until { r.backend.count(url) >= 1 }
+            r.backend.on(url, { json(items(row("n9", "patient_arrived"))) })
+            until { r.shown.any { it != null } }
+            assertEquals(LiveBanner("n9", "patient_arrived", 7), r.shown.filterNotNull().first())
+        }
+
+    @Test
     fun a_remind_raises_the_same_row_again() =
         runTest {
             val r = rig(items(row("n3", "patient_waiting")))

@@ -41,6 +41,8 @@ import com.aarogyam.staff.chart.TreatmentCheck
 import com.aarogyam.staff.chart.TreatmentFormState
 import com.aarogyam.staff.chart.TreatmentStatus
 import com.aarogyam.staff.chart.matchTerms
+import com.aarogyam.staff.chart.stageIds
+import com.aarogyam.staff.chart.stagesFor
 import com.sakalya.mobile.designcompose.SkChoiceChip
 import com.sakalya.mobile.designcompose.SkChoiceChips
 import com.sakalya.mobile.designcompose.SkField
@@ -94,7 +96,12 @@ internal fun AddTreatmentForm(
     val p = SkTheme.palette
     var newMaterial by remember { mutableStateOf("") }
     var addingMaterial by remember { mutableStateOf(false) }
-    val procedures = remember(chart.terms) { matchTerms(chart.terms, TermKind.Procedure, "") }
+    // Stage procedures (root canal and crown steps) show under their procedure, not in the main list.
+    val procedures =
+        remember(chart.terms, chart.stages) {
+            matchTerms(chart.terms, TermKind.Procedure, "").filter { it.id !in chart.stageIds }
+        }
+    val stageChoice = chart.stagesFor(form.treatment)
     val materials = remember(chart.terms) { matchTerms(chart.terms, TermKind.Material, "") }
     val wholeTooth = form.treatment?.let { ProcedureFindings.of(it)?.wholeTooth } ?: false
     val added = chart.addedTerm
@@ -126,12 +133,24 @@ internal fun AddTreatmentForm(
         SkField(stringResource(R.string.pv_form_note), form.note, sheet::setNote)
         V7Label(stringResource(R.string.pv_form_treatment))
         val texts = procedures.associateWith { it.text() }
+        val shownTreatment = stageChoice?.parent ?: form.treatment
         SkChoiceChips(
             options = procedures,
-            selected = setOfNotNull(form.treatment),
-            onToggle = { sheet.chooseTreatment(if (it == form.treatment) null else it) },
+            selected = setOfNotNull(shownTreatment),
+            onToggle = { sheet.chooseTreatment(if (it == shownTreatment) null else it) },
             label = { texts.getValue(it) },
         )
+        stageChoice?.let { choice ->
+            V7Label(stringResource(R.string.pv_form_stage))
+            val stageTexts = choice.stages.associateWith { it.text() }
+            SkChoiceChips(
+                options = choice.stages,
+                selected = setOfNotNull(form.treatment.takeIf { it in choice.stages }),
+                // The stage is recorded in the procedure's place; tapping it again goes back to the procedure.
+                onToggle = { sheet.chooseTreatment(if (it == form.treatment) choice.parent else it) },
+                label = { stageTexts.getValue(it) },
+            )
+        }
         V7Label(stringResource(R.string.pv_form_status))
         val statusTexts = STATUS_ORDER.associateWith { it.title() }
         SkChoiceChips(

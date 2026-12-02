@@ -35,7 +35,7 @@ class VisitBillTest {
                 procedure("Bleaching", 500000),
                 procedure("Scaling", null, status = "planned"),
             )
-        val lines = VisitBill.lines("v1", entries, procedures, list)
+        val lines = VisitBill.lines("v1", entries, procedures, list).map { it.copy(listPricePaise = null) }
         assertEquals(
             listOf(
                 BillLine("Consultation", null, 50000, "p1", kind = BillKind.Consultation),
@@ -47,7 +47,7 @@ class VisitBillTest {
             ),
             lines,
         )
-        assertEquals(1080000, VisitBill.total(lines))
+        assertEquals(1080000, lines.sumOf { it.amountPaise })
     }
 
     @Test
@@ -60,7 +60,7 @@ class VisitBillTest {
             ),
             lines,
         )
-        assertEquals(70000, VisitBill.total(lines))
+        assertEquals(70000, lines.sumOf { it.amountPaise })
     }
 
     private fun price(

@@ -75,6 +75,7 @@
     <string name="dk_d9_pay_draft_note">ड्राफ़्ट बिल। भुगतान दर्ज करते ही जारी होगा।</string>
     <string name="dk_d9_pay_draft_tag">ड्राफ़्ट</string>
     <string name="dk_d9_pay_due">बकाया %s</string>
+    <string name="dk_pay_line_qty">%1$d × %2$s</string>
     <string name="dk_d9_pay_library">फ़ोटो चुनें</string>
     <string name="dk_d9_pay_method">भुगतान का तरीका</string>
     <string name="dk_d9_pay_method_required">चुनें कि भुगतान कैसे हुआ</string>

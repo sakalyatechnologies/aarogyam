@@ -105,12 +105,9 @@ internal fun WrapUpSheet(
         // Treatments still staged on the visit screen are saved now, so the bill counts them.
         if (saveStaged()) finish.refreshBill()
     }
-    var feeText by remember { mutableStateOf("") }
-    var feeTouched by remember { mutableStateOf(false) }
     var reason by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     var stagedFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(state.feePaise) { if (!feeTouched) feeText = VisitMoney.feeText(state.feePaise) }
     val phase = state.phase
 
     fun go(collect: Boolean) {
@@ -160,18 +157,7 @@ internal fun WrapUpSheet(
                             ) { finish.pickFollowUp(choice) }
                         }
                     }
-                    SkTextField(
-                        feeText,
-                        { text ->
-                            feeText = text
-                            feeTouched = true
-                            finish.setFee(VisitMoney.feePaise(text))
-                        },
-                        stringResource(R.string.vv_dv10_wrap_fee),
-                        placeholder = stringResource(R.string.vv_dv10_wrap_fee_hint),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                    WrapUpBill(state.bill)
+                    BillEditorCard(state.bill, finish.bill)
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

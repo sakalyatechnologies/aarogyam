@@ -35,6 +35,17 @@ data class DueBill(
     val draft: Boolean = false,
     /** The UPI link for this bill, set once the collect-summary was read (QR and open-app link). */
     val upi: CollectUpi? = null,
+    /** What the bill is for, line by line, when the role can read bills (`billing.read`); else empty. */
+    val lines: List<DueLine> = emptyList(),
+)
+
+/** One line of a bill being paid: quantity × unit price, its tooth, and the line's total after discount. */
+data class DueLine(
+    val description: String,
+    val tooth: Int?,
+    val quantity: Int,
+    val unitPricePaise: Long,
+    val totalPaise: Long,
 )
 
 /** What the collect-payment sheet draws before a payment is sent. */
@@ -205,7 +216,7 @@ class DeskPaymentStateHolder(
                 is Outcome.Success -> {
                     val bill = result.value
                     val due = dueBillOf(bill.invoiceId, bill.number, bill.status, bill.totalPaise, bill.balancePaise)
-                    val dues = listOfNotNull(due?.copy(upi = bill.upi))
+                    val dues = listOfNotNull(due?.copy(upi = bill.upi, lines = linesOf(bill.invoiceId)))
                     dues.forEach { showUpiOf(it) }
                     mutableState.value = DeskPayState.Ready(dues, canProof)
                     if (dues.isEmpty() && forOneBill) mutableCardOpen.value = false
@@ -217,6 +228,16 @@ class DeskPaymentStateHolder(
                 }
             }
         }
+    }
+
+    /** The bill's lines, so the sheet shows what is paid for; one more request, only for a role that may read bills. */
+    private suspend fun linesOf(id: String): List<DueLine> {
+        if (BILLING_READ !in clinic.permissions) return emptyList()
+        val bill = (clinic.api.invoice(id) as? Outcome.Success)?.value ?: return emptyList()
+        return bill.items
+            .sortedBy {
+                it.lineNo
+            }.map { DueLine(it.description, it.tooth, it.quantity, it.unitPricePaise, it.totalPaise) }
     }
 
     /** The receipt for [payment]; the bill's number is named only when exactly one bill was paid and it has one. */

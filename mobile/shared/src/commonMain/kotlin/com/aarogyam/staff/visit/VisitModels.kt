@@ -24,8 +24,8 @@ data class VisitView(
     val closed: Boolean = false,
     /** The fee typed at close, in paise, (sent with the close). */
     val pendingFeePaise: Long? = null,
-    /** The visit's bill, read by [VisitStateHolder.loadBill] when the close form opens; its total prefills the fee. */
-    val bill: List<BillLine> = emptyList(),
+    /** The visit's bill for the close form ([VisitStateHolder.bill]). */
+    val bill: BillDraft = BillDraft(),
     val error: ScreenError? = null,
     /** The note is saved on this phone and not yet on the server ("Saved, will send"). */
     val noteSync: Boolean = false,

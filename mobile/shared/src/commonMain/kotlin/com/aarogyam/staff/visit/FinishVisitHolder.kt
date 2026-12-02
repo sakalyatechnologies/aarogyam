@@ -38,8 +38,8 @@ interface FinishVisitHolder {
 
     fun pickFollowUp(choice: FollowUpChoice)
 
-    /** Sets the fee in paise; null or 0 means no bill. Replaces the prefill. */
-    fun setFee(paise: Long?)
+    /** The visit's bill, line by line, as on the portal; its total is the fee. */
+    val bill: BillEditor
 
     /** Reads the visit's bill again (after treatments were saved); a fee the doctor typed stays. */
     fun refreshBill()

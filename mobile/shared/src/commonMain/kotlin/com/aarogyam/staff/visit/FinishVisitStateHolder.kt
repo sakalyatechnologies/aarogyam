@@ -34,11 +34,16 @@ internal class FinishVisitStateHolder(
     override val state: StateFlow<FinishState> = mutableState.asStateFlow()
     private var sources: FinishSources? = null
     private var issueChoice: Boolean? = null
-    private var feeEdited = false
+    override val bill: BillEditor = clinic.billEditor { visitId }
     private var overrideAsked = false
 
     init {
-        scope.launch { loadBill() }
+        scope.launch { bill.refresh() }
+        scope.launch {
+            bill.state.collect { draft ->
+                update { it.copy(bill = draft, feePaise = draft.totalPaise.takeIf { t -> t > 0 }) }
+            }
+        }
     }
 
     override fun attach(sources: FinishSources) {
@@ -48,13 +53,8 @@ internal class FinishVisitStateHolder(
 
     override fun pickFollowUp(choice: FollowUpChoice) = edit { it.copy(followUp = choice) }
 
-    override fun setFee(paise: Long?) {
-        feeEdited = true
-        edit { it.copy(feePaise = paise?.takeIf { p -> p > 0 }) }
-    }
-
     override fun refreshBill() {
-        scope.launch { loadBill() }
+        scope.launch { bill.refresh() }
     }
 
     override fun setIssueRx(on: Boolean) {
@@ -125,14 +125,14 @@ internal class FinishVisitStateHolder(
             }
         }
         // 2. The bill again, now the treatments staged on the visit screen are saved, then one finish, `ready_to_bill`.
-        if (!feeEdited && writes?.online != false) loadBill()
-        val bill = mutableState.value
+        if (!bill.state.value.edited && writes?.online != false) bill.refresh()
+        val now = mutableState.value
         val followUpOn = s.followUp.days?.let { today().plus(it, DateTimeUnit.DAY).toString() }
         val body =
             FinishRequest(
                 followUpOn = followUpOn,
-                feePaise = bill.feePaise,
-                items = VisitBill.items(bill.bill, bill.feePaise).ifEmpty { null },
+                feePaise = now.feePaise,
+                items = BillEditor.items(now.bill).ifEmpty { null },
                 prescription =
                     issueId?.let {
                         FinishPrescription(
@@ -144,7 +144,7 @@ internal class FinishVisitStateHolder(
                     },
                 queueStatus = CloseQueueStatus.READY_TO_BILL,
             )
-        if (issueId == null && writes != null && !writes.online) return queue(bill, src, followUpOn)
+        if (issueId == null && writes != null && !writes.online) return queue(now, src, followUpOn)
         when (val answer = clinic.api.finishWithAlerts(visitId, body)) {
             is Outcome.Success -> {
                 log.info("finish.done") { id("visit", visitId) }
@@ -171,7 +171,7 @@ internal class FinishVisitStateHolder(
                     }
 
                     error.shouldQueue() && src != null -> {
-                        queue(bill, src, followUpOn)
+                        queue(now, src, followUpOn)
                     }
 
                     error.status == FORBIDDEN -> {
@@ -202,7 +202,7 @@ internal class FinishVisitStateHolder(
                 followUpOn,
                 null,
                 s.feePaise,
-                VisitBill.items(s.bill, s.feePaise),
+                BillEditor.items(s.bill),
             )
         ) {
             is Queued.Saved -> {
@@ -244,19 +244,6 @@ internal class FinishVisitStateHolder(
         reason: FinishFailure,
         message: String,
     ) = update { it.copy(phase = FinishPhase.Failed(reason, message)) }
-
-    /**
-     * The visit's bill, as the portal starts it ([VisitBill]); the fee is its total unless the doctor typed one. Only the
-     * lines with a price count, so a treatment the price list doesn't know adds nothing until someone prices it.
-     */
-    private suspend fun loadBill() {
-        val lines = clinic.visitBill(visitId) ?: return
-        val total = VisitBill.total(lines)
-        update {
-            val fee = if (feeEdited) it.feePaise else total.takeIf { t -> t > 0 } ?: it.feePaise
-            it.copy(bill = lines, feePaise = fee)
-        }
-    }
 
     private fun syncDraft() {
         val has = sources?.rxDraftId?.invoke() != null

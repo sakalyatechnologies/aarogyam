@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,16 +24,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aarogyam.staff.android.R
-import com.aarogyam.staff.visit.BillLine
+import com.aarogyam.staff.visit.BillDraft
+import com.aarogyam.staff.visit.BillEditor
 import com.sakalya.mobile.design.Spacing
 import com.sakalya.mobile.designcompose.SkButton
 import com.sakalya.mobile.designcompose.SkButtonVariant
 import com.sakalya.mobile.designcompose.SkCard
-import com.sakalya.mobile.designcompose.SkTextField
 import com.sakalya.mobile.designcompose.SkTheme
 import com.sakalya.mobile.designcompose.SkTypography
 import com.sakalya.mobile.designcompose.color
@@ -48,10 +46,6 @@ import java.time.format.FormatStyle
 internal class CloseForm {
     var followUpOn by mutableStateOf(false)
     var followUpDate: LocalDate by mutableStateOf(LocalDate.now().plusDays(DEFAULT_FOLLOW_UP_DAYS))
-    var feeText by mutableStateOf("")
-
-    /** The fee was typed; until then it follows the visit's bill. */
-    var feeTouched by mutableStateOf(false)
 
     private companion object {
         const val DEFAULT_FOLLOW_UP_DAYS = 7L
@@ -66,7 +60,8 @@ internal fun VisitCloseArea(
     confirm: Boolean,
     canBill: Boolean,
     canFollowUp: Boolean,
-    bill: List<BillLine>,
+    bill: BillDraft,
+    editor: BillEditor,
     closing: Boolean,
     error: String?,
     onClose: () -> Unit,
@@ -103,19 +98,7 @@ internal fun VisitCloseArea(
                         )
                     }
                 }
-                if (canBill) {
-                    SkTextField(
-                        form.feeText,
-                        {
-                            form.feeText = it
-                            form.feeTouched = true
-                        },
-                        stringResource(R.string.vv_v9v_close_fee),
-                        placeholder = stringResource(R.string.vv_v9v_close_fee_hint),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
-                    WrapUpBill(bill)
-                }
+                if (canBill) BillEditorCard(bill, editor)
             }
         }
         if (confirm) {

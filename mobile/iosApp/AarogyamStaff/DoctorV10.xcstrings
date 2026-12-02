@@ -1129,7 +1129,7 @@
         }
       }
     },
-    "dv10.wrap.bill": {
+    "dv10.bill.title": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1152,7 +1152,7 @@
         }
       }
     },
-    "dv10.wrap.bill.balance %@": {
+    "dv10.bill.balance %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1175,7 +1175,7 @@
         }
       }
     },
-    "dv10.wrap.bill.before %@": {
+    "dv10.bill.before %@": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -1198,48 +1198,393 @@
         }
       }
     },
-    "dv10.wrap.bill.noprice": {
+    "dv10.bill.tooth %lld": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No price"
+            "value": "Tooth %lld"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "कीमत नहीं"
+            "value": "दाँत %lld"
           }
         },
         "mr": {
           "stringUnit": {
             "state": "translated",
-            "value": "किंमत नाही"
+            "value": "दात %lld"
           }
         }
       }
     },
-    "dv10.wrap.bill.tooth %@ %lld": {
+    "dv10.bill.from_list": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ · tooth %2$lld"
+            "value": "from price list"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ · दाँत %2$lld"
+            "value": "मूल्य सूची से"
           }
         },
         "mr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ · दात %2$lld"
+            "value": "दर सूचीतून"
+          }
+        }
+      }
+    },
+    "dv10.bill.list_price %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "price list %@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "मूल्य सूची %@"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "दर सूची %@"
+          }
+        }
+      }
+    },
+    "dv10.bill.qty_price %lld %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld × %2$@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld × %2$@"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld × %2$@"
+          }
+        }
+      }
+    },
+    "dv10.bill.remove %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove %@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ हटाएँ"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ काढा"
+          }
+        }
+      }
+    },
+    "dv10.bill.qty %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "× %lld"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "× %lld"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "× %lld"
+          }
+        }
+      }
+    },
+    "dv10.bill.price_of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price of %@ (₹)"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ की कीमत (₹)"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ची किंमत (₹)"
+          }
+        }
+      }
+    },
+    "dv10.bill.price": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Price (₹)"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कीमत (₹)"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "किंमत (₹)"
+          }
+        }
+      }
+    },
+    "dv10.bill.add": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add line"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "लाइन जोड़ें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ओळ जोडा"
+          }
+        }
+      }
+    },
+    "dv10.bill.type_own": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type your own"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "खुद लिखें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "स्वतः लिहा"
+          }
+        }
+      }
+    },
+    "dv10.bill.what": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it is for"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "किस लिए"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कशासाठी"
+          }
+        }
+      }
+    },
+    "dv10.bill.add_typed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to bill"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बिल में जोड़ें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बिलात जोडा"
+          }
+        }
+      }
+    },
+    "dv10.bill.subtotal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtotal"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "उप-योग"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "उप-एकूण"
+          }
+        }
+      }
+    },
+    "dv10.bill.discount": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discount (₹)"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "छूट (₹)"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सूट (₹)"
+          }
+        }
+      }
+    },
+    "dv10.bill.total": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कुल"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "एकूण"
+          }
+        }
+      }
+    },
+    "dv10.bill.noprice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines without a price are left off the bill."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बिना कीमत वाली लाइनें बिल में नहीं जुड़ेंगी।"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "किंमत नसलेल्या ओळी बिलात जोडल्या जाणार नाहीत."
+          }
+        }
+      }
+    },
+    "dv10.bill.discount_big": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The discount is more than the bill."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "छूट बिल से ज़्यादा है।"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सूट बिलापेक्षा जास्त आहे."
           }
         }
       }

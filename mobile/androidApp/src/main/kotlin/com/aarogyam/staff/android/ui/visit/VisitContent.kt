@@ -36,7 +36,6 @@ import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.patients.Patient360State
 import com.aarogyam.staff.prescriptions.RxPhase
 import com.aarogyam.staff.visit.NoteSave
-import com.aarogyam.staff.visit.VisitBill
 import com.aarogyam.staff.visit.VisitShareStateHolder
 import com.aarogyam.staff.visit.VisitStateHolder
 import com.aarogyam.staff.visit.VisitView
@@ -83,7 +82,6 @@ internal fun VisitContent(
     val canFollowUp = "patients.write" in clinic.permissions
     // The fee follows the visit's bill until it is typed; read again as treatments are saved.
     LaunchedEffect(canBill, staged.size, view.unsent) { if (canBill) holder.loadBill() }
-    LaunchedEffect(view.bill) { if (!form.feeTouched) form.feeText = VisitMoney.feeText(VisitBill.total(view.bill)) }
 
     /** Saves what is staged on the visit; true when nothing is left. */
     suspend fun saveStaged(): Boolean {
@@ -104,7 +102,7 @@ internal fun VisitContent(
                 rxNumber = rxState.issued?.number,
                 medicines = if (rxState.phase == RxPhase.Issued) rxState.lines.size else 0,
                 followUp = if (form.followUpOn && canFollowUp) form.followUpDate else null,
-                feePaise = if (canBill) VisitMoney.paise(form.feeText) else null,
+                feePaise = if (canBill) view.bill.totalPaise.takeIf { it > 0 } else null,
             )
         scope.launch {
             if (!saveStaged()) {
@@ -128,8 +126,8 @@ internal fun VisitContent(
                         null
                     },
                 reason = null,
-                feePaise = if (canBill) VisitMoney.paise(form.feeText) else null,
-                feeFromBill = canBill && !form.feeTouched,
+                feePaise = null,
+                withBill = canBill,
             )
             closing = false
         }
@@ -206,6 +204,7 @@ internal fun VisitContent(
                     canBill,
                     canFollowUp,
                     view.bill,
+                    holder.bill,
                     closing || view.closing,
                     closeError?.let { stringResource(it) } ?: view.error?.let { stringResource(it.message()) },
                     onClose = ::requestClose,

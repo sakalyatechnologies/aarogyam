@@ -89,8 +89,6 @@ private struct WrapUpBody: View {
     @State private var savingStaged = false
     @State private var stagedFailed = false
     @State private var box: DoctorFinishSources?
-    @State private var feeText = ""
-    @State private var feeTouched = false
     @State private var reason = ""
     @State private var pay: DeskPayTarget?
     @Environment(\.skTheme) private var theme
@@ -122,9 +120,6 @@ private struct WrapUpBody: View {
             Task { if await saveStaged() { finish.refreshBill() } }
         }
         .onDisappear { screen.close() }
-        .onChange(of: state.feePaise) { _, paise in
-            if !feeTouched { feeText = DoctorV10Format.feeText(paise: paise?.int64Value) }
-        }
         .onChange(of: isDone) { _, done in
             guard done, let summary = doneSummary else { return }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -148,18 +143,7 @@ private struct WrapUpBody: View {
                         .frame(minHeight: SkSpacing.minTouchTarget)
                 }
             }
-            Text(dv10("dv10.wrap.fee")).v7Text(14, .heavy).foregroundStyle(r.onSurfaceVariant.color)
-            TextField(dv10("dv10.wrap.fee.hint"), text: $feeText)
-                .keyboardType(.numberPad).v7Text(20, .bold).padding(SkSpacing.m).frame(minHeight: 52)
-                .background(r.surface2.color, in: RoundedRectangle(cornerRadius: 14))
-                .accessibilityLabel(dv10("dv10.wrap.fee"))
-                .onChange(of: feeText) { _, text in
-                    // The prefill sets the text too; only typing makes it the doctor's fee.
-                    guard text != DoctorV10Format.feeText(paise: state.feePaise?.int64Value) else { return }
-                    feeTouched = true
-                    finish.setFee(paise: DoctorV10Format.feePaise(text: text).map { KotlinLong(value: $0) })
-                }
-            WrapUpBillView(lines: state.bill)
+            BillEditorView(draft: state.bill, editor: finish.bill)
             Toggle(isOn: Binding(get: { state.issueRx }, set: { finish.setIssueRx(on: $0) })) {
                 Text(state.hasRxDraft ? dv10("dv10.wrap.rx") : dv10("dv10.wrap.rx.none")).v7Text(16, .bold)
             }

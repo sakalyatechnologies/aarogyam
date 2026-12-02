@@ -26,9 +26,6 @@ struct V9VisitContent: View {
     @State private var closeError: String?
     @State private var followUpOn = false
     @State private var followUpDate = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
-    @State private var feeText = ""
-    /// The fee the visit's bill gave; while the field still shows it, the fee follows the bill.
-    @State private var billFeeText = ""
     @State private var snapshot = V9Snapshot()
     @State private var connectivity = V9Connectivity()
     #if DEBUG && AARO_ENV_Local
@@ -58,9 +55,9 @@ struct V9VisitContent: View {
                             .id("rx")
                             V9Procedures(chart: chart, state: chartState, staged: $staged, locked: closing || view.closing).id("procs")
                             V9CloseArea(
-                                confirm: $confirmClose, followUpOn: $followUpOn, followUpDate: $followUpDate, feeText: $feeText,
+                                confirm: $confirmClose, followUpOn: $followUpOn, followUpDate: $followUpDate,
                                 canBill: clinic.permissions.contains("billing.write"), canFollowUp: clinic.permissions.contains("patients.write"),
-                                bill: view.bill, closing: closing || view.closing, error: closeError ?? view.error?.message,
+                                bill: view.bill, editor: holder.bill, closing: closing || view.closing, error: closeError ?? view.error?.message,
                                 onClose: requestClose, onCloseAnyway: performClose, onSignNow: signNow
                             )
                             .id("close")
@@ -75,11 +72,6 @@ struct V9VisitContent: View {
                 if on { withAnimation { scroller.scrollTo("close", anchor: .center) } }
             }
             .task(id: "\(staged.count)-\(view.unsent)") { if clinic.permissions.contains("billing.write") { holder.loadBill() } }
-            .onChange(of: view.bill) { _, lines in
-                let text = DoctorV10Format.feeText(paise: lines.reduce(0) { $0 + ($1.pricePaise?.int64Value ?? 0) })
-                if feeText == billFeeText { feeText = text }
-                billFeeText = text
-            }
             #if DEBUG && AARO_ENV_Local
             .task { await devSteps(scroller) }
             .onChange(of: devAction) { _, action in
@@ -141,7 +133,7 @@ struct V9VisitContent: View {
             rxNumber: rxState.issued?.number,
             medicines: rxState.phase == .issued ? rxState.lines.count : 0,
             followUp: followUpOn && clinic.permissions.contains("patients.write") ? followUpDate : nil,
-            feePaise: clinic.permissions.contains("billing.write") ? V9Close.paise(fromRupees: feeText) : nil
+            feePaise: clinic.permissions.contains("billing.write") && view.bill.totalPaise > 0 ? view.bill.totalPaise : nil
         )
         Task {
             if !(await commitProcedures()) { closing = false; return closeError = V9("v9v.close.procedures_failed") }
@@ -151,8 +143,8 @@ struct V9VisitContent: View {
             }
             holder.closeWith(
                 followUpOn: followUpOn && clinic.permissions.contains("patients.write") ? Self.isoDay(followUpDate) : nil, reason: nil,
-                feePaise: clinic.permissions.contains("billing.write") ? V9Close.paise(fromRupees: feeText).map { KotlinLong(value: $0) } : nil,
-                feeFromBill: clinic.permissions.contains("billing.write") && feeText == billFeeText
+                feePaise: nil,
+                withBill: clinic.permissions.contains("billing.write")
             )
             closing = false
         }
@@ -223,7 +215,7 @@ extension V9VisitContent {
                     for term in terms.prefix(2) { staged.append(StagedProcedure(tooth: tooth, term: term)) }
                 }
             case "sign", "confirm", "close": devAction = parts[0]
-            case "fee": feeText = "1500"; followUpOn = true
+            case "fee": holder.bill.addTyped(description: "Visit fee", paise: 150_000); followUpOn = true
             case "scroll": withAnimation { scroller.scrollTo(parts.count > 1 ? parts[1] : "close", anchor: .center) }
             case "wait": try? await Task.sleep(for: .seconds(Double(parts.count > 1 ? parts[1] : "1") ?? 1))
             default: break

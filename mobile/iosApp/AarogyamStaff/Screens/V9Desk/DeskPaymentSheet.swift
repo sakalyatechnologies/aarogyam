@@ -127,6 +127,7 @@ private struct DeskPaymentScreen: View {
             } else {
                 Text(dvf("d9.pay.due", ClinicFormat.rupees(paise: chosen.balancePaise))).v7Text(13, .semibold).foregroundStyle(r.onSurfaceVariant.color)
             }
+            if !all { DueLinesView(lines: chosen.lines) }
             if !all && chosen.draft {
                 Text(dv("d9.pay.draft_note")).v7Text(12.5, .semibold).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(r.onTertiaryContainer.color)
                     .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)

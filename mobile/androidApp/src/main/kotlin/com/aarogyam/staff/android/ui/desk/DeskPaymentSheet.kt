@@ -302,6 +302,7 @@ private fun BillPicker(
             color = SkTheme.colors.textMuted.color,
         )
     }
+    if (!allPicked) DueLines(chosen.lines)
 }
 
 /** "Attach proof": the camera or the photo picker; the photo is saved as the payment's proof. */

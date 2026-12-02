@@ -9,10 +9,10 @@ struct V9CloseArea: View {
     @Binding var confirm: Bool
     @Binding var followUpOn: Bool
     @Binding var followUpDate: Date
-    @Binding var feeText: String
     let canBill: Bool
     let canFollowUp: Bool
-    var bill: [BillLine] = []
+    let bill: BillDraft
+    let editor: BillEditor
     let closing: Bool
     let error: String?
     let onClose: () -> Void
@@ -39,8 +39,7 @@ struct V9CloseArea: View {
                             .v7Text(15).frame(minHeight: 44)
                     }
                     if canBill {
-                        SkField(V9("v9v.close.fee"), text: $feeText, placeholder: V9("v9v.close.fee.hint"), keyboard: .numberPad)
-                        WrapUpBillView(lines: bill)
+                        BillEditorView(draft: bill, editor: editor)
                     }
                 }
             }

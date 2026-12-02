@@ -127,10 +127,14 @@ class FinishVisitHolderTest {
             val clinic = openClinic(backend, testGraph(backend, backgroundScope), this, listOf("clinical.write"))
             val holder = FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
             assertEquals(120000L, holder.state.first { it.feePaise != null }.feePaise)
-            holder.setFee(90000)
-            assertEquals(90000L, holder.state.value.feePaise)
-            holder.setFee(0)
-            assertEquals(null, holder.state.value.feePaise)
+            // Consultation (no price yet), then a, b and d: twice a, a discount, then a off the bill.
+            holder.bill.setQuantity(1, 2)
+            assertEquals(170000L, holder.bill.totalPaise)
+            holder.bill.setDiscount(20000)
+            assertEquals(150000L, holder.bill.totalPaise)
+            holder.bill.remove(1)
+            assertEquals(50000L, holder.state.first { it.feePaise == 50000L }.feePaise)
+            assertEquals(BillProblem.NoPrice, holder.state.value.bill.problem)
         }
 
     @Test
@@ -182,15 +186,15 @@ class FinishVisitHolderTest {
             assertEquals(350000L, holder.state.first { it.feePaise != null }.feePaise)
             assertEquals(
                 listOf(null, 36, 46),
-                holder.state.value.bill
+                holder.state.value.bill.lines
                     .map { it.tooth },
             )
             holder.attach(sources(draft = null))
             holder.finish(collectNow = true)
             holder.done()
             val body = backend.finishBody().text()
-            assertTrue(""""description":"Filling (36)"""" in body, body)
-            assertTrue(""""description":"Filling (46)"""" in body, body)
+            assertTrue(""""description":"Filling (tooth 36)"""" in body, body)
+            assertTrue(""""description":"Filling (tooth 46)"""" in body, body)
             assertTrue(""""price_item_id":"c"""" in body, body)
             assertTrue(""""fee_paise":350000""" in body, body)
         }
@@ -216,13 +220,13 @@ class FinishVisitHolderTest {
             assertEquals(450000L, holder.state.first { it.feePaise != null }.feePaise)
             assertEquals(
                 BillKind.Balance,
-                holder.state.value.bill
+                holder.state.value.bill.lines
                     .last()
                     .kind,
             )
             assertEquals(
                 200000L,
-                holder.state.value.bill
+                holder.state.value.bill.lines
                     .last()
                     .billedBeforePaise,
             )
@@ -235,15 +239,17 @@ class FinishVisitHolderTest {
         }
 
     @Test
-    fun a_typed_fee_goes_as_one_visit_fee_line() {
+    fun the_discount_is_shared_over_the_lines_as_on_the_portal() {
         val lines =
             listOf(
                 BillLine("Consultation", pricePaise = 50000, kind = BillKind.Consultation),
-                BillLine("Filling", 36, 150000),
+                BillLine("Filling", 36, 150000, quantity = 2),
             )
-        assertEquals(2, VisitBill.items(lines, 200000).size)
-        assertEquals(listOf(VisitBill.VISIT_FEE), VisitBill.items(lines, 180000).map { it.description })
-        assertEquals(emptyList(), VisitBill.items(lines, null))
+        val items = BillEditor.items(BillDraft(lines, discountPaise = 35000))
+        assertEquals(listOf("Consultation", "Filling (tooth 36)"), items.map { it.description })
+        assertEquals(listOf(1, 2), items.map { it.quantity })
+        assertEquals(listOf(5000L, 30000L), items.map { it.discountPaise })
+        assertEquals(36, items.last().tooth)
     }
 
     @Test
@@ -254,7 +260,7 @@ class FinishVisitHolderTest {
             holder.attach(sources())
             assertTrue(holder.state.value.issueRx)
             holder.pickFollowUp(FollowUpChoice.TwoWeeks)
-            holder.setFee(150000)
+            holder.bill.addTyped("Visit fee", 150000)
             holder.finish(collectNow = false)
             holder.done()
             assertEquals(listOf("note", "rx", "finish"), order)
@@ -346,7 +352,7 @@ class FinishVisitHolderTest {
             val holder = open(backend)
             val (writes, store) = writeQueue(online = false)
             holder.attach(sources(draft = null, writes = writes))
-            holder.setFee(80000)
+            holder.bill.addTyped("Visit fee", 80000)
             holder.finish(collectNow = true)
             holder.state.first { it.phase == FinishPhase.Queued }
             val entry = store.all().single()

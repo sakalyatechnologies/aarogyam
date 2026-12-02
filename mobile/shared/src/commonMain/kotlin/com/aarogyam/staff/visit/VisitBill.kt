@@ -2,7 +2,6 @@ package com.aarogyam.staff.visit
 
 import com.aarogyam.staff.api.billSuggestion
 import com.aarogyam.staff.api.model.ChartEntry
-import com.aarogyam.staff.api.model.InvoiceLineInput
 import com.aarogyam.staff.api.model.PriceItem
 import com.aarogyam.staff.api.model.Procedure
 import com.aarogyam.staff.api.model.SuggestedLine
@@ -28,6 +27,9 @@ data class BillLine(
     val treatmentCode: String? = null,
     val procedureId: String? = null,
     val billedBeforePaise: Long? = null,
+    val quantity: Int = 1,
+    /** The price list's price, shown as "from price list" while [pricePaise] still equals it. */
+    val listPricePaise: Long? = null,
 )
 
 /**
@@ -105,40 +107,6 @@ object VisitBill {
         return lines
     }
 
-    /** What the lines add up to; lines with no price count as 0. */
-    fun total(lines: List<BillLine>): Long = lines.sumOf { it.pricePaise ?: 0L }
-
-    /**
-     * The draft bill's lines for the finish: each priced line, its tooth in the description. A fee that isn't what the lines
-     * add up to (the doctor typed it) becomes one "Visit fee" line, which the portal takes as it is. Empty when there is no fee.
-     */
-    fun items(
-        lines: List<BillLine>,
-        feePaise: Long?,
-    ): List<InvoiceLineInput> {
-        if (feePaise == null || feePaise <= 0) return emptyList()
-        val priced = lines.filter { (it.pricePaise ?: 0L) > 0 }
-        if (priced.isEmpty() || total(priced) != feePaise) {
-            return listOf(
-                InvoiceLineInput(description = VISIT_FEE, quantity = 1, unitPricePaise = feePaise, gstRate = 0),
-            )
-        }
-        return priced.map {
-            InvoiceLineInput(
-                description = it.tooth?.let { tooth -> "${it.description} ($tooth)" } ?: it.description,
-                quantity = 1,
-                unitPricePaise = it.pricePaise,
-                priceItemId = it.priceItemId,
-                gstRate = it.gstRate,
-                procedureId = it.procedureId,
-                tooth = it.tooth,
-                treatmentCode = it.treatmentCode,
-            )
-        }
-    }
-
-    const val VISIT_FEE = "Visit fee"
-
     private data class Treatment(
         val tooth: Int,
         val finding: String,
@@ -196,25 +164,41 @@ object VisitBill {
         item: PriceItem,
         description: String,
         tooth: Int? = null,
-    ) = BillLine(description, tooth, item.pricePaise, item.id, if (item.taxable) item.gstRate else 0)
+    ) = BillLine(
+        description,
+        tooth,
+        item.pricePaise,
+        item.id,
+        if (item.taxable) item.gstRate else 0,
+        listPricePaise = item.pricePaise,
+    )
+
+    /** The price list as lines to add, in the list's order. */
+    fun choices(priceList: List<PriceItem>): List<BillLine> = priceList.filter { it.active }.map { line(it, it.name) }
 
     private fun capitalised(text: String) = text.replaceFirstChar { it.uppercaseChar() }
 }
 
-/** The visit's bill from one `GET /visits/{id}` and the price list (read with `billing.read`); null when the visit can't be read. */
-internal suspend fun ClinicContext.visitBill(visitId: String): List<BillLine>? {
-    // The server's suggestion first (stages, and the balance of a treatment finished today); the phone's own otherwise.
-    val suggested = api.billSuggestion(visitId)
-    if (suggested is Outcome.Success) return suggested.value.lines.map { it.toBillLine() }
-    val detail = (api.visit(visitId) as? Outcome.Success)?.value ?: return null
+/**
+ * The visit's bill and the price list to add from: the server's suggestion (stages, and the balance of a treatment
+ * finished today), else the phone's own from one `GET /visits/{id}`. The price list is read with `billing.read`.
+ */
+internal suspend fun ClinicContext.visitBill(visitId: String): Pair<List<BillLine>, List<BillLine>>? {
     val prices =
         if ("billing.read" in permissions) {
             (api.priceItems() as? Outcome.Success)?.value?.items.orEmpty()
         } else {
             emptyList()
         }
-    return VisitBill.lines(visitId, detail.chartEntries, detail.procedures, prices)
+    val suggested = api.billSuggestion(visitId)
+    if (suggested is Outcome.Success) return suggested.value.lines.map { it.toBillLine() } to VisitBill.choices(prices)
+    val detail = (api.visit(visitId) as? Outcome.Success)?.value ?: return null
+    return VisitBill.lines(visitId, detail.chartEntries, detail.procedures, prices) to VisitBill.choices(prices)
 }
+
+/** The bill editor for one visit; [visitId] is read when the bill is loaded. */
+internal fun ClinicContext.billEditor(visitId: () -> String?): BillEditor =
+    BillEditor { visitId()?.let { visitBill(it) } }
 
 private fun SuggestedLine.toBillLine() =
     BillLine(
@@ -233,4 +217,6 @@ private fun SuggestedLine.toBillLine() =
         treatmentCode = treatmentCode,
         procedureId = procedureId,
         billedBeforePaise = billedBeforePaise,
+        quantity = quantity.coerceAtLeast(1),
+        listPricePaise = listPricePaise,
     )

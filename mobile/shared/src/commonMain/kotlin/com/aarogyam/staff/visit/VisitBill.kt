@@ -1,9 +1,11 @@
 package com.aarogyam.staff.visit
 
+import com.aarogyam.staff.api.billSuggestion
 import com.aarogyam.staff.api.model.ChartEntry
 import com.aarogyam.staff.api.model.InvoiceLineInput
 import com.aarogyam.staff.api.model.PriceItem
 import com.aarogyam.staff.api.model.Procedure
+import com.aarogyam.staff.api.model.SuggestedLine
 import com.aarogyam.staff.api.priceItems
 import com.aarogyam.staff.api.visit
 import com.aarogyam.staff.clinic.ClinicContext
@@ -64,12 +66,21 @@ object VisitBill {
             val name = item?.name ?: t.procedure ?: t.finding.replace('_', ' ')
             val suffix = if (t.finding == "root_canal" && t.sitting != null) " (sitting ${t.sitting})" else ""
             val description = capitalised(name) + suffix
-            lines += item?.let { line(it, description, t.tooth) } ?: BillLine(description, t.tooth)
+            lines +=
+                (
+                    item?.let {
+                        line(
+                            it,
+                            description,
+                            t.tooth,
+                        )
+                    } ?: BillLine(description, t.tooth)
+                ).copy(treatmentCode = t.code)
         }
         for (done in procedures.filter { it.status == "done" && it.errorReason == null && it.name.isNotBlank() }) {
             val item = byName(done.name, active)
             val description = capitalised(done.name.trim())
-            lines +=
+            val made =
                 when {
                     done.pricePaise != null -> {
                         BillLine(
@@ -89,6 +100,7 @@ object VisitBill {
                         BillLine(description, done.tooth)
                     }
                 }
+            lines += made.copy(procedureId = done.id)
         }
         return lines
     }
@@ -118,6 +130,9 @@ object VisitBill {
                 unitPricePaise = it.pricePaise,
                 priceItemId = it.priceItemId,
                 gstRate = it.gstRate,
+                procedureId = it.procedureId,
+                tooth = it.tooth,
+                treatmentCode = it.treatmentCode,
             )
         }
     }
@@ -129,6 +144,7 @@ object VisitBill {
         val finding: String,
         val procedure: String?,
         val sitting: Int?,
+        val code: String,
     )
 
     private fun treatments(
@@ -138,7 +154,7 @@ object VisitBill {
         entries
             .asSequence()
             .filter { it.visitId == visitId && it.status == "current" && it.finding !in NOT_BILLABLE }
-            .map { Treatment(it.tooth, it.finding, it.procedure?.label, it.sitting) }
+            .map { Treatment(it.tooth, it.finding, it.procedure?.label, it.sitting, it.procedure?.id ?: it.finding) }
             .filterNot { it.finding == "missing" && it.procedure == null }
             .distinctBy { Triple(it.tooth, it.finding, it.procedure.orEmpty()) }
             .sortedBy { it.tooth }
@@ -187,6 +203,9 @@ object VisitBill {
 
 /** The visit's bill from one `GET /visits/{id}` and the price list (read with `billing.read`); null when the visit can't be read. */
 internal suspend fun ClinicContext.visitBill(visitId: String): List<BillLine>? {
+    // The server's suggestion first (stages, and the balance of a treatment finished today); the phone's own otherwise.
+    val suggested = api.billSuggestion(visitId)
+    if (suggested is Outcome.Success) return suggested.value.lines.map { it.toBillLine() }
     val detail = (api.visit(visitId) as? Outcome.Success)?.value ?: return null
     val prices =
         if ("billing.read" in permissions) {
@@ -196,3 +215,22 @@ internal suspend fun ClinicContext.visitBill(visitId: String): List<BillLine>? {
         }
     return VisitBill.lines(visitId, detail.chartEntries, detail.procedures, prices)
 }
+
+private fun SuggestedLine.toBillLine() =
+    BillLine(
+        description = description,
+        tooth = tooth,
+        pricePaise = unitPricePaise,
+        priceItemId = priceItemId,
+        gstRate = gstRate,
+        kind =
+            when (kind) {
+                "consultation" -> BillKind.Consultation
+                "stage" -> BillKind.Stage
+                "balance" -> BillKind.Balance
+                else -> BillKind.Treatment
+            },
+        treatmentCode = treatmentCode,
+        procedureId = procedureId,
+        billedBeforePaise = billedBeforePaise,
+    )

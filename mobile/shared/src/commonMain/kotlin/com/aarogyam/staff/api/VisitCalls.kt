@@ -1,5 +1,6 @@
 package com.aarogyam.staff.api
 
+import com.aarogyam.staff.api.model.BillSuggestion
 import com.aarogyam.staff.api.model.HandOff
 import com.aarogyam.staff.api.model.MessagePrefs
 import com.aarogyam.staff.api.model.MessagePreview
@@ -113,3 +114,10 @@ suspend fun ClinicApi.messagePrefs(): Outcome<MessagePrefs, ApiError> = client.c
 
 /** `GET /api/v1/price-items` (billing.read): the clinic's price list, set by the doctor in Settings. */
 suspend fun ClinicApi.priceItems(): Outcome<PriceItemList, ApiError> = client.call { url("api/v1/price-items") }
+
+/**
+ * `GET /api/v1/visits/{id}/bill-suggestion` (`suggestVisitBill`, `clinical.read`): the visit's bill as the server starts
+ * it, a stage of a root canal or crown at its own price and the completing visit's balance after earlier bills.
+ */
+suspend fun ClinicApi.billSuggestion(visitId: String): Outcome<BillSuggestion, ApiError> =
+    client.call { url("api/v1/visits/${visitId.encodeURLPathPart()}/bill-suggestion") }

@@ -39,11 +39,11 @@ class VisitBillTest {
         assertEquals(
             listOf(
                 BillLine("Consultation", null, 50000, "p1", kind = BillKind.Consultation),
-                BillLine("Crown", 22),
-                BillLine("Composite filling", 36, 150000, "p2"),
-                BillLine("Root canal (per sitting) (sitting 2)", 46, 300000, "p3"),
-                BillLine("Scaling", null, 80000, "p4"),
-                BillLine("Bleaching", null, 500000),
+                BillLine("Crown", 22, treatmentCode = "crown"),
+                BillLine("Composite filling", 36, 150000, "p2", treatmentCode = "Composite filling"),
+                BillLine("Root canal (per sitting) (sitting 2)", 46, 300000, "p3", treatmentCode = "root_canal"),
+                BillLine("Scaling", null, 80000, "p4", procedureId = "prScalingdone"),
+                BillLine("Bleaching", null, 500000, procedureId = "prBleachingdone"),
             ),
             lines,
         )
@@ -54,7 +54,10 @@ class VisitBillTest {
     fun noPriceListStillGivesTheProceduresOwnFees() {
         val lines = VisitBill.lines("v1", emptyList(), listOf(procedure("Extraction", 70000)), emptyList())
         assertEquals(
-            listOf(BillLine("Consultation", kind = BillKind.Consultation), BillLine("Extraction", null, 70000)),
+            listOf(
+                BillLine("Consultation", kind = BillKind.Consultation),
+                BillLine("Extraction", null, 70000, procedureId = "prExtractiondone"),
+            ),
             lines,
         )
         assertEquals(70000, VisitBill.total(lines))

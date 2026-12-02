@@ -196,6 +196,45 @@ class FinishVisitHolderTest {
         }
 
     @Test
+    fun the_servers_suggestion_wins_and_its_tooth_and_treatment_go_back_on_the_lines() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(visitRoute, { json(detail(procedure("a", "done", 99999))) })
+            backend.on(
+                "$visitRoute/bill-suggestion",
+                {
+                    json(
+                        """{"lines":[{"kind":"consultation","description":"Consultation","quantity":1,"gst_rate":0,
+                        "unit_price_paise":50000},{"kind":"balance","description":"Root canal","quantity":1,"gst_rate":0,
+                        "tooth":36,"treatment_code":"root_canal","unit_price_paise":400000,"billed_before_paise":200000}]}""",
+                    )
+                },
+            )
+            backend.on(finishRoute, { json("$finished}") })
+            val clinic = openClinic(backend, testGraph(backend, backgroundScope), this, listOf("clinical.write"))
+            val holder = FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
+            assertEquals(450000L, holder.state.first { it.feePaise != null }.feePaise)
+            assertEquals(
+                BillKind.Balance,
+                holder.state.value.bill
+                    .last()
+                    .kind,
+            )
+            assertEquals(
+                200000L,
+                holder.state.value.bill
+                    .last()
+                    .billedBeforePaise,
+            )
+            holder.attach(sources(draft = null))
+            holder.finish(collectNow = false)
+            holder.done()
+            val body = backend.finishBody().text()
+            assertTrue(""""tooth":36""" in body, body)
+            assertTrue(""""treatment_code":"root_canal"""" in body, body)
+        }
+
+    @Test
     fun a_typed_fee_goes_as_one_visit_fee_line() {
         val lines =
             listOf(

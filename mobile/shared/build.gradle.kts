@@ -118,6 +118,8 @@ val apiModels =
         "Invoice",
         "InvoiceLine",
         "InvoiceLineInput",
+        "BillSuggestion",
+        "SuggestedLine",
         "InvoicePromo",
         "VisitOffers",
         "IssuedCode",

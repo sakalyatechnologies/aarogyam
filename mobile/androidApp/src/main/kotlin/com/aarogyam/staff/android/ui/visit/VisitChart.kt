@@ -23,15 +23,21 @@ internal fun VisitChart(
 ) {
     var open by remember { mutableStateOf(false) }
     var dictate by remember { mutableStateOf(false) }
-    JawCard(state, chart, {
-        chart.select(it, null)
-        dictate = false
-        open = true
-    }) {
-        chart.select(it, null)
-        dictate = true
-        open = true
-    }
+    JawCard(
+        state,
+        chart,
+        {
+            chart.select(it, null)
+            dictate = false
+            // With "Select several" a tap adds or removes the tooth; "Apply to N teeth" opens the sheet.
+            if ((state as? ChartState.Loaded)?.several != true) open = true
+        },
+        {
+            chart.select(it, null)
+            dictate = true
+            open = true
+        },
+    ) { open = true }
     val loaded = state as? ChartState.Loaded
     val selection = loaded?.selected
     if (open && loaded != null && selection != null) {

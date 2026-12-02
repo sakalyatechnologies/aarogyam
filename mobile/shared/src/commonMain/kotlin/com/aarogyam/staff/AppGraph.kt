@@ -2,6 +2,7 @@ package com.aarogyam.staff
 
 import com.aarogyam.staff.analytics.AnalyticsStateHolder
 import com.aarogyam.staff.api.SessionEndWatch
+import com.aarogyam.staff.api.model.MyClinic
 import com.aarogyam.staff.api.revokeCurrent
 import com.aarogyam.staff.avatar.AvatarSync
 import com.aarogyam.staff.billing.BillingStateHolder
@@ -28,6 +29,7 @@ import com.aarogyam.staff.device.AppearancePreference
 import com.aarogyam.staff.device.Dictation
 import com.aarogyam.staff.device.DictationLanguage
 import com.aarogyam.staff.device.MemoryPreferences
+import com.aarogyam.staff.device.PreferenceKey
 import com.aarogyam.staff.device.Preferences
 import com.aarogyam.staff.device.VoiceLanguagePreference
 import com.aarogyam.staff.expenses.ExpensesStateHolder
@@ -127,11 +129,14 @@ import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -206,6 +211,28 @@ class AppGraph private constructor(
 
     private var outboxJob: Job? = null
 
+    private val mutableLaunchSettled = MutableStateFlow(false)
+
+    /**
+     * False while a cold start is still opening the last or the only clinic, for at most
+     * [LAUNCH_WAIT_MS]: the splash stays up meanwhile, so the app goes from the splash to the home
+     * screen with no picker or spinner between. A slow server lifts the splash anyway and the clinic
+     * opens when it answers.
+     */
+    val launchSettled: StateFlow<Boolean> = mutableLaunchSettled.asStateFlow()
+
+    /** The clinic to open without asking: the only one, else the one last opened; null shows the picker. */
+    fun clinicToReopen(clinics: List<MyClinic>): MyClinic? =
+        clinics.singleOrNull() ?: preferences.get(PreferenceKey.LastClinic)?.let { slug ->
+            clinics.firstOrNull { it.slug == slug }
+        }
+
+    private suspend fun reopenLastClinic() {
+        val clinics = (directory.clinics() as? Outcome.Success)?.value ?: return
+        val clinic = clinicToReopen(clinics) ?: return
+        if (directory.current.value == null) directory.open(clinic)
+    }
+
     init {
         val visitWrites = VisitWriteSender(directory::opened, outboxFiles)
         listOf(
@@ -222,6 +249,20 @@ class AppGraph private constructor(
         IntakeDeps.install(outbox, outboxFiles) { writes.online }
         startOutbox()
         scope.launch {
+            val first = sessions.state.first { it !is SessionState.Restoring }
+            if (first is SessionState.SignedIn) {
+                val reopening = scope.launch { reopenLastClinic() }
+                withTimeoutOrNull(LAUNCH_WAIT_MS) { reopening.join() }
+            }
+            mutableLaunchSettled.value = true
+        }
+        // The clinic opened is the one a cold start goes back to; sign-out forgets it.
+        scope.launch {
+            directory.current.collect { open ->
+                open?.let { preferences.set(PreferenceKey.LastClinic, it.slug) }
+            }
+        }
+        scope.launch {
             sessions.state.collect {
                 when (it) {
                     is SessionState.SignedIn -> {
@@ -230,6 +271,7 @@ class AppGraph private constructor(
 
                     // A session that ends (refresh rejected, or sign-out) drops every clinic's cached data.
                     is SessionState.SignedOut -> {
+                        preferences.set(PreferenceKey.LastClinic, null)
                         directory.clear()
                         endOutbox()
                     }
@@ -282,7 +324,7 @@ class AppGraph private constructor(
     fun clinicPicker(
         scope: CoroutineScope,
         autoOpenSingle: Boolean,
-    ): ClinicPickerStateHolder = ClinicPickerStateHolder(directory, scope, autoOpenSingle)
+    ): ClinicPickerStateHolder = ClinicPickerStateHolder(directory, scope, autoOpenSingle, ::clinicToReopen)
 
     fun today(
         clinic: ClinicContext,
@@ -696,6 +738,7 @@ class AppGraph private constructor(
 
     companion object {
         private const val REVOKE_TIMEOUT_MS = 4_000L
+        private const val LAUNCH_WAIT_MS = 3_000L
 
         /**
          * Builds the graph and starts restoring the session. Fails only when this build has no

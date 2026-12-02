@@ -13,7 +13,9 @@ struct V9VisitChart: View {
     @State private var dictating: Int32?
 
     var body: some View {
-        V9JawCard(holder: chart, state: state, pick: pick, pickAndDictate: { dictating = $0; pick($0) })
+        V9JawCard(holder: chart, state: state, pick: pick, pickAndDictate: { dictating = $0; chart.select(tooth: $0, surface: nil); sheetOpen = true }) {
+            sheetOpen = true
+        }
             .sheet(isPresented: Binding(get: { sheetOpen && selection != nil }, set: { open in
                 sheetOpen = open
                 if !open { chart.clearSelection(); dictating = nil }
@@ -31,6 +33,8 @@ struct V9VisitChart: View {
 
     private func pick(_ tooth: Int32) {
         chart.select(tooth: tooth, surface: nil)
+        // With "Select several" a tap adds or removes the tooth; "Apply to N teeth" opens the sheet.
+        if case .loaded(let loaded) = onEnum(of: state), loaded.several { return }
         sheetOpen = true
     }
 }

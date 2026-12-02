@@ -14,6 +14,7 @@
     <string name="push_booking_reminder">बुकिंग अनुरोध इंतज़ार में है</string>
     <string name="push_booking_escalation">बुकिंग अनुरोध मालिकों को भेजा गया</string>
     <string name="push_arrival">मरीज़ पहुँच गया है</string>
+    <string name="push_patient_arrived">मरीज़ ने चेक-इन किया</string>
     <string name="push_patient_waiting">मरीज़ इंतज़ार में है</string>
     <string name="push_send_in">मरीज़ को अंदर भेजें</string>
     <string name="push_collect_payment">भुगतान लें</string>

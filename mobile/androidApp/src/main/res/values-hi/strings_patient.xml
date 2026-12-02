@@ -183,7 +183,6 @@
     <string name="pv_form_title">उपचार जोड़ें</string>
     <string name="pv_form_treatment">उपचार</string>
     <string name="pv_form_whole">यह उपचार पूरे दाँत पर है।</string>
-    <string name="pv_jaw_view_findings">निष्कर्ष</string>
     <string name="pv_jaw_not_assessed">जाँचा नहीं गया</string>
     <string name="pv_jaw_care">देखभाल चाहिए</string>
     <string name="pv_jaw_centre">%1$d दाँतों में निष्कर्ष</string>
@@ -307,4 +306,9 @@
     <string name="pv_details_title">विवरण</string>
     <string name="pv_details_age_sex">उम्र और लिंग</string>
     <string name="pv_details_address">पता</string>
+    <string name="chart_updated_was">अपडेट किया · पहले %1$s, %2$s</string>
+    <plurals name="pv_apply_to_teeth">
+        <item quantity="one">%1$d दाँत पर लागू करें</item>
+        <item quantity="other">%1$d दाँतों पर लागू करें</item>
+    </plurals>
 </resources>

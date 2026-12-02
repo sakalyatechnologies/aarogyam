@@ -312,7 +312,7 @@ class ChartStateHolder(
     }
 
     private fun Model.withHistory(chart: DentalChart): Model =
-        copy(history = HistoryState.Loaded(chart.history.mapNotNull { it.toHistory(clinic.timeZone) }))
+        copy(history = HistoryState.Loaded(foldHistory(chart.history.mapNotNull { it.toHistory(clinic.timeZone) })))
 
     private fun publish(next: Model) {
         model = next

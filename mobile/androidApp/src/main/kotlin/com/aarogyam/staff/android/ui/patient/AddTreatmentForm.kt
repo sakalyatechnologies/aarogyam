@@ -279,7 +279,7 @@ private fun Footer(
     }
     SkPillButton(
         stringResource(R.string.pv_form_save),
-        { sheet.save(tooth.number) },
+        { sheet.saveAll(chart.group.takeIf { chart.several && it.size > 1 } ?: listOf(tooth.number)) },
         modifier = Modifier.padding(top = 4.dp),
         wide = true,
         loading = form.saving,

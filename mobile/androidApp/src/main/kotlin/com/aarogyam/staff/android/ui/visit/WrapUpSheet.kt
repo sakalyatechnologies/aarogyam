@@ -91,6 +91,7 @@ internal fun WrapUpSheet(
                     }
                 },
                 rxDraftId = { rx.draftId },
+                onFinished = visit::markFinished,
             )
         }
     LaunchedEffect(Unit) {

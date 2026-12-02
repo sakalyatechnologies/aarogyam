@@ -160,6 +160,47 @@ internal class ToothHealthEditor(
         more: String,
     ): String = listOf(note.trim(), more.trim()).filter { it.isNotEmpty() }.joinToString(" ").take(MAX_HEALTH_NOTE)
 
+    /**
+     * One health level for several teeth ("Select several"): shown on all at once, then saved one
+     * by one; a tooth the server refuses goes back to what it had, and the error is shown.
+     */
+    fun setAll(
+        teeth: List<Int>,
+        level: HealthLevel,
+        months: Int? = null,
+    ) {
+        if (teeth.size == 1) return set(teeth.single(), level, months)
+        if (teeth.isEmpty() || mutableHealth.value.saving) return
+        val within = months?.takeIf { level.advisesTreatment && it in TREAT_WITHIN_MONTHS }
+        val before = teeth.associateWith { chart.statusOf(it) }
+        teeth.forEach { chart.applyStatus(it, ToothStatusView(level, null, within, before[it]?.at)) }
+        mutableHealth.update { it.copy(saving = true, error = null) }
+        scope.launch {
+            var refused: com.sakalya.mobile.core.ApiError? = null
+            for (tooth in teeth) {
+                val body =
+                    NewToothStatus(
+                        health = ToothHealth.entries.first { it.value == level.wire },
+                        clientId = IdempotencyKey.generate().toString(),
+                        treatWithinMonths = within?.toLong(),
+                    )
+                when (val answer = clinic.api.setToothStatus(chart.patientId, tooth, body)) {
+                    is Outcome.Success -> {
+                        statusesOf(listOf(answer.value), clinic.timeZone)[tooth]?.let { chart.applyStatus(tooth, it) }
+                    }
+
+                    is Outcome.Failure -> {
+                        log.warn("chart.health_failed") { code("error", answer.error.code.value) }
+                        chart.applyStatus(tooth, before[tooth])
+                        refused = answer.error
+                    }
+                }
+            }
+            log.info("chart.health_set") { count("teeth", teeth.size.toLong()) }
+            mutableHealth.update { it.copy(saving = false, error = refused?.let(ScreenError::of)) }
+        }
+    }
+
     private fun healthFailed(
         tooth: Int,
         before: ToothStatusView?,

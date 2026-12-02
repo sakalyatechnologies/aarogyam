@@ -24,6 +24,9 @@ enum class PreferenceKey(
 
     /** `light` or `dark` when picked in More; absent follows the phone ([AppearancePreference]). */
     Appearance("appearance"),
+
+    /** The slug of the clinic last opened, so a cold start goes straight back in. Cleared at sign-out. */
+    LastClinic("last_clinic"),
 }
 
 /**

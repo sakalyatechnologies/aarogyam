@@ -121,6 +121,14 @@ extension HistoryEntryView {
         [procedure, material].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// "Updated · was In progress, 30 Nov 2026": what the newest entry this one replaced said; nil when none.
+    var updatedText: String? {
+        guard let was = earlier.first else { return nil }
+        let label = was.inProgress ? pv("pv.status.in_progress") : was.finding.label
+        let date = was.at.map { ClinicFormat.date(iso: $0.date.isoText) } ?? ""
+        return String(format: String(localized: "chart.updated_was", table: "Chart"), label, date)
+    }
+
     /// "20 Sept 2026 · Superseded · Pulp exposed", leaving out what is missing.
     var detailText: String {
         [at.map { ClinicFormat.date(iso: $0.date.isoText) }, elsewhere ? pv("pv.tooth.elsewhere") : nil, status.label, note]

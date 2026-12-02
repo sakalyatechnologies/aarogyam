@@ -247,4 +247,5 @@
     <string name="sh_s_a_welcome_invite">माझ्याकडे क्लिनिकचे आमंत्रण आहे</string>
     <string name="sh_s_a_welcome_page">पान %1$d पैकी %2$d</string>
     <string name="sh_dv10_waiting_more">+%1$s आणखी वाट पाहत आहेत</string>
+    <string name="sh_v10_notif_patient_arrived">रुग्णाने चेक-इन केले</string>
 </resources>

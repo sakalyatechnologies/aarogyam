@@ -82,6 +82,7 @@ private fun kindLabel(kind: String): Int =
         "time_off_decided" -> R.string.sh_v10_notif_time_off_decided
         "stock_alert" -> R.string.sh_v10_notif_stock_alert
         "arrival" -> R.string.sh_v10_notif_arrival
+        "patient_arrived" -> R.string.sh_v10_notif_patient_arrived
         "lab_overdue" -> R.string.sh_v10_notif_lab_overdue
         "payment_due" -> R.string.sh_v10_notif_payment_due
         "payment_collected" -> R.string.sh_v10_notif_payment_collected

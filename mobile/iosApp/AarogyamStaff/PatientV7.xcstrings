@@ -1451,29 +1451,6 @@
         }
       }
     },
-    "pv.jaw.view_findings": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Findings"
-          }
-        },
-        "hi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "निष्कर्ष"
-          }
-        },
-        "mr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "निष्कर्ष"
-          }
-        }
-      }
-    },
     "pv.jaw.watch": {
       "extractionState": "manual",
       "localizations": {
@@ -5462,6 +5439,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "उपचार"
+          }
+        }
+      }
+    },
+    "pv.apply_to_teeth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply to %lld teeth"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld दाँतों पर लागू करें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld दातांवर लागू करा"
           }
         }
       }

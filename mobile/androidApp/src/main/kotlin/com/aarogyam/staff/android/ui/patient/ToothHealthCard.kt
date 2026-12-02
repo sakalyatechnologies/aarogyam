@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aarogyam.staff.android.R
+import com.aarogyam.staff.android.ui.message
 import com.aarogyam.staff.android.ui.visit.rememberMicStarter
 import com.aarogyam.staff.chart.HealthLevel
 import com.aarogyam.staff.chart.HealthSaveState
@@ -174,3 +175,45 @@ internal fun healthLabel(level: HealthLevel): String =
             HealthLevel.NeedsTreatment -> R.string.pv_tooth_health_needs
         },
     )
+
+/** "Select several": one health level for every tooth of the group, with when to treat it. */
+@Composable
+internal fun GroupHealthCard(
+    sheet: ToothSheetStateHolder,
+    teeth: List<Int>,
+) {
+    val save by sheet.health.collectAsStateWithLifecycle()
+    var picked by remember { mutableStateOf<HealthLevel?>(null) }
+    var within by remember { mutableStateOf<Int?>(null) }
+    val levels = HealthLevel.entries.associateWith { healthLabel(it) }
+    val spans = TREAT_WITHIN_MONTHS.associateWith { months(it) }
+    V7Card {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            V7Label(stringResource(R.string.pv_tooth_health))
+            SkChoiceChips(
+                options = HealthLevel.entries,
+                selected = setOfNotNull(picked),
+                onToggle = { level ->
+                    picked = level
+                    sheet.setHealthAll(teeth, level, within)
+                },
+                label = { levels.getValue(it) },
+            )
+            if (picked?.advisesTreatment == true) {
+                V7Label(stringResource(R.string.pv_tooth_health_within))
+                SkChoiceChips(
+                    options = TREAT_WITHIN_MONTHS,
+                    selected = setOfNotNull(within),
+                    onToggle = { months ->
+                        within = months
+                        picked?.let { sheet.setHealthAll(teeth, it, months) }
+                    },
+                    label = { spans.getValue(it) },
+                )
+            }
+            save.error?.let {
+                Text(stringResource(it.message()), style = v7(12f), color = SkTheme.palette.error.color)
+            }
+        }
+    }
+}

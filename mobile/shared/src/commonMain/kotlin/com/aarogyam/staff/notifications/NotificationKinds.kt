@@ -63,6 +63,7 @@ object NotificationKinds {
             info("booking_cancelled_by_patient", NotificationCategory.Booking, "calendar", "t7.notif.cancelled"),
             info("booking_conflict", NotificationCategory.Booking, "calendar", "v10.notif.booking_conflict"),
             info("arrival", NotificationCategory.Queue, "clock", "v10.notif.arrival"),
+            info("patient_arrived", NotificationCategory.Queue, "clock", "v10.notif.patient_arrived"),
             info("lab_overdue", NotificationCategory.Lab, "alert", "v10.notif.lab_overdue"),
             info("payment_due", NotificationCategory.Payment, "check", "v10.notif.payment_due"),
             info("payment_collected", NotificationCategory.Payment, "check", "v10.notif.payment_collected"),

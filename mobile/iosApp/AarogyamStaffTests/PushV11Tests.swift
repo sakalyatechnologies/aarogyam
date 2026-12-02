@@ -34,7 +34,7 @@ final class PushV11Tests: XCTestCase {
     }
 
     func testEveryKindHasAPushStringInEachLanguage() {
-        XCTAssertEqual(PushLogic.kinds.count, 22)
+        XCTAssertEqual(PushLogic.kinds.count, 23)
         for language in ["en"] { // English-only screens for now (founder, 23 Nov)
             guard let path = Bundle.main.path(forResource: "Localizable", ofType: "strings", inDirectory: nil, forLocalization: language),
                   let dict = NSDictionary(contentsOfFile: path) as? [String: String] else {

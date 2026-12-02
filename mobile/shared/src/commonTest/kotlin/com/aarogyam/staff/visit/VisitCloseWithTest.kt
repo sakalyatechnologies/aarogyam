@@ -46,6 +46,19 @@ class VisitCloseWithTest {
         (requests.last { it.url.encodedPath.endsWith("/finish") }.body as TextContent).text
 
     @Test
+    fun wrap_up_finishing_the_visit_shows_it_closed_without_a_second_finish() =
+        runTest {
+            val backend = FakeBackend()
+            val holder = open(backend)
+            holder.state.first { it is VisitState.Open }
+            assertTrue(!holder.view().closed)
+            holder.markFinished()
+            assertTrue(holder.view().closed && !holder.view().closing)
+            holder.close()
+            assertEquals(0, backend.count(close))
+        }
+
+    @Test
     fun closing_without_a_follow_up_or_fee_finishes_ready_to_bill_and_makes_no_recall() =
         runTest {
             val backend = FakeBackend()

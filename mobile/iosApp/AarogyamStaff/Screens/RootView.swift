@@ -61,7 +61,8 @@ struct RootView: View {
         case .ready:
             guard let session = app.session else { return true }
             if case .restoring = onEnum(of: session) { return true }
-            return false
+            // Briefly, while the last or only clinic opens, so no picker spinner shows after the splash.
+            return !app.launchSettled
         default: return false
         }
     }

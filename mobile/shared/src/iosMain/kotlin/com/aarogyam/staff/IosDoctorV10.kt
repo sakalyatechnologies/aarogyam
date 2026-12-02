@@ -42,6 +42,7 @@ class DoctorFinishSources internal constructor(
                 }
             },
             rxDraftId = { rx.draftId },
+            onFinished = visit::markFinished,
         )
 
     /** Saves the Rx lines as a draft (when there are any), then calls [onReady] on the main thread. */

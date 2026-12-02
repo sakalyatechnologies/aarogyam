@@ -20,7 +20,7 @@ enum PushLogic {
     /// The kinds the server sends; each has a `push.<kind>` string (checked by a test).
     static let kinds = [
         "booking_requested", "booking_confirmed_auto", "booking_cancelled_by_patient", "booking_conflict",
-        "booking_reminder", "booking_escalation", "arrival", "patient_waiting", "send_in", "collect_payment",
+        "booking_reminder", "booking_escalation", "arrival", "patient_arrived", "patient_waiting", "send_in", "collect_payment",
         "payment_due", "recall_due", "lab_overdue", "task_due", "task_reminder", "task_escalated",
         "time_off_requested", "time_off_decided", "stock_alert", "plan_response", "payment_collected", "chat_message",
     ]

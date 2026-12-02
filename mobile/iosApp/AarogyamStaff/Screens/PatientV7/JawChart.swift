@@ -155,10 +155,12 @@ struct JawTooth: View {
 struct JawLegend: View {
     /// Replaces the findings' colours (the Health view's legend).
     var entries: [(JawTone, String)]?
+    /// Added after the findings' colours (the saved health marks on the one jaw view).
+    var extra: [(JawTone, String)] = []
     @Environment(\.skTheme) private var theme
 
     var body: some View {
-        let shown = entries ?? [JawTone.treated, .progress, .watch, .care, .missing].map { ($0, $0.title) }
+        let shown = (entries ?? [JawTone.treated, .progress, .watch, .care, .missing].map { ($0, $0.title) }) + extra
         V7Flow(spacing: 10) {
             ForEach(Array(shown.enumerated()), id: \.offset) { _, item in
                 HStack(spacing: 4) {

@@ -62,8 +62,12 @@ fun AppRoot(graphState: StateFlow<GraphState>) {
     val graph = (state as? GraphState.Ready)?.graph
     val sessions: Flow<SessionState?> = remember(graph) { graph?.sessionState ?: flowOf(null) }
     val session by sessions.collectAsStateWithLifecycle(null)
+    val settledFlow: Flow<Boolean> = remember(graph) { graph?.launchSettled ?: flowOf(false) }
+    val settled by settledFlow.collectAsStateWithLifecycle(false)
+    // The splash also waits (briefly) while the last or only clinic opens, so no picker spinner shows.
     val waiting =
-        state is GraphState.Starting || (graph != null && (session == null || session == SessionState.Restoring))
+        state is GraphState.Starting ||
+            (graph != null && (session == null || session == SessionState.Restoring || !settled))
     LaunchGate(waiting) { launching -> Routed(state, launching) }
 }
 

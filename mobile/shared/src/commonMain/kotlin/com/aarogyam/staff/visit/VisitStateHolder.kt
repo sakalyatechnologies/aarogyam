@@ -302,6 +302,13 @@ class VisitStateHolder(
     /** Saves the note on screen now; Wrap up calls this before it finishes the visit. */
     suspend fun saveNow(): Boolean = save()
 
+    /** Wrap up finished the visit (or found it closed): show it closed, which stops the timer. */
+    fun markFinished() {
+        if (open()?.closed != false) return
+        log.info("visit.closed") { id("visit", open()?.visitId.orEmpty()) }
+        update { it.copy(closing = false, closed = true) }
+    }
+
     /** Creates or edits the note with the bullets on screen; false when it failed. */
     private suspend fun save(): Boolean {
         val view = open() ?: return false

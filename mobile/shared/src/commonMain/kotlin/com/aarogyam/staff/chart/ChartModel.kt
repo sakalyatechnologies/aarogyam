@@ -241,7 +241,31 @@ data class HistoryEntryView(
     val inProgress: Boolean = false,
     /** The entry this one replaced, when it was a correction. */
     val supersedes: String? = null,
+    /**
+     * The entries this one replaced (marking In progress as Done, an edit, a correction), newest
+     * first; they are not listed again on their own, so each treatment shows once.
+     */
+    val earlier: List<HistoryEntryView> = emptyList(),
 )
+
+/**
+ * Folds superseded entries under the entry that replaced them, keeping the newest-first order. An
+ * entry replaced from another tooth (its replacement is not in this list) stays on its own.
+ */
+fun foldHistory(entries: List<HistoryEntryView>): List<HistoryEntryView> {
+    val byId = entries.associateBy { it.id }
+    val replaced = entries.mapNotNull { entry -> entry.supersedes?.takeIf { it in byId } }.toSet()
+    return entries
+        .filter { it.id !in replaced }
+        .map { top ->
+            val seen = mutableSetOf(top.id)
+            val chain =
+                generateSequence(top.supersedes?.let(byId::get)) { previous ->
+                    previous.supersedes?.let(byId::get)
+                }.takeWhile { seen.add(it.id) }.toList()
+            if (chain.isEmpty()) top else top.copy(earlier = chain)
+        }
+}
 
 /** The selected tooth's full history, fetched when the tooth is picked. */
 sealed interface HistoryState {

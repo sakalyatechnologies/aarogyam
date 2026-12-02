@@ -45,6 +45,8 @@ class ClinicPickerStateHolder(
     private val directory: ClinicDirectory,
     private val scope: CoroutineScope,
     private val autoOpenSingle: Boolean = true,
+    /** Which clinic to open without asking (the only one, or the one last opened); null shows the list. */
+    private val reopen: (List<MyClinic>) -> MyClinic? = { it.singleOrNull() },
 ) {
     private val mutableState = MutableStateFlow<ClinicPickerState>(ClinicPickerState.Loading)
     private var clinics: List<MyClinic> = emptyList()
@@ -90,7 +92,7 @@ class ClinicPickerStateHolder(
                     val choices = clinics.map { ClinicChoice(it.slug, it.name, it.roleName) }
                     mutableState.value =
                         if (choices.isEmpty()) ClinicPickerState.Empty else ClinicPickerState.Choose(choices)
-                    if (autoOpenSingle) choices.singleOrNull()?.let { select(it.slug) }
+                    if (autoOpenSingle && choices.isNotEmpty()) reopen(clinics)?.let { select(it.slug) }
                 }
             }
         }

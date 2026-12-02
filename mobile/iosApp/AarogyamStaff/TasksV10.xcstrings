@@ -852,6 +852,29 @@
           }
         }
       }
+    },
+    "v10.notif.patient_arrived": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Patient checked in"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "मरीज़ ने चेक-इन किया"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "रुग्णाने चेक-इन केले"
+          }
+        }
+      }
     }
   }
 }

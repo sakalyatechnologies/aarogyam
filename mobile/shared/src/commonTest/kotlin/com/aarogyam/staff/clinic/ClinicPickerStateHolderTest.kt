@@ -80,6 +80,34 @@ class ClinicPickerStateHolderTest {
         }
 
     @Test
+    fun the_clinic_last_opened_opens_again_without_the_list_until_sign_out() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on("$DEMO_APP/api/v1/me", { json(ME_TWO_CLINICS) })
+            backend.on("$SUNRISE/api/v1/session", { json(sessionBody()) })
+            val graph = testGraph(backend, backgroundScope)
+            signIn(graph, backend)
+            graph.clinicPicker(this, autoOpenSingle = true).let { first ->
+                first.state.first { it is ClinicPickerState.Choose }
+                first.select("sunrise")
+            }
+            graph.directory.current.first { it != null }
+            assertEquals("sunrise", graph.preferences.get(com.aarogyam.staff.device.PreferenceKey.LastClinic))
+            graph.directory.leave()
+            graph.clinicPicker(this, autoOpenSingle = true)
+            assertEquals(
+                "sunrise",
+                graph.directory.current
+                    .first { it != null }
+                    ?.slug,
+            )
+            graph.directory.leave()
+            val chose = graph.clinicPicker(this, autoOpenSingle = false)
+            chose.state.first { it is ClinicPickerState.Choose }
+            assertNull(graph.directory.current.value, "after Switch clinic the list shows")
+        }
+
+    @Test
     fun a_single_clinic_opens_without_a_tap() =
         runTest {
             val backend = FakeBackend()

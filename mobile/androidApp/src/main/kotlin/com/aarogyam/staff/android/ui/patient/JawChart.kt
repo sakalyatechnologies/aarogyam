@@ -142,6 +142,8 @@ internal fun JawChart(
     outlined: (ToothView) -> Boolean = { false },
     /** Teeth with notes get a small dot. */
     noted: Set<Int> = emptySet(),
+    /** Teeth picked with "Select several", ringed in the brand colour. */
+    picked: Set<Int> = emptySet(),
 ) {
     val context = LocalContext.current
     val exploring =
@@ -195,6 +197,7 @@ internal fun JawChart(
                     outlined(tooth),
                     tooth.number in noted,
                     size,
+                    tooth.number in picked,
                     Modifier.offset(
                         w * spot.x.toFloat() - size / 2 - TAP_PAD,
                         h * spot.y.toFloat() - size / 2 - TAP_PAD,
@@ -241,11 +244,13 @@ private fun JawTooth(
     outlined: Boolean,
     noted: Boolean,
     size: Dp,
+    picked: Boolean,
     modifier: Modifier,
     onLongTap: (() -> Unit)? = null,
     onTap: () -> Unit,
 ) {
     val paint = JawPaint.of(tone)
+    val ring = SkTheme.palette.primary.color
     val description =
         stringResource(R.string.pv_tooth_title, tooth.number) + ", " + (label ?: stringResource(tooth.headline.label()))
     Box(
@@ -288,6 +293,7 @@ private fun JawTooth(
                             ),
                     )
                 }
+                if (picked) drawPath(outline, ring, style = Stroke(3.dp.toPx()))
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -328,11 +334,17 @@ private const val NUMBER = 0.32f
 
 /** The jaw's legend: a dot and a label per colour, centred; [entries] replaces the findings' colours. */
 @Composable
-internal fun JawLegend(entries: List<Pair<JawTone, String>>? = null) {
+internal fun JawLegend(
+    entries: List<Pair<JawTone, String>>? = null,
+    /** Added after the findings' colours (the saved health marks on the one jaw view). */
+    extra: List<Pair<JawTone, String>> = emptyList(),
+) {
     val shown =
-        entries ?: listOf(JawTone.Treated, JawTone.Progress, JawTone.Watch, JawTone.Care, JawTone.Missing).map {
-            it to it.title()
-        }
+        (
+            entries ?: listOf(JawTone.Treated, JawTone.Progress, JawTone.Watch, JawTone.Care, JawTone.Missing).map {
+                it to it.title()
+            }
+        ) + extra
     Flow(Modifier.fillMaxWidth(), spacing = 10.dp) {
         shown.forEach { (tone, text) ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

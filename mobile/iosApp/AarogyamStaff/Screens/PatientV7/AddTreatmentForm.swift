@@ -115,7 +115,10 @@ struct AddTreatmentForm: View {
         }
         if let error = form.error { Text(error.message).v7Text(12.5, .semibold).foregroundStyle(r.error.color) }
         let ok: Bool = if case .ok = onEnum(of: form.check) { true } else { false }
-        SkPillButton(pv("pv.form.save"), wide: true, loading: form.saving) { sheet.save(tooth: Int32(tooth.number)) }
+        SkPillButton(pv("pv.form.save"), wide: true, loading: form.saving) {
+            let teeth = group.count > 1 ? group : [Int32(tooth.number)]
+            sheet.saveAll(teeth: teeth.map { KotlinInt(value: $0) })
+        }
             .disabled(!ok || chart.saving)
     }
 

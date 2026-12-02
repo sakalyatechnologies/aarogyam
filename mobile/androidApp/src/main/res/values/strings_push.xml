@@ -14,6 +14,7 @@
     <string name="push_booking_reminder">A booking request is waiting</string>
     <string name="push_booking_escalation">A booking request went to the owners</string>
     <string name="push_arrival">A patient has arrived</string>
+    <string name="push_patient_arrived">Patient checked in</string>
     <string name="push_patient_waiting">Patient waiting</string>
     <string name="push_send_in">Send the patient in</string>
     <string name="push_collect_payment">Collect payment</string>

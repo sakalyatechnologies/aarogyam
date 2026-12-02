@@ -138,3 +138,39 @@ extension DictationLanguage {
     /// EN, HI, MR or GU: the short switch beside the tooth note's mic.
     var shortCode: String { String(tag.prefix(2)).uppercased() }
 }
+
+/// "Select several": one health level for every tooth of the group, with when to treat it.
+struct GroupHealthCard: View {
+    let sheet: ToothSheetStateHolder
+    let teeth: [Int32]
+    @State private var picked: HealthLevel?
+    @State private var within: Int?
+    @State private var save = HealthSaveState(saving: false, error: nil, note: "", listening: nil, live: nil)
+    @Environment(\.skTheme) private var theme
+
+    private var months: [Int] { ToothHealthKt.TREAT_WITHIN_MONTHS.map { $0.intValue } }
+    private var group: [KotlinInt] { teeth.map { KotlinInt(value: $0) } }
+
+    var body: some View {
+        V7Card {
+            VStack(alignment: .leading, spacing: 8) {
+                V7Label(text: pv("pv.tooth.health"))
+                SkChoiceChips(Array(HealthLevel.allCases), selected: Set(picked.map { [$0] } ?? []), label: { $0.label }) { level in
+                    picked = level
+                    sheet.setHealthAll(teeth: group, level: level, months: within.map { KotlinInt(int: Int32($0)) })
+                }
+                if let picked, picked.advisesTreatment {
+                    V7Label(text: pv("pv.tooth.health_within"))
+                    SkChoiceChips(months, selected: Set(within.map { [$0] } ?? []), label: ToothHealthCard.span) { months in
+                        within = months
+                        sheet.setHealthAll(teeth: group, level: picked, months: KotlinInt(int: Int32(months)))
+                    }
+                }
+                if save.error != nil {
+                    Text(pv("pv.tooth.health_failed")).v7Text(12.5).foregroundStyle(theme.roles.error.color)
+                }
+            }
+        }
+        .task { for await next in sheet.health { save = next } }
+    }
+}

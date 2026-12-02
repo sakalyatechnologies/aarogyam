@@ -91,7 +91,11 @@ class FinishVisitHolderTest {
         },
         rxDraftId = { draft },
         writes = writes,
+        onFinished = { finishedCalls++ },
     )
+
+    /** How often Wrap up told the visit screen the visit is finished (which stops its timer). */
+    private var finishedCalls = 0
 
     private fun writeQueue(online: Boolean): Pair<WriteQueue, MemoryOutboxStore> {
         val net = ManualConnectivity(online)
@@ -130,6 +134,27 @@ class FinishVisitHolderTest {
         }
 
     @Test
+    fun an_unpriced_procedure_takes_the_price_list_price_when_the_role_can_read_it() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(visitRoute, { json(detail(procedure("a", "done", null), procedure("b", "done", 20000))) })
+            backend.on(
+                "$SUNRISE/api/v1/price-items",
+                {
+                    json(
+                        """{"items":[{"id":"x","name":"filling ","code":"FIL","price_paise":60000,"active":true,
+                        "gst_rate":0,"taxable":false},{"id":"y","name":"Filling","code":null,"price_paise":1,"active":false,
+                        "gst_rate":0,"taxable":false}]}""",
+                    )
+                },
+            )
+            val clinic =
+                openClinic(backend, testGraph(backend, backgroundScope), this, listOf("clinical.write", "billing.read"))
+            val holder = FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
+            assertEquals(80000L, holder.state.first { it.feePaise != null }.feePaise)
+        }
+
+    @Test
     fun the_note_is_saved_then_the_rx_then_the_finish_and_rx_is_on_by_default() =
         runTest {
             val backend = FakeBackend()
@@ -145,6 +170,7 @@ class FinishVisitHolderTest {
             assertTrue(""""follow_up_on":"2026-10-26"""" in body, body)
             assertTrue(""""fee_paise":150000""" in body, body)
             assertTrue(""""prescription":{"id":"rx1"""" in body, body)
+            assertEquals(1, finishedCalls)
         }
 
     @Test
@@ -203,6 +229,7 @@ class FinishVisitHolderTest {
             val failed = holder.state.first { it.phase is FinishPhase.Failed }.phase as FinishPhase.Failed
             assertEquals(FinishFailure.VisitClosed, failed.reason)
             assertTrue("already closed" in failed.message)
+            assertEquals(1, finishedCalls)
         }
 
     @Test
@@ -217,6 +244,7 @@ class FinishVisitHolderTest {
             assertEquals(0, store.all().size)
             assertEquals(0, backend.count(finishRoute))
             assertTrue(order.isEmpty())
+            assertEquals(0, finishedCalls)
         }
 
     @Test
@@ -236,5 +264,6 @@ class FinishVisitHolderTest {
             assertEquals(0, backend.count(finishRoute))
             assertEquals(FinishOutcome.SentToDesk, holder.state.value.outcome)
             assertIs<FinishPhase.Queued>(holder.state.value.phase)
+            assertEquals(1, finishedCalls)
         }
 }

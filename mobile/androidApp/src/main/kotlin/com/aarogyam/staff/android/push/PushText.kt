@@ -18,6 +18,7 @@ internal object PushText {
             "booking_reminder" -> R.string.push_booking_reminder
             "booking_escalation" -> R.string.push_booking_escalation
             "arrival" -> R.string.push_arrival
+            "patient_arrived" -> R.string.push_patient_arrived
             "patient_waiting" -> R.string.push_patient_waiting
             "send_in" -> R.string.push_send_in
             "collect_payment" -> R.string.push_collect_payment

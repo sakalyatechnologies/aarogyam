@@ -14,6 +14,7 @@
     <string name="push_booking_reminder">बुकिंग विनंती प्रतीक्षेत आहे</string>
     <string name="push_booking_escalation">बुकिंग विनंती मालकांकडे पाठवली</string>
     <string name="push_arrival">रुग्ण आला आहे</string>
+    <string name="push_patient_arrived">रुग्णाने चेक-इन केले</string>
     <string name="push_patient_waiting">रुग्ण प्रतीक्षेत आहे</string>
     <string name="push_send_in">रुग्णाला आत पाठवा</string>
     <string name="push_collect_payment">पेमेंट घ्या</string>

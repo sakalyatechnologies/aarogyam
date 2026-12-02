@@ -15,6 +15,7 @@ class PushTextTest {
             "booking_reminder",
             "booking_escalation",
             "arrival",
+            "patient_arrived",
             "patient_waiting",
             "send_in",
             "collect_payment",

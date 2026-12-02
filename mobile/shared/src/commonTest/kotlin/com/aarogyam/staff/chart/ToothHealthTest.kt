@@ -74,6 +74,36 @@ class ToothHealthTest {
         }
 
     @Test
+    fun several_teeth_get_one_health_level_and_a_refused_tooth_goes_back() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(route, { json(chart(listOf(entry("e1", 36, "caries", "O")))) })
+            for (tooth in listOf(36, 37)) {
+                backend.on(
+                    "$route/teeth/$tooth/status",
+                    {
+                        json(
+                            """{"tooth":$tooth,"health":"watch","recorded_at":"2026-11-18T04:30:00Z"}""",
+                        )
+                    },
+                )
+            }
+            backend.on("$route/teeth/38/status", { apiError(HttpStatusCode.Forbidden, "forbidden") })
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, readWrite)
+            val chart = graph.chart(clinic, "p1", backgroundScope)
+            chart.state.first { it is ChartState.Loaded }
+            val sheet = graph.toothSheet(clinic, chart, null, backgroundScope)
+            sheet.setHealthAll(listOf(36, 37, 38), HealthLevel.Watch)
+            val done = sheet.health.first { !it.saving && it.error != null }
+            assertEquals(HealthLevel.Watch, chart.statusOf(36)?.level)
+            assertEquals(HealthLevel.Watch, chart.statusOf(37)?.level)
+            assertNull(chart.statusOf(38), "the refused tooth went back")
+            assertTrue(done.error != null)
+            assertEquals(3, backend.requests.count { it.url.encodedPath.endsWith("/status") })
+        }
+
+    @Test
     fun setting_health_shows_at_once_sends_months_only_when_advised_and_a_refusal_puts_it_back() =
         runTest {
             val backend = FakeBackend()

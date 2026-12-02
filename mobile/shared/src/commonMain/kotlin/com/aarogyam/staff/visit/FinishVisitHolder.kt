@@ -19,6 +19,11 @@ class FinishSources(
     val rxDraftId: () -> String?,
     /** For the offline finish; null keeps the finish online-only. */
     val writes: WriteQueue? = null,
+    /**
+     * The visit is finished (sent, queued on the phone, or already closed elsewhere): the visit
+     * screen marks itself closed, which stops its timer.
+     */
+    val onFinished: () -> Unit = {},
 )
 
 /**

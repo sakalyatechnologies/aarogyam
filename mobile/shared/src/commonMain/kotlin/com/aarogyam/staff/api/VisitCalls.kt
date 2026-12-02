@@ -5,6 +5,7 @@ import com.aarogyam.staff.api.model.MessagePrefs
 import com.aarogyam.staff.api.model.MessagePreview
 import com.aarogyam.staff.api.model.NewPatientMessage
 import com.aarogyam.staff.api.model.NewProcedure
+import com.aarogyam.staff.api.model.PriceItemList
 import com.aarogyam.staff.api.model.Procedure
 import com.aarogyam.staff.api.model.ProcedureList
 import com.aarogyam.staff.api.model.ShareRequest
@@ -109,3 +110,6 @@ suspend fun ClinicApi.handOffVisitPatientMessage(
 
 /** `GET /api/v1/me/message-prefs`: the caller's default ticks in this clinic. */
 suspend fun ClinicApi.messagePrefs(): Outcome<MessagePrefs, ApiError> = client.call { url("api/v1/me/message-prefs") }
+
+/** `GET /api/v1/price-items` (billing.read): the clinic's price list, set by the doctor in Settings. */
+suspend fun ClinicApi.priceItems(): Outcome<PriceItemList, ApiError> = client.call { url("api/v1/price-items") }

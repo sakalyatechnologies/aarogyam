@@ -83,7 +83,8 @@ struct V9OverviewTab: View {
         guard let chart else { return }
         if dictating != tooth { dictating = nil }
         chart.holder.select(tooth: tooth, surface: nil)
-        sheetOpen = true
+        // With "Select several" a tap adds or removes the tooth; "Apply to N teeth" opens the sheet.
+        if loadedChart?.several != true { sheetOpen = true }
     }
 
     private func pickAndDictate(_ tooth: Int32) {
@@ -92,7 +93,7 @@ struct V9OverviewTab: View {
     }
 
     @ViewBuilder private var jawCard: some View {
-        V9JawCard(holder: chart?.holder, state: chart?.value, pick: pick, pickAndDictate: pickAndDictate)
+        V9JawCard(holder: chart?.holder, state: chart?.value, pick: pick, pickAndDictate: pickAndDictate) { sheetOpen = true }
     }
 
     // MARK: Cards

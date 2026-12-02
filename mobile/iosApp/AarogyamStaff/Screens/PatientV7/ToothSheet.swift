@@ -41,6 +41,7 @@ private struct ToothSheetBody: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 header
+                if isGroup && chart.canRecord { GroupHealthCard(sheet: sheet, teeth: group) }
                 if adding || isGroup {
                     AddTreatmentForm(holder: holder, chart: chart, sheet: sheet, form: form, tooth: selection.tooth, group: group) {
                         if isGroup { dismiss() } else { adding = false; sheet.endTreatment() }
@@ -147,6 +148,7 @@ private struct ToothSheetBody: View {
                     .foregroundStyle(current ? r.onSurface.color : r.onSurfaceVariant.color)
                 if !entry.treatmentText.isEmpty { Text(entry.treatmentText).v7Text(13).foregroundStyle(r.onSurface.color) }
                 if !entry.detailText.isEmpty { Text(entry.detailText).v7Text(12).foregroundStyle(r.onSurfaceVariant.color) }
+                if let updated = entry.updatedText { Text(updated).v7Text(12).foregroundStyle(r.onSurfaceVariant.color) }
             }
             Spacer(minLength: 4)
             if current && chart.canRecord {

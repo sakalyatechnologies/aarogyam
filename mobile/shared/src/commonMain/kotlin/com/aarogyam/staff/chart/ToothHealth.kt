@@ -85,3 +85,18 @@ fun ChartState.Loaded.healthMark(tooth: ToothView): HealthMark =
             }
         }
     }
+
+/**
+ * The doctor's saved Watch or Needs treatment for [tooth], drawn on the one jaw view together with
+ * its findings; null when none was saved (suggestions stay in the tooth's own Health card).
+ */
+fun ChartState.Loaded.savedConcern(tooth: ToothView): HealthMark? =
+    if (tooth.headline == Finding.Missing) {
+        null
+    } else {
+        when (statuses[tooth.number]?.level) {
+            HealthLevel.Watch -> HealthMark.Watch
+            HealthLevel.NeedsTreatment -> HealthMark.NeedsTreatment
+            else -> null
+        }
+    }

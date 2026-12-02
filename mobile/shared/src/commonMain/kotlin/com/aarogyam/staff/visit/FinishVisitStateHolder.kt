@@ -5,6 +5,7 @@ import com.aarogyam.staff.api.model.FinishPrescription
 import com.aarogyam.staff.api.model.FinishRequest
 import com.aarogyam.staff.api.model.FinishedVisit
 import com.aarogyam.staff.api.model.ShareRequest
+import com.aarogyam.staff.api.priceItems
 import com.aarogyam.staff.api.visit
 import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.outbox.Queued
@@ -156,6 +157,7 @@ internal class FinishVisitStateHolder(
 
                     error.code.value == VISIT_CLOSED -> {
                         failed(FinishFailure.VisitClosed, VISIT_CLOSED_TEXT)
+                        sources?.onFinished?.invoke()
                     }
 
                     error.shouldQueue() && issueId != null -> {
@@ -187,8 +189,14 @@ internal class FinishVisitStateHolder(
     ) {
         val writes = src?.writes ?: return update { it.copy(phase = FinishPhase.NeedsConnection) }
         when (writes.close(clinic.slug, visitId, src.patientId, followUpOn, null, s.feePaise)) {
-            is Queued.Saved -> update { it.copy(outcome = FinishOutcome.SentToDesk, phase = FinishPhase.Queued) }
-            is Queued.Refused -> failed(FinishFailure.Other, "Couldn't save the finish on this phone. Try again.")
+            is Queued.Saved -> {
+                update { it.copy(outcome = FinishOutcome.SentToDesk, phase = FinishPhase.Queued) }
+                src.onFinished()
+            }
+
+            is Queued.Refused -> {
+                failed(FinishFailure.Other, "Couldn't save the finish on this phone. Try again.")
+            }
         }
     }
 
@@ -213,6 +221,7 @@ internal class FinishVisitStateHolder(
                 shareToken = link?.token,
             )
         update { it.copy(outcome = outcome, phase = FinishPhase.Done(summary)) }
+        sources?.onFinished?.invoke()
     }
 
     private fun failed(
@@ -220,15 +229,35 @@ internal class FinishVisitStateHolder(
         message: String,
     ) = update { it.copy(phase = FinishPhase.Failed(reason, message)) }
 
+    /**
+     * The fee from the visit's procedures: each one's own price, else the clinic's active price list
+     * entry with the same name or short code (read only with billing.read), so nothing is typed by hand.
+     */
     private suspend fun prefillFee() {
         val answer = clinic.api.visit(visitId)
         if (answer !is Outcome.Success || feeEdited) return
+        val billed = answer.value.procedures.filter { it.errorReason == null && it.status !in UNBILLED }
+        val prices =
+            if (billed.any { it.pricePaise == null } && BILLING_READ in clinic.permissions) {
+                (clinic.api.priceItems() as? Outcome.Success)
+                    ?.value
+                    ?.items
+                    .orEmpty()
+                    .filter { it.active }
+                    .flatMap { item -> listOfNotNull(item.name, item.code).map { key(it) to item.pricePaise } }
+                    .toMap()
+            } else {
+                emptyMap()
+            }
         val total =
-            answer.value.procedures
-                .filter { it.errorReason == null && it.status !in UNBILLED }
-                .sumOf { it.pricePaise ?: 0L }
+            billed.sumOf { procedure ->
+                procedure.pricePaise ?: prices[key(procedure.name)] ?: procedure.code?.let { prices[key(it.code)] }
+                    ?: 0L
+            }
         if (total > 0) update { if (feeEdited) it else it.copy(feePaise = total) }
     }
+
+    private fun key(text: String) = text.trim().lowercase()
 
     private fun syncDraft() {
         val has = sources?.rxDraftId?.invoke() != null
@@ -250,6 +279,7 @@ internal class FinishVisitStateHolder(
     private companion object {
         const val ALLERGY = "allergy_alerts"
         const val VISIT_CLOSED = "visit_closed"
+        const val BILLING_READ = "billing.read"
         const val FORBIDDEN = 403
         const val MAX_REASON = 300
         val UNBILLED = setOf("cancelled", "canceled", "error", "entered_in_error")

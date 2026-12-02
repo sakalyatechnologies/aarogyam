@@ -29,6 +29,8 @@ final class AppModel {
     private(set) var phase: Phase = .starting
     private(set) var session: SessionState?
     private(set) var clinic: ClinicContext?
+    /// False while a cold start is still reopening the last or only clinic (the splash stays up, briefly).
+    private(set) var launchSettled = false
     /// After the person leaves a clinic, the picker waits for a tap even with only one clinic.
     var choseToLeave = false
     /// An invitation link (opened as `aarogyam://invite#...` or pasted) waiting for sign-in and Join.
@@ -61,6 +63,7 @@ final class AppModel {
         #endif
         session = graph.sessionState.value
         clinic = graph.directory.current.value
+        launchSettled = graph.launchSettled.value.boolValue
         phase = .ready(graph)
         flushPush()
         watchers = [
@@ -72,6 +75,9 @@ final class AppModel {
             },
             Task { [weak self] in
                 for await open in graph.directory.current { self?.clinic = open }
+            },
+            Task { [weak self] in
+                for await settled in graph.launchSettled { self?.launchSettled = settled.boolValue }
             },
         ]
     }

@@ -9,6 +9,7 @@ import com.aarogyam.staff.device.DictationLanguage
 import com.aarogyam.staff.outbox.Queued
 import com.aarogyam.staff.outbox.WriteQueue
 import com.aarogyam.staff.outbox.shouldQueue
+import com.sakalya.mobile.core.IdempotencyKey
 import com.sakalya.mobile.core.Logger
 import com.sakalya.mobile.core.Outcome
 import kotlinx.coroutines.CoroutineScope
@@ -160,7 +161,14 @@ class ToothSheetStateHolder(
 
     fun reset() = mutableForm.update { TreatmentFormState(pendingSync = it.pendingSync).checked() }
 
-    fun save(tooth: Int) {
+    fun save(tooth: Int) = saveAll(listOf(tooth))
+
+    /**
+     * Saves the form: the finding on the picked tooth or the whole "Select several" group (through
+     * the chart), and in a visit one procedure for each of [teeth].
+     */
+    fun saveAll(teeth: List<Int>) {
+        if (teeth.isEmpty()) return
         val f = mutableForm.value
         val plan = (f.check as? TreatmentCheck.Ok)?.plan ?: return
         if (f.saving) return
@@ -187,29 +195,42 @@ class ToothSheetStateHolder(
         }
         mutableForm.update { it.copy(saving = true, error = null) }
         scope.launch {
-            val body =
-                NewProcedure(
-                    name = f.treatment.label,
-                    tooth = tooth.toLong(),
-                    surfaces = surfaces.map { it.name }.ifEmpty { null },
-                    note = f.note.trim().ifEmpty { null },
-                    status = status,
-                )
-            if (writes != null && !writes.online) return@launch queue(writes, visit, body)
-            when (val answer = clinic.api.addProcedure(visit, body)) {
-                is Outcome.Success -> {
-                    log.info("visit.procedure_added") { id("visit", visit) }
-                    mutableForm.update { it.copy(saving = false, saved = true) }
-                }
+            for (tooth in teeth) {
+                val body =
+                    NewProcedure(
+                        name = f.treatment.label,
+                        tooth = tooth.toLong(),
+                        surfaces = surfaces.map { it.name }.ifEmpty { null },
+                        note = f.note.trim().ifEmpty { null },
+                        status = status,
+                        clientId = IdempotencyKey.generate().toString(),
+                    )
+                if (!sendProcedure(visit, body)) return@launch
+            }
+            mutableForm.update { if (it.saving) it.copy(saving = false, saved = true) else it }
+        }
+    }
 
-                is Outcome.Failure -> {
-                    if (writes != null && answer.error.shouldQueue()) return@launch queue(writes, visit, body)
-                    log.warn("visit.procedure_failed") {
-                        id("visit", visit)
-                        code("error", answer.error.code.value)
-                    }
-                    mutableForm.update { it.copy(saving = false, error = ScreenError.of(answer.error)) }
+    /** Sends one procedure (queued on the phone when offline); false when it was refused and the form shows why. */
+    private suspend fun sendProcedure(
+        visit: String,
+        body: NewProcedure,
+    ): Boolean {
+        if (writes != null && !writes.online) return queueOne(writes, body, visit)
+        return when (val answer = clinic.api.addProcedure(visit, body)) {
+            is Outcome.Success -> {
+                log.info("visit.procedure_added") { id("visit", visit) }
+                true
+            }
+
+            is Outcome.Failure -> {
+                if (writes != null && answer.error.shouldQueue()) return queueOne(writes, body, visit)
+                log.warn("visit.procedure_failed") {
+                    id("visit", visit)
+                    code("error", answer.error.code.value)
                 }
+                mutableForm.update { it.copy(saving = false, error = ScreenError.of(answer.error)) }
+                false
             }
         }
     }
@@ -220,6 +241,13 @@ class ToothSheetStateHolder(
         months: Int? = null,
         note: String? = null,
     ) = editor.set(tooth, level, months, note)
+
+    /** The same health level on every tooth of a "Select several" group. */
+    fun setHealthAll(
+        teeth: List<Int>,
+        level: HealthLevel,
+        months: Int? = null,
+    ) = editor.setAll(teeth, level, months)
 
     fun clearHealth(tooth: Int) = editor.clear(tooth)
 
@@ -305,23 +333,24 @@ class ToothSheetStateHolder(
     fun dismissDetailError() = details.dismissError()
 
     /** Saves the procedure on the phone; the sheet closes and shows it as waiting to send. */
-    private fun queue(
+    private fun queueOne(
         w: WriteQueue,
-        visit: String,
         body: NewProcedure,
-    ) {
+        visit: String,
+    ): Boolean =
         when (val queued = w.procedure(clinic.slug, visit, body)) {
             is Queued.Saved -> {
                 queuedIds += queued.id
-                mutableForm.update { it.copy(saving = false, saved = true, pendingSync = true) }
+                mutableForm.update { it.copy(pendingSync = true) }
+                true
             }
 
             is Queued.Refused -> {
                 log.warn("visit.procedure_not_saved") { code("why", queued.why.name) }
                 mutableForm.update { it.copy(saving = false, error = ScreenError.Unknown) }
+                false
             }
         }
-    }
 
     private fun edit(change: (TreatmentFormState) -> TreatmentFormState) =
         mutableForm.update { change(it).copy(saved = false, error = null).checked() }

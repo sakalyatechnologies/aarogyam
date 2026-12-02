@@ -89,6 +89,7 @@ internal fun ToothSheet(
             onDismiss()
         },
     ) {
+        if (isGroup && chart.canRecord) GroupHealthCard(sheet, group)
         if (adding || isGroup) {
             AddTreatmentForm(chartHolder, chart, sheet, form, tooth) {
                 if (isGroup) {
@@ -241,6 +242,28 @@ private fun HistoryRow(
             val elsewhere = if (entry.elsewhere) stringResource(R.string.pv_tooth_elsewhere) else null
             val details = listOfNotNull(entry.at?.date?.display(), elsewhere, status, entry.note).joinToString(" · ")
             if (details.isNotEmpty()) Text(details, style = v7(12f), color = p.onSurfaceVariant.color)
+            entry.earlier.firstOrNull()?.let { was ->
+                val wasLabel =
+                    if (was.inProgress) {
+                        stringResource(
+                            R.string.pv_status_in_progress,
+                        )
+                    } else {
+                        stringResource(was.finding.label())
+                    }
+                Text(
+                    stringResource(
+                        R.string.chart_updated_was,
+                        wasLabel,
+                        was.at
+                            ?.date
+                            ?.display()
+                            .orEmpty(),
+                    ),
+                    style = v7(12f),
+                    color = p.onSurfaceVariant.color,
+                )
+            }
         }
         if (current && canRecord) {
             Box(

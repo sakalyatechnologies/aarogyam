@@ -1680,6 +1680,29 @@
           }
         }
       }
+    },
+    "chart.updated_was": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updated · was %1$@, %2$@"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अपडेट किया · पहले %1$@, %2$@"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अपडेट केले · आधी %1$@, %2$@"
+          }
+        }
+      }
     }
   }
 }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,8 +35,10 @@ import com.aarogyam.staff.android.ui.display
 import com.aarogyam.staff.chart.ChartState
 import com.aarogyam.staff.chart.ChartStateHolder
 import com.aarogyam.staff.chart.Dentition
+import com.aarogyam.staff.chart.Finding
 import com.aarogyam.staff.chart.HealthMark
 import com.aarogyam.staff.chart.healthMark
+import com.aarogyam.staff.chart.savedConcern
 import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.patients.FlagsView
 import com.aarogyam.staff.patients.LastVisitView
@@ -48,6 +51,7 @@ import com.aarogyam.staff.patients.TreatmentRow
 import com.aarogyam.staff.patients.TxStatus
 import com.aarogyam.staff.visit.RecallsStateHolder
 import com.sakalya.mobile.designcompose.SkChoiceChips
+import com.sakalya.mobile.designcompose.SkPillButton
 import com.sakalya.mobile.designcompose.SkSegmented
 import com.sakalya.mobile.designcompose.SkTheme
 import com.sakalya.mobile.designcompose.color
@@ -86,7 +90,8 @@ private fun Loaded(
     val pick = { tooth: Int ->
         chartHolder?.select(tooth, null)
         dictate = false
-        sheetOpen = true
+        // With "Select several" a tap adds or removes the tooth; "Apply to N teeth" opens the sheet.
+        if ((chart as? ChartState.Loaded)?.several != true) sheetOpen = true
     }
     // A long press opens the tooth with its note already being dictated.
     val pickAndDictate = { tooth: Int ->
@@ -96,7 +101,7 @@ private fun Loaded(
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         loaded.error?.let { ErrorLine(it) }
-        JawCard(chart, chartHolder, pick, pickAndDictate)
+        JawCard(chart, chartHolder, pick, pickAndDictate) { sheetOpen = true }
         AlertsCard(loaded.alerts)
         if (followUps != null) {
             val recalls by followUps.state.collectAsStateWithLifecycle()
@@ -121,6 +126,8 @@ internal fun JawCard(
     chartHolder: ChartStateHolder?,
     pick: (Int) -> Unit,
     dictate: (Int) -> Unit,
+    /** Opens the tooth sheet for the "Select several" group; null hides the switch. */
+    onApplyGroup: (() -> Unit)? = null,
 ) {
     V7Card {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,43 +141,52 @@ internal fun JawCard(
                     )
                     val teeth =
                         remember(chart.upper, chart.lower) { (chart.upper + chart.lower).associateBy { it.number } }
-                    var health by rememberSaveable { mutableStateOf(false) }
-                    val lens =
-                        listOf(stringResource(R.string.pv_jaw_view_findings), stringResource(R.string.pv_tooth_health))
-                    SkChoiceChips(lens, setOf(lens[if (health) 1 else 0]), { health = it == lens[1] }, { it })
-                    if (health) {
-                        val marks = healthMarkTexts()
-                        JawChart(
-                            chart.dentition,
-                            teeth,
-                            chart.upper,
-                            chart.lower,
-                            pick,
-                            onLongSelect = dictate,
-                            tone = { chart.healthMark(it).tone() },
-                            label = { marks.getValue(chart.healthMark(it)) },
-                            glyph = { chart.healthMark(it).glyph() },
-                            outlined = { chart.healthMark(it) == HealthMark.NotAssessed },
-                            noted = chart.notedTeeth,
+                    if (onApplyGroup != null && chart.canRecord) {
+                        SkChoiceChips(
+                            listOf(stringResource(R.string.chart_several)),
+                            if (chart.several) setOf(stringResource(R.string.chart_several)) else emptySet(),
+                            { chartHolder?.setSeveral(!chart.several) },
+                            { it },
                         )
-                        JawLegend(
-                            HealthMark.entries.map {
-                                it.tone() to
-                                    listOfNotNull(it.glyph(), marks.getValue(it)).joinToString(" ")
-                            },
-                        )
-                    } else {
-                        JawChart(
-                            chart.dentition,
-                            teeth,
-                            chart.upper,
-                            chart.lower,
-                            pick,
-                            onLongSelect = dictate,
-                            noted = chart.notedTeeth,
-                        )
-                        JawLegend()
                     }
+                    // One view: the findings, plus the doctor's saved Watch or Needs treatment on each tooth.
+                    val marks = healthMarkTexts()
+                    val findings = Finding.entries.associateWith { stringResource(it.label()) }
+                    JawChart(
+                        chart.dentition,
+                        teeth,
+                        chart.upper,
+                        chart.lower,
+                        pick,
+                        onLongSelect = dictate,
+                        tone = { tooth ->
+                            val finding = JawTone.of(tooth.headline)
+                            val concern = chart.savedConcern(tooth)
+                            if (finding == JawTone.Plain && concern != null) concern.tone() else finding
+                        },
+                        label = { tooth ->
+                            chart.savedConcern(tooth)?.let {
+                                findings.getValue(tooth.headline) + ", " +
+                                    marks.getValue(it)
+                            }
+                        },
+                        glyph = { tooth -> chart.savedConcern(tooth)?.glyph() },
+                        noted = chart.notedTeeth,
+                        picked = if (chart.several) chart.group.toSet() else emptySet(),
+                    )
+                    if (chart.several && chart.group.isNotEmpty() && onApplyGroup != null) {
+                        SkPillButton(
+                            pluralStringResource(R.plurals.pv_apply_to_teeth, chart.group.size, chart.group.size),
+                            onApplyGroup,
+                            wide = true,
+                        )
+                    }
+                    JawLegend(
+                        extra =
+                            listOf(HealthMark.Watch, HealthMark.NeedsTreatment).map {
+                                it.tone() to listOfNotNull(it.glyph(), marks.getValue(it)).joinToString(" ")
+                            },
+                    )
                 }
 
                 is ChartState.Failed -> {

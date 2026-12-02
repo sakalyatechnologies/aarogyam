@@ -5,6 +5,7 @@ use aarogyam_app::billing::{
     PriceItemInput, PriceItemView,
 };
 use aarogyam_domain::billing::InvoiceStatus;
+use aarogyam_domain::dental::Tooth;
 use aarogyam_domain::event::Event;
 use aarogyam_domain::ids::{InvoiceId, PatientId, PriceItemId};
 use aarogyam_domain::permission::require::{
@@ -228,6 +229,10 @@ pub struct InvoiceLine {
     /// The procedure it bills.
     #[schema(value_type = Option<String>)]
     pub procedure_id: Option<Uuid>,
+    /// The FDI tooth it charges for, when given.
+    pub tooth: Option<u8>,
+    /// The treatment it charges for, when given.
+    pub treatment_code: Option<String>,
     /// As printed.
     pub description: String,
     /// SAC or HSN.
@@ -380,6 +385,8 @@ impl From<InvoiceView> for Invoice {
                     line_no: line.line_no,
                     price_item_id: line.price_item_id,
                     procedure_id: line.procedure_id,
+                    tooth: line.tooth.map(Tooth::number),
+                    treatment_code: line.treatment_code,
                     description: line.description,
                     sac_hsn: line.sac_hsn,
                     quantity: line.quantity,
@@ -433,11 +440,38 @@ pub struct InvoiceLineInput {
     pub gst_rate: Option<u32>,
     /// SAC or HSN.
     pub sac_hsn: Option<String>,
+    /// The FDI tooth it charges for (11-48, 51-85). Send it back from a bill suggestion's line.
+    pub tooth: Option<u8>,
+    /// The treatment it charges for: a seeded procedure id (`root_canal`, `rct_bmp`) or a clinic
+    /// term's id. Send it back from a bill suggestion's line: with `tooth`, it lets a later
+    /// visit's balance line take off what this line charged.
+    pub treatment_code: Option<String>,
 }
 
-impl From<InvoiceLineInput> for LineInput {
-    fn from(line: InvoiceLineInput) -> Self {
-        Self {
+/// Lines as received, checked.
+///
+/// # Errors
+/// [`aarogyam_app::AppError::Invalid`] for a bad tooth number.
+pub(crate) fn line_inputs(
+    items: Vec<InvoiceLineInput>,
+) -> Result<Vec<LineInput>, aarogyam_app::AppError> {
+    items.into_iter().map(LineInput::try_from).collect()
+}
+
+impl TryFrom<InvoiceLineInput> for LineInput {
+    type Error = aarogyam_app::AppError;
+
+    fn try_from(line: InvoiceLineInput) -> Result<Self, Self::Error> {
+        let tooth = line
+            .tooth
+            .map(|t| Tooth::new(i64::from(t)))
+            .transpose()
+            .map_err(|_| {
+                aarogyam_app::AppError::invalid("items.tooth", "must be an FDI tooth number")
+            })?;
+        Ok(Self {
+            tooth,
+            treatment_code: line.treatment_code,
             price_item_id: line.price_item_id,
             procedure_id: line.procedure_id,
             description: line.description,
@@ -446,7 +480,7 @@ impl From<InvoiceLineInput> for LineInput {
             discount_paise: line.discount_paise,
             gst_rate: line.gst_rate,
             sac_hsn: line.sac_hsn,
-        }
+        })
     }
 }
 
@@ -518,7 +552,7 @@ pub(crate) async fn create_invoice(
         encounter_id: body.encounter_id,
         place_of_supply: body.place_of_supply,
         notes: body.notes,
-        items: body.items.into_iter().map(LineInput::from).collect(),
+        items: line_inputs(body.items)?,
         replaces_invoice_id: body.replaces_invoice_id.map(InvoiceId::from_uuid),
     };
     let view = app::create(state.db(), &request.actor, request.request_id, input).await?;
@@ -556,9 +590,7 @@ pub(crate) async fn edit_invoice(
             .transpose()?,
         place_of_supply: body.place_of_supply,
         notes: body.notes,
-        items: body
-            .items
-            .map(|items| items.into_iter().map(LineInput::from).collect()),
+        items: body.items.map(line_inputs).transpose()?,
     };
     let view = app::edit(
         state.db(),

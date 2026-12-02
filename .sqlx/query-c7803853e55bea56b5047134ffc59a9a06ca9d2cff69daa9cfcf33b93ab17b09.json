@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select it.tooth as \"tooth!\", it.treatment_code as \"code!\",\n                  sum(greatest(it.unit_price_paise * it.quantity - it.discount_paise\n                               - case when i.status = 'draft' then it.promo_discount_paise\n                                      else 0 end, 0))::bigint as \"billed!\"\n           from aarogyam.invoice_items it\n           join aarogyam.invoices i on i.org_id = it.org_id and i.id = it.invoice_id\n           where i.patient_id = $1 and i.status <> 'void'\n             and i.encounter_id is distinct from $2\n             and it.tooth is not null and it.treatment_code is not null\n           group by it.tooth, it.treatment_code",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "tooth!",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.invoice_items",
+            "name": "tooth"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "code!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.invoice_items",
+            "name": "treatment_code"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "billed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "c7803853e55bea56b5047134ffc59a9a06ca9d2cff69daa9cfcf33b93ab17b09"
+}

@@ -448,6 +448,10 @@ pub struct InvoiceLineRow {
     pub price_item_id: Option<Uuid>,
     /// The procedure, if any.
     pub procedure_id: Option<Uuid>,
+    /// The FDI tooth it charges for (migration 0775).
+    pub tooth: Option<i16>,
+    /// The treatment it charges for: a seeded procedure id or a clinic term's UUID (0775).
+    pub treatment_code: Option<String>,
     /// As printed.
     pub description: String,
     /// SAC or HSN.
@@ -487,7 +491,8 @@ pub async fn invoice_lines(
 ) -> Result<Vec<InvoiceLineRow>, DbError> {
     let rows = sqlx::query_as!(
         InvoiceLineRow,
-        r#"select id, line_no, price_item_id, procedure_id, description, sac_hsn, category, quantity,
+        r#"select id, line_no, price_item_id, procedure_id, tooth, treatment_code, description,
+                  sac_hsn, category, quantity,
                   unit_price_paise, discount_paise, promo_discount_paise, tax_rate_bps, taxable_paise,
                   cgst_paise, sgst_paise, igst_paise, total_paise
            from aarogyam.invoice_items where invoice_id = $1 order by line_no"#,
@@ -496,6 +501,39 @@ pub async fn invoice_lines(
     .fetch_all(conn)
     .await?;
     Ok(rows)
+}
+
+/// What a patient's bills other than `except_visit`'s already charge per tooth and treatment:
+/// lines that name both, on bills that aren't void, before tax (price times quantity less the
+/// line's discounts).
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn billed_per_tooth(
+    conn: &mut PgConnection,
+    patient_id: Uuid,
+    except_visit: Uuid,
+) -> Result<Vec<(i16, String, i64)>, DbError> {
+    let rows = sqlx::query!(
+        r#"select it.tooth as "tooth!", it.treatment_code as "code!",
+                  sum(greatest(it.unit_price_paise * it.quantity - it.discount_paise
+                               - case when i.status = 'draft' then it.promo_discount_paise
+                                      else 0 end, 0))::bigint as "billed!"
+           from aarogyam.invoice_items it
+           join aarogyam.invoices i on i.org_id = it.org_id and i.id = it.invoice_id
+           where i.patient_id = $1 and i.status <> 'void'
+             and i.encounter_id is distinct from $2
+             and it.tooth is not null and it.treatment_code is not null
+           group by it.tooth, it.treatment_code"#,
+        patient_id,
+        except_visit
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| (r.tooth, r.code, r.billed))
+        .collect())
 }
 
 /// Removes a draft's lines (`app.clear_draft_invoice_lines`).
@@ -524,8 +562,8 @@ pub async fn insert_line(
     sqlx::query!(
         r#"insert into aarogyam.invoice_items
              (id, invoice_id, line_no, price_item_id, procedure_id, description, sac_hsn, category,
-              quantity, unit_price_paise, discount_paise, tax_rate_bps)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"#,
+              quantity, unit_price_paise, discount_paise, tax_rate_bps, tooth, treatment_code)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)"#,
         line.id,
         invoice_id,
         line.line_no,
@@ -537,7 +575,9 @@ pub async fn insert_line(
         line.quantity,
         line.unit_price_paise,
         line.discount_paise,
-        line.tax_rate_bps
+        line.tax_rate_bps,
+        line.tooth,
+        line.treatment_code.as_deref()
     )
     .execute(conn)
     .await?;

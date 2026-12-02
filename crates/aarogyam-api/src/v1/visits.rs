@@ -2,7 +2,6 @@
 //! error.
 
 use aarogyam_app::Moved;
-use aarogyam_app::billing::LineInput;
 use aarogyam_app::finish::{self, Finish, FinishOutcome, FinishRx, WrapUp};
 use aarogyam_app::record::{self, VisitDetail as DetailView};
 use aarogyam_app::share::ShareOptions;
@@ -24,7 +23,7 @@ use time::format_description::well_known::Rfc3339;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::billing::{Invoice, InvoiceLineInput};
+use super::billing::{Invoice, InvoiceLineInput, line_inputs};
 use super::chart::ChartEntry;
 use super::client_id;
 use super::files::Attachment;
@@ -411,7 +410,7 @@ pub enum CloseQueueStatus {
 }
 
 impl CloseRequest {
-    fn wrap_up(self) -> Result<WrapUp, ApiError> {
+    fn wrap_up(self) -> Result<WrapUp, ApiFailure> {
         Ok(WrapUp {
             follow_up_on: self
                 .follow_up_on
@@ -421,9 +420,7 @@ impl CloseRequest {
                 .map(|text| parse_day("follow_up_on", text))
                 .transpose()?,
             fee_paise: self.fee_paise,
-            items: self
-                .items
-                .map(|items| items.into_iter().map(LineInput::from).collect()),
+            items: self.items.map(line_inputs).transpose()?,
             note: self.note,
             ready_to_bill: matches!(self.queue_status, Some(CloseQueueStatus::ReadyToBill)),
         })

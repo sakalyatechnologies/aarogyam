@@ -47,6 +47,8 @@ struct File {
     materials: Vec<RawTerm>,
     #[serde(default)]
     stages: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    completes: BTreeMap<String, String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -88,6 +90,28 @@ pub fn stages() -> &'static BTreeMap<String, Vec<String>> {
             .map(|f| f.stages)
             .unwrap_or_default()
     })
+}
+
+/// The stage that finishes a staged treatment: parent procedure id to that stage's id
+/// (`root_canal` to `rct_obturation`). Billing bills the treatment's balance on it.
+pub fn completes() -> &'static BTreeMap<String, String> {
+    static COMPLETES: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    COMPLETES.get_or_init(|| {
+        serde_json::from_str::<File>(SOURCE)
+            .map(|f| f.completes)
+            .unwrap_or_default()
+    })
+}
+
+/// The staged treatment a procedure belongs to: the parent itself, or the parent of a stage.
+#[must_use]
+pub fn treatment_of(procedure: &str) -> Option<&'static str> {
+    stages()
+        .iter()
+        .find(|(parent, steps)| {
+            parent.as_str() == procedure || steps.iter().any(|s| s == procedure)
+        })
+        .map(|(parent, _)| parent.as_str())
 }
 
 /// The seeded term of `kind` named by its id or (ignoring case) its label.
@@ -182,6 +206,15 @@ mod tests {
     fn every_stage_is_a_seeded_procedure() {
         let stages = stages();
         assert!(stages.contains_key("root_canal") && stages.contains_key("crown"));
+        for (parent, step) in completes() {
+            assert!(
+                stages.get(parent).is_some_and(|steps| steps.contains(step)),
+                "{parent} completes on {step}, one of its stages"
+            );
+        }
+        assert_eq!(treatment_of("rct_bmp"), Some("root_canal"));
+        assert_eq!(treatment_of("crown"), Some("crown"));
+        assert_eq!(treatment_of("filling"), None);
         for (parent, ids) in stages {
             assert!(
                 seeded_match(TermKind::Procedure, parent).is_some(),

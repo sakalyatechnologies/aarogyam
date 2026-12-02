@@ -150,6 +150,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         crate::v1::console_support::mine,
         crate::v1::patient_notes::get,
         crate::v1::patient_notes::save_summary,
+        crate::v1::bill_suggestion::suggest,
         crate::v1::visits::close,
         crate::v1::visits::finish,
         crate::v1::visit_summary::create,

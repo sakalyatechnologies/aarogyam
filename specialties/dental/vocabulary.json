@@ -1,5 +1,5 @@
 {
-  "$comment": "The dental module's seeded vocabulary: what was done on a tooth or surface, and the material. Ids are stable: chart entries store them, so never rename or reuse one; retire a term by adding \"retired\": true. Clinics add their own terms (aarogyam.dental_terms); those have UUID ids.",
+  "$comment": "The dental module's seeded vocabulary: what was done on a tooth or surface, and the material. Ids are stable: chart entries store them, so never rename or reuse one; retire a term by adding \"retired\": true. Clinics add their own terms (aarogyam.dental_terms); those have UUID ids. 'stages' lists a treatment's steps in order; 'completes' names the step that finishes it (billing bills the balance on it; later steps such as POR are billed on their own).",
   "schema_version": 1,
   "procedures": [
     { "id": "filling", "label": "Filling" },
@@ -35,6 +35,10 @@
   "stages": {
     "root_canal": ["rct_access_opening", "rct_working_length", "rct_bmp", "rct_dressing", "rct_obturation", "post_obturation_restoration"],
     "crown": ["post_and_core", "crown_preparation", "crown_impression", "crown_trial", "crown_cementation"]
+  },
+  "completes": {
+    "root_canal": "rct_obturation",
+    "crown": "crown_cementation"
   },
   "materials": [
     { "id": "zirconia", "label": "Zirconia" },

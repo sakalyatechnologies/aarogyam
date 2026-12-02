@@ -8,6 +8,7 @@ use aarogyam_domain::billing::{
     BillingError, DocType, FinancialYear, GstRate, InvoiceStatus, Line, LineAmounts, PaymentState,
     StateCode, Supply, Totals, serial_number, totals,
 };
+use aarogyam_domain::dental::Tooth;
 use aarogyam_domain::ids::{InvoiceId, PatientId, PriceItemId};
 use aarogyam_domain::permission::Permission;
 use sakalya_db::{Db, ScopedTx};
@@ -49,6 +50,19 @@ fn pattern(
         Some(text) if !ok(&text) => Err(AppError::invalid(field, "has an invalid format")),
         other => Ok(other),
     }
+}
+
+/// A treatment code as stored on a bill line (migration 0775).
+fn is_treatment_code(text: &str) -> bool {
+    let first_ok = text
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    text.len() <= 80
+        && first_ok
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
 fn is_code(text: &str) -> bool {
@@ -326,6 +340,11 @@ pub struct LineInput {
     pub gst_rate: Option<u32>,
     /// SAC or HSN; the entry's by default.
     pub sac_hsn: Option<String>,
+    /// The FDI tooth it charges for.
+    pub tooth: Option<Tooth>,
+    /// The treatment it charges for: a seeded procedure id (`root_canal`, `rct_bmp`) or a
+    /// clinic term's UUID. With `tooth`, later visits' balance lines take it off.
+    pub treatment_code: Option<String>,
 }
 
 /// A new draft bill.
@@ -417,6 +436,10 @@ pub struct LineView {
     pub price_item_id: Option<Uuid>,
     /// Procedure.
     pub procedure_id: Option<Uuid>,
+    /// The tooth it charges for.
+    pub tooth: Option<Tooth>,
+    /// The treatment it charges for.
+    pub treatment_code: Option<String>,
     /// As printed.
     pub description: String,
     /// SAC or HSN.
@@ -597,6 +620,11 @@ async fn build_lines(
             8,
         )?;
         let sac_hsn = pattern(sac_hsn, "items.sac_hsn", is_sac_hsn)?;
+        let treatment_code = pattern(
+            trimmed(item.treatment_code.as_deref(), "items.treatment_code", 80)?,
+            "items.treatment_code",
+            is_treatment_code,
+        )?;
         let line = Line {
             promo: Paise::ZERO,
             quantity: item.quantity.unwrap_or(1),
@@ -610,6 +638,8 @@ async fn build_lines(
             line_no: i16::try_from(index + 1).unwrap_or(i16::MAX),
             price_item_id: entry.as_ref().map(|e| e.id),
             procedure_id: item.procedure_id,
+            tooth: item.tooth.map(|t| i16::from(t.number())),
+            treatment_code,
             description,
             sac_hsn,
             category: entry.and_then(|e| e.category),
@@ -696,6 +726,8 @@ fn line_view(row: &InvoiceLineRow, draft: bool) -> LineView {
         line_no: row.line_no,
         price_item_id: row.price_item_id,
         procedure_id: row.procedure_id,
+        tooth: row.tooth.and_then(|t| Tooth::new(i64::from(t)).ok()),
+        treatment_code: row.treatment_code.clone(),
         description: row.description.clone(),
         sac_hsn: row.sac_hsn.clone(),
         quantity: row.quantity,
@@ -1454,6 +1486,8 @@ mod tests {
             line_no: 1,
             price_item_id: None,
             procedure_id: None,
+            tooth: None,
+            treatment_code: None,
             description: "x".into(),
             sac_hsn: None,
             category: None,

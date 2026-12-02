@@ -1,0 +1,526 @@
+//! The bill a visit suggests: a Consultation line, then a line for each piece of work charted or
+//! done in the visit, priced from the clinic's price list. A staged treatment (root canal,
+//! crown) bills each visit's stages; the visit that completes it bills one balance line instead:
+//! the treatment's list price less what the patient's other bills already charged for that tooth
+//! and treatment. The portal and the phones both start their wrap-up bill from this, so they
+//! agree. Nothing is written.
+
+use std::collections::BTreeMap;
+
+use aarogyam_dal::billing::{self as dal, PriceItemRow};
+use aarogyam_dal::visits;
+use aarogyam_domain::access::ClinicActor;
+use aarogyam_domain::clinical::ProcedureStatus;
+use aarogyam_domain::dental::{Finding, Tooth};
+use aarogyam_domain::dental_terms::{TermKind, completes, seeded_match, stages, treatment_of};
+use aarogyam_domain::ids::{EncounterId, ProcedureId};
+use aarogyam_domain::permission::Permission;
+use sakalya_db::Db;
+use sakalya_types::Paise;
+use uuid::Uuid;
+
+use crate::error::AppError;
+use crate::scope::staff_scope as scope;
+
+/// What a suggested line bills.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuggestionKind {
+    /// The visit's consultation.
+    Consultation,
+    /// Work that has no stages (a filling, an extraction).
+    Treatment,
+    /// One stage of a staged treatment, in a visit that doesn't complete it.
+    Stage,
+    /// The rest of a staged treatment's price, in the visit that completes it.
+    Balance,
+}
+
+impl SuggestionKind {
+    /// The wire value.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Consultation => "consultation",
+            Self::Treatment => "treatment",
+            Self::Stage => "stage",
+            Self::Balance => "balance",
+        }
+    }
+}
+
+/// A suggested bill line. Clients send `tooth` and `treatment_code` back on the bill's line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedLine {
+    /// What it bills.
+    pub kind: SuggestionKind,
+    /// As printed, without the tooth.
+    pub description: String,
+    /// The tooth, for work on one.
+    pub tooth: Option<Tooth>,
+    /// The procedure id or finding it bills.
+    pub treatment_code: Option<String>,
+    /// How many: always 1.
+    pub quantity: u32,
+    /// The price to charge; none when the list has no price for it.
+    pub unit_price: Option<Paise>,
+    /// The price list's price, when it has one.
+    pub list_price: Option<Paise>,
+    /// The price list entry.
+    pub price_item_id: Option<Uuid>,
+    /// The procedure, for one recorded as done.
+    pub procedure_id: Option<ProcedureId>,
+    /// GST percentage: the entry's when taxable, else 0.
+    pub gst_rate: u32,
+    /// On a balance line: what the patient's other bills already charged for it.
+    pub billed_before: Option<Paise>,
+}
+
+/// One piece of work in the visit.
+#[derive(Debug, Clone)]
+struct Work {
+    tooth: Option<Tooth>,
+    /// Seeded procedure id, clinic term id, procedure code or finding.
+    code: String,
+    label: String,
+    /// Not marked in progress.
+    finished: bool,
+    procedure_id: Option<ProcedureId>,
+    recorded_price: Option<Paise>,
+}
+
+/// Words that find a price list entry for a treatment by name, when no code or exact name does.
+const WORDS: &[(&str, &[&str])] = &[
+    ("root_canal", &["root canal", "rct"]),
+    ("crown", &["crown", "cap"]),
+    ("filled", &["filling", "restoration"]),
+    ("filling", &["filling", "restoration"]),
+    ("implant", &["implant"]),
+    ("bridge", &["bridge"]),
+    ("extraction", &["extraction"]),
+];
+
+fn is_stage_code(code: Option<&str>) -> bool {
+    code.is_some_and(|code| {
+        stages()
+            .values()
+            .any(|steps| steps.iter().any(|s| s == code))
+    })
+}
+
+/// The active price list entry for a code: by code, then a unique exact name, then (for a few
+/// treatments) a name holding a known word, never a stage's entry.
+fn price_for<'a>(prices: &'a [PriceItemRow], code: &str, label: &str) -> Option<&'a PriceItemRow> {
+    let active = || prices.iter().filter(|p| p.active);
+    if let Some(item) = active().find(|p| p.code.as_deref() == Some(code)) {
+        return Some(item);
+    }
+    let named: Vec<_> = active()
+        .filter(|p| p.name.trim().eq_ignore_ascii_case(label.trim()))
+        .collect();
+    if let [one] = named.as_slice() {
+        return Some(one);
+    }
+    let words = WORDS.iter().find(|(c, _)| *c == code)?.1;
+    active().find(|p| {
+        let name = p.name.to_lowercase();
+        !is_stage_code(p.code.as_deref()) && words.iter().any(|w| name.contains(w))
+    })
+}
+
+fn gst_of(item: &PriceItemRow) -> u32 {
+    if item.taxable {
+        u32::try_from(item.tax_rate_bps / 100).unwrap_or(0)
+    } else {
+        0
+    }
+}
+
+fn is_consultation(item: &PriceItemRow) -> bool {
+    item.active
+        && (item.category.as_deref() == Some("consultation")
+            || item.name.to_lowercase().contains("consultation"))
+}
+
+fn label_of(code: &str) -> String {
+    seeded_match(TermKind::Procedure, code).map_or_else(
+        || {
+            let text = code.replace('_', " ");
+            let mut chars = text.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        },
+        |term| term.label.clone(),
+    )
+}
+
+fn line_for(work: &Work, prices: &[PriceItemRow], kind: SuggestionKind) -> SuggestedLine {
+    let item = price_for(prices, &work.code, &work.label);
+    let list_price = item.map(|i| Paise::new(i.price_paise));
+    SuggestedLine {
+        kind,
+        description: work.label.clone(),
+        tooth: work.tooth,
+        treatment_code: Some(work.code.clone()),
+        quantity: 1,
+        unit_price: work.recorded_price.or(list_price),
+        list_price,
+        price_item_id: item.map(|i| i.id),
+        procedure_id: work.procedure_id,
+        gst_rate: item.map_or(0, gst_of),
+        billed_before: None,
+    }
+}
+
+/// Whether `work` completes staged treatment `parent`: its completing stage, or the treatment
+/// itself marked finished.
+fn completes_treatment(work: &Work, parent: &str) -> bool {
+    completes()
+        .get(parent)
+        .is_some_and(|step| *step == work.code)
+        || (work.code == parent && work.finished)
+}
+
+/// Whether `code` is folded into `parent`'s balance: the treatment itself or a stage up to the
+/// completing one. Later stages (POR after obturation) are billed on their own.
+fn folds_into(code: &str, parent: &str) -> bool {
+    if code == parent {
+        return true;
+    }
+    let Some(steps) = stages().get(parent) else {
+        return false;
+    };
+    let last = completes()
+        .get(parent)
+        .and_then(|step| steps.iter().position(|s| s == step))
+        .unwrap_or(steps.len().saturating_sub(1));
+    steps
+        .iter()
+        .position(|s| s == code)
+        .is_some_and(|at| at <= last)
+}
+
+/// The suggestion, from the visit's work, the price list and what other bills charged per
+/// tooth and treatment code.
+fn suggest(
+    works: &[Work],
+    prices: &[PriceItemRow],
+    billed: &BTreeMap<(u8, String), i64>,
+) -> Vec<SuggestedLine> {
+    let consultation = prices.iter().find(|p| is_consultation(p));
+    let fee = consultation.map(|i| Paise::new(i.price_paise));
+    let mut lines = vec![SuggestedLine {
+        kind: SuggestionKind::Consultation,
+        description: "Consultation".to_owned(),
+        tooth: None,
+        treatment_code: None,
+        quantity: 1,
+        unit_price: fee,
+        list_price: fee,
+        price_item_id: consultation.map(|i| i.id),
+        procedure_id: None,
+        gst_rate: consultation.map_or(0, gst_of),
+        billed_before: None,
+    }];
+    // Staged treatments this visit completes, per tooth, with their list price.
+    let mut completed: Vec<(Tooth, &'static str, &PriceItemRow)> = Vec::new();
+    for work in works {
+        let (Some(tooth), Some(parent)) = (work.tooth, treatment_of(&work.code)) else {
+            continue;
+        };
+        if !completes_treatment(work, parent)
+            || completed.iter().any(|c| c.0 == tooth && c.1 == parent)
+        {
+            continue;
+        }
+        if let Some(item) = price_for(prices, parent, &label_of(parent)) {
+            completed.push((tooth, parent, item));
+        }
+    }
+    let mut balanced: Vec<(Tooth, &'static str)> = Vec::new();
+    for work in works {
+        let parent = treatment_of(&work.code);
+        let done = work.tooth.zip(parent).and_then(|(tooth, parent)| {
+            completed
+                .iter()
+                .find(|c| c.0 == tooth && c.1 == parent && folds_into(&work.code, parent))
+        });
+        if let Some(&(tooth, parent, item)) = done {
+            if balanced.contains(&(tooth, parent)) {
+                continue;
+            }
+            balanced.push((tooth, parent));
+            let family = |code: &str| code == parent || treatment_of(code) == Some(parent);
+            let before: i64 = billed
+                .iter()
+                .filter(|((t, code), _)| *t == tooth.number() && family(code))
+                .map(|(_, paise)| *paise)
+                .sum();
+            let list = item.price_paise;
+            let label = label_of(parent);
+            lines.push(SuggestedLine {
+                kind: SuggestionKind::Balance,
+                description: if before > 0 {
+                    format!("{label} – balance")
+                } else {
+                    label
+                },
+                tooth: Some(tooth),
+                treatment_code: Some(parent.to_owned()),
+                quantity: 1,
+                unit_price: Some(Paise::new((list - before).max(0))),
+                list_price: Some(Paise::new(list)),
+                price_item_id: Some(item.id),
+                procedure_id: None,
+                gst_rate: gst_of(item),
+                billed_before: Some(Paise::new(before)),
+            });
+            continue;
+        }
+        let kind = if parent.is_some_and(|p| p != work.code) {
+            SuggestionKind::Stage
+        } else {
+            SuggestionKind::Treatment
+        };
+        lines.push(line_for(work, prices, kind));
+    }
+    lines
+}
+
+/// The visit's work: its chart entries that are work done here (the latest per tooth and code),
+/// then its procedures done, skipping one already charted for the same tooth and code.
+fn works_of(
+    entries: Vec<crate::chart::ChartEntryView>,
+    procedures: Vec<crate::treatment::ProcedureView>,
+) -> Vec<Work> {
+    let mut works: Vec<Work> = Vec::new();
+    let mut put = |work: Work, replace: bool| match works
+        .iter_mut()
+        .find(|w| w.tooth == work.tooth && w.code == work.code)
+    {
+        Some(existing) if replace => *existing = work,
+        Some(_) => {}
+        None => works.push(work),
+    };
+    for entry in entries {
+        if entry.status == "entered_in_error" || entry.elsewhere {
+            continue;
+        }
+        let (code, label) = match entry.procedure {
+            Some(term) => (term.id, term.label),
+            None if entry.finding.is_work() && entry.finding != Finding::Missing => {
+                let code = entry.finding.as_str().to_owned();
+                let label = label_of(&code);
+                (code, label)
+            }
+            None => continue,
+        };
+        put(
+            Work {
+                tooth: Some(entry.tooth),
+                code,
+                label,
+                finished: !entry.in_progress,
+                procedure_id: None,
+                recorded_price: None,
+            },
+            true,
+        );
+    }
+    for done in procedures {
+        if done.status != ProcedureStatus::Done || done.work.name.trim().is_empty() {
+            continue;
+        }
+        let code = done
+            .work
+            .code
+            .map_or_else(|| done.work.name.trim().to_lowercase(), |(_, code)| code);
+        put(
+            Work {
+                tooth: done.work.tooth,
+                code,
+                label: done.work.name.trim().to_owned(),
+                finished: true,
+                procedure_id: Some(done.id),
+                recorded_price: done.price,
+            },
+            false,
+        );
+    }
+    works.sort_by_key(|w| w.tooth.map_or(u8::MAX, Tooth::number));
+    works
+}
+
+/// The bill `visit_id` suggests. Needs `clinical.read` (over the visit) or `billing.read`.
+///
+/// # Errors
+/// [`AppError::Denied`] without either permission; [`AppError::NotFound`] when the visit isn't
+/// in this clinic or within the member's reach.
+pub async fn for_visit(
+    db: &Db,
+    actor: &ClinicActor,
+    request_id: Option<Uuid>,
+    visit_id: EncounterId,
+) -> Result<Vec<SuggestedLine>, AppError> {
+    let reach = if actor.require(Permission::ClinicalRead).is_ok() {
+        actor.reach(Permission::ClinicalRead)
+    } else {
+        actor.require(Permission::BillingRead)?;
+        actor.reach(Permission::BillingRead)
+    };
+    db.scoped(&scope(actor, request_id), async |tx| {
+        let visit = visits::get_encounter(tx.conn(), visit_id.uuid(), false, reach.member())
+            .await?
+            .ok_or(AppError::NotFound("visit"))?;
+        let entries = crate::chart::of_visit(tx, visit.id).await?;
+        let procedures = crate::treatment::of_visit(tx, visit.id).await?;
+        let prices = dal::price_items(tx.conn()).await?;
+        let billed = dal::billed_per_tooth(tx.conn(), visit.patient_id, visit.id)
+            .await?
+            .into_iter()
+            .filter_map(|(tooth, code, paise)| Some(((u8::try_from(tooth).ok()?, code), paise)))
+            .collect();
+        Ok(suggest(&works_of(entries, procedures), &prices, &billed))
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(code: Option<&str>, name: &str, paise: i64) -> PriceItemRow {
+        PriceItemRow {
+            id: Uuid::now_v7(),
+            code: code.map(str::to_owned),
+            name: name.to_owned(),
+            category: None,
+            sac_hsn: None,
+            price_paise: paise,
+            taxable: false,
+            tax_rate_bps: 0,
+            active: true,
+        }
+    }
+
+    fn work(tooth: u8, code: &str, finished: bool) -> Work {
+        Work {
+            tooth: Some(Tooth::new(i64::from(tooth)).unwrap()),
+            code: code.to_owned(),
+            label: label_of(code),
+            finished,
+            procedure_id: None,
+            recorded_price: None,
+        }
+    }
+
+    fn prices() -> Vec<PriceItemRow> {
+        vec![
+            item(None, "Consultation", 30_000),
+            item(None, "Root Canal Treatment", 600_000),
+            item(Some("rct_access_opening"), "Access opening", 150_000),
+            item(Some("rct_bmp"), "BMP", 200_000),
+            item(Some("post_obturation_restoration"), "POR", 80_000),
+        ]
+    }
+
+    #[test]
+    fn a_visit_that_does_not_complete_bills_its_stages() {
+        let lines = suggest(
+            &[
+                work(36, "rct_access_opening", false),
+                work(36, "rct_bmp", false),
+            ],
+            &prices(),
+            &BTreeMap::new(),
+        );
+        let kinds: Vec<_> = lines.iter().map(|l| l.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                SuggestionKind::Consultation,
+                SuggestionKind::Stage,
+                SuggestionKind::Stage
+            ]
+        );
+        assert_eq!(lines[0].unit_price, Some(Paise::new(30_000)));
+        assert_eq!(lines[1].unit_price, Some(Paise::new(150_000)));
+        assert_eq!(lines[2].treatment_code.as_deref(), Some("rct_bmp"));
+    }
+
+    #[test]
+    fn the_completing_visit_bills_the_balance_and_later_stages_apart() {
+        let mut billed = BTreeMap::new();
+        billed.insert((36, "rct_access_opening".to_owned()), 150_000);
+        billed.insert((36, "rct_bmp".to_owned()), 200_000);
+        billed.insert((46, "rct_bmp".to_owned()), 999_999);
+        let lines = suggest(
+            &[
+                work(36, "rct_obturation", true),
+                work(36, "post_obturation_restoration", true),
+            ],
+            &prices(),
+            &billed,
+        );
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        let balance = &lines[1];
+        assert_eq!(balance.kind, SuggestionKind::Balance);
+        assert_eq!(balance.description, "Root canal treatment – balance");
+        assert_eq!(balance.treatment_code.as_deref(), Some("root_canal"));
+        assert_eq!(balance.billed_before, Some(Paise::new(350_000)));
+        assert_eq!(balance.unit_price, Some(Paise::new(250_000)));
+        assert_eq!(lines[2].kind, SuggestionKind::Stage);
+        assert_eq!(lines[2].unit_price, Some(Paise::new(80_000)));
+    }
+
+    #[test]
+    fn a_one_sitting_treatment_bills_the_full_price_and_never_below_zero() {
+        let lines = suggest(
+            &[
+                work(11, "rct_access_opening", true),
+                work(11, "rct_obturation", true),
+            ],
+            &prices(),
+            &BTreeMap::new(),
+        );
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[1].description, "Root canal treatment");
+        assert_eq!(lines[1].unit_price, Some(Paise::new(600_000)));
+
+        let mut billed = BTreeMap::new();
+        billed.insert((11, "root_canal".to_owned()), 700_000);
+        let lines = suggest(&[work(11, "root_canal", true)], &prices(), &billed);
+        assert_eq!(lines[1].unit_price, Some(Paise::new(0)));
+    }
+
+    #[test]
+    fn without_a_treatment_price_the_stages_stay_and_unpriced_work_has_no_price() {
+        let no_parent: Vec<_> = prices()
+            .into_iter()
+            .filter(|p| p.name != "Root Canal Treatment")
+            .collect();
+        let lines = suggest(
+            &[work(36, "rct_obturation", true)],
+            &no_parent,
+            &BTreeMap::new(),
+        );
+        assert_eq!(lines[1].kind, SuggestionKind::Stage);
+        assert_eq!(lines[1].unit_price, None);
+
+        let lines = suggest(&[work(21, "veneer", true)], &[], &BTreeMap::new());
+        assert_eq!(lines[0].unit_price, None);
+        assert_eq!(lines[1].kind, SuggestionKind::Treatment);
+        assert_eq!(lines[1].description, "Veneer");
+    }
+
+    #[test]
+    fn an_in_progress_root_canal_entry_does_not_complete_it() {
+        let lines = suggest(
+            &[work(36, "root_canal", false)],
+            &prices(),
+            &BTreeMap::new(),
+        );
+        assert_eq!(lines[1].kind, SuggestionKind::Treatment);
+        assert_eq!(lines[1].unit_price, Some(Paise::new(600_000)));
+    }
+}

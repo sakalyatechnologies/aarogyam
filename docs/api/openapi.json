@@ -21739,6 +21739,51 @@
         ]
       }
     },
+    "/api/v1/visits/{id}/bill-suggestion": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "The bill a visit suggests: a Consultation line, then a line for each piece of work charted or\ndone in the visit, priced from the price list. A root canal or crown bills each visit's\nstages; the visit that completes it (its completing stage, or the treatment marked done)\nbills one `balance` line instead. Changes nothing.",
+        "operationId": "suggestVisitBill",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The visit",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillSuggestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The role lacks clinical.read and billing.read"
+          },
+          "404": {
+            "description": "No such visit in this clinic"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/visits/{id}/close": {
       "post": {
         "tags": [
@@ -24903,6 +24948,22 @@
             "type": "integer",
             "format": "int64",
             "description": "Open tasks given to the caller or to their role; 0 without `tasks.use`."
+          }
+        }
+      },
+      "BillSuggestion": {
+        "type": "object",
+        "description": "A visit's suggested bill.",
+        "required": [
+          "lines"
+        ],
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedLine"
+            },
+            "description": "Consultation first, then the visit's work by tooth."
           }
         }
       },
@@ -31517,10 +31578,26 @@
             "format": "int64",
             "description": "Taxable value."
           },
+          "tooth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The FDI tooth it charges for, when given.",
+            "minimum": 0
+          },
           "total_paise": {
             "type": "integer",
             "format": "int64",
             "description": "Taxable value plus GST."
+          },
+          "treatment_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The treatment it charges for, when given."
           },
           "unit_price_paise": {
             "type": "integer",
@@ -31586,6 +31663,22 @@
               "null"
             ],
             "description": "SAC or HSN."
+          },
+          "tooth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The FDI tooth it charges for (11-48, 51-85). Send it back from a bill suggestion's line.",
+            "minimum": 0
+          },
+          "treatment_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The treatment it charges for: a seeded procedure id (`root_canal`, `rct_bmp`) or a clinic\nterm's id. Send it back from a bill suggestion's line: with `tooth`, it lets a later\nvisit's balance line take off what this line charged."
           },
           "unit_price_paise": {
             "type": [
@@ -47847,6 +47940,92 @@
               "$ref": "#/components/schemas/StockLevel"
             },
             "description": "Every item, critical first, then low, expiring and ok; each group by name."
+          }
+        }
+      },
+      "SuggestedLine": {
+        "type": "object",
+        "description": "A suggested bill line. Send `tooth` and `treatment_code` back on the bill's line\n(`items` of `POST /invoices`, `PATCH /invoices/{id}`, or a visit's close or finish), so a\nlater visit's balance line takes off what this one charged.",
+        "required": [
+          "kind",
+          "description",
+          "quantity",
+          "gst_rate"
+        ],
+        "properties": {
+          "billed_before_paise": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "On a `balance` line: what the patient's other bills already charged for it, in paise."
+          },
+          "description": {
+            "type": "string",
+            "description": "As printed, without the tooth."
+          },
+          "gst_rate": {
+            "type": "integer",
+            "format": "int32",
+            "description": "GST percentage: 0, 5, 12 or 18.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`consultation`; `treatment` (work without stages); `stage` (one stage of a root canal or\ncrown, in a visit that doesn't complete it); or `balance` (the visit completes the\ntreatment: its list price less what the patient's other bills charged for that tooth and\ntreatment, never below 0; stages up to the completing one are folded into it)."
+          },
+          "list_price_paise": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price list's price, in paise, when it has one."
+          },
+          "price_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The price list entry."
+          },
+          "procedure_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The procedure, for one recorded as done."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many: 1.",
+            "minimum": 0
+          },
+          "tooth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The FDI tooth, for work on one.",
+            "minimum": 0
+          },
+          "treatment_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The procedure id (seeded, such as `rct_bmp`, or a clinic term's id), the procedure's code\nor name, or the finding it bills."
+          },
+          "unit_price_paise": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The price to charge, in paise; null when the price list has none (the clinician fills it\nin). A procedure recorded with a fee keeps that fee."
           }
         }
       },

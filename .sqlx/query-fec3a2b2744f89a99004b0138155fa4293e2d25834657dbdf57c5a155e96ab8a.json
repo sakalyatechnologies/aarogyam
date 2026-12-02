@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into aarogyam.invoice_items\n             (id, invoice_id, line_no, price_item_id, procedure_id, description, sac_hsn, category,\n              quantity, unit_price_paise, discount_paise, tax_rate_bps, tooth, treatment_code)\n           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int2",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Int2",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fec3a2b2744f89a99004b0138155fa4293e2d25834657dbdf57c5a155e96ab8a"
+}

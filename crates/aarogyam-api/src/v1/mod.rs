@@ -6,6 +6,7 @@ pub(crate) mod analytics;
 pub(crate) mod appointments;
 pub(crate) mod auth;
 pub(crate) mod avatars;
+pub(crate) mod bill_suggestion;
 pub(crate) mod billing;
 pub(crate) mod campaigns;
 pub(crate) mod chart;
@@ -449,6 +450,10 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
             put(patient_notes::save_summary),
         )
         .route("/visits/{id}", get(visits::open))
+        .route(
+            "/visits/{id}/bill-suggestion",
+            get(bill_suggestion::suggest),
+        )
         .route("/visits/{id}/close", post(visits::close))
         .route("/visits/{id}/finish", post(visits::finish))
         .route("/visits/{id}/share", post(visit_summary::create))

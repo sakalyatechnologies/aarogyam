@@ -87,6 +87,8 @@ export interface Draft {
   length: string;
   /** Finished work done by another dentist (only offered for Completed work findings). */
   elsewhere: boolean;
+  /** A stage of the treatment (a seeded procedure id such as `rct_bmp`), recorded in place of the treatment's own procedure. */
+  stage?: string | undefined;
 }
 
 export const blankDraft = (): Draft => ({ tx: "filling", material: "", surfaces: [], status: "Completed", note: "", canals: [], sitting: 1, length: "", elsewhere: false });
@@ -115,7 +117,7 @@ export function buildEntries(tooth: number, d: Draft): NewChartEntry[] {
   const rootCanal = finding === "root_canal";
   const detail = {
     finding,
-    procedure: tx.procedure,
+    procedure: d.stage ?? tx.procedure,
     ...(d.material === "" ? {} : { material: d.material }),
     ...(d.note.trim() === "" ? {} : { note: d.note.trim() }),
     ...(d.status === "In progress" ? { in_progress: true } : {}),

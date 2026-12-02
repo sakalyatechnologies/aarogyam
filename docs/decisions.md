@@ -2,6 +2,13 @@
 
 Newest first. Change a decision by adding an entry that supersedes it.
 
+## 2026-12-01: Treatment stages are seeded procedures grouped by a `stages` map
+
+**Decision.** Root canal and crown work happens over several sittings, so each stage (RCT access opening, working length, BMP, dressing, obturation, POR; post and core, crown preparation, impression, trial, cementation) is a seeded procedure in `specialties/dental/vocabulary.json`, and a top-level `stages` map there lists a parent's stage ids in order. Recording a stage records that procedure on the tooth in place of the parent; nothing new is stored. A unit test checks every stage id is a seeded procedure.
+- **Served.** `GET /api/v1/patients/{id}/dental-chart` returns `stages` (parent procedure id to ordered stage ids, each one of `terms`), left out when empty, so old apps decode it.
+- **Meaning.** `treatment-stages.json` maps each stage id to its parent's patient-facing model, and `treatment-words.json` gives each a plain line, so the mouth view and visit story still work.
+- **Price.** Stages carry no price of their own: price items are per clinic and found by `code`, so a clinic prices a stage by giving a price item the stage's procedure id as its code.
+
 ## 2026-11-25: Monthly revenue target, sterilisation cycles and the doctor's day end (BK-15, BK-16)
 
 **Decision.** Three additive backend pieces for the phones' Today extras.

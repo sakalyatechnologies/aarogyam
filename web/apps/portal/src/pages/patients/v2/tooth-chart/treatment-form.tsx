@@ -9,6 +9,7 @@ import { Chip } from "../kit.js";
 import { TREATMENTS, allowsElsewhere, allowsSurfaces, defaultMaterial, canalOptions, lengthProblem, materialChoices, statusesFor, treatmentOf, type Draft, type TreatmentKey, type TxStatus } from "./model.js";
 
 const NO_MATERIAL = "none";
+const NO_STAGES: Readonly<Record<string, readonly string[]>> = {};
 /** Left to right: where the work stands, from not started to finished. */
 const STATUS_ORDER: readonly TxStatus[] = ["Planned", "In progress", "Completed", "Watch"];
 
@@ -18,6 +19,7 @@ export function TreatmentForm({
   draft,
   onChange,
   terms,
+  stages = NO_STAGES,
   editing,
   planned,
   busy,
@@ -31,6 +33,8 @@ export function TreatmentForm({
   draft: Draft;
   onChange: (next: Draft) => void;
   terms: readonly DentalTerm[];
+  /** Stages of a treatment's procedure (root canal, crown), from the chart. */
+  stages?: Readonly<Record<string, readonly string[]>>;
   /** Editing a recorded row: Planned is not offered, since the work already happened. */
   editing: boolean;
   /** Editing a planned row: saving records the work. */
@@ -48,6 +52,7 @@ export function TreatmentForm({
   const materials = materialChoices(tx, terms);
   const [newMaterial, setNewMaterial] = useState("");
   const [addError, setAddError] = useState<string | undefined>(undefined);
+  const stageIds = stages[tx.procedure] ?? [];
   const rct = draft.tx === "root_canal";
   const lengthError = rct ? lengthProblem(draft.length) : undefined;
   const surfaces = allowsSurfaces(tx, draft.status);
@@ -63,6 +68,7 @@ export function TreatmentForm({
       tx: key,
       material: keep ? draft.material : defaultMaterial(next, terms),
       canals: [],
+      stage: undefined,
       surfaces: allowsSurfaces(next, draft.status) ? draft.surfaces : [],
       status: statusesFor(key).includes(draft.status) ? draft.status : "Completed",
     });
@@ -111,6 +117,27 @@ export function TreatmentForm({
           </Chip>
         ))}
       </div>
+
+      {chosen && stageIds.length > 0 ? (
+        <>
+          <p className="tc-label" id="tc-stage-label">
+            Stage
+          </p>
+          <div className="tc-chips" role="group" aria-labelledby="tc-stage-label">
+            {stageIds.map((id) => (
+              <Chip
+                key={id}
+                pressed={draft.stage === id}
+                onClick={() => {
+                  onChange({ ...draft, stage: draft.stage === id ? undefined : id });
+                }}
+              >
+                {terms.find((t) => t.id === id)?.label ?? id}
+              </Chip>
+            ))}
+          </div>
+        </>
+      ) : null}
 
       {rct ? (
         <div className="tc-rct">

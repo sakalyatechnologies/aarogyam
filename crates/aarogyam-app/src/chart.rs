@@ -257,6 +257,8 @@ pub struct DentalChart {
     /// The procedures and materials to offer: the seeded vocabulary, then the clinic's own.
     /// Clients filter it as the clinician types; nothing is asked per keystroke.
     pub terms: Vec<TermView>,
+    /// Procedure id to its ordered stage procedure ids (root canal, crown).
+    pub stages: std::collections::BTreeMap<String, Vec<String>>,
     /// The current health status of each tooth that has one, by tooth.
     pub statuses: Vec<ToothStatusView>,
     /// The current condition (infection, gums, mobility) of each tooth that has one, by tooth.
@@ -307,6 +309,7 @@ async fn load(
         current,
         history,
         terms,
+        stages: aarogyam_domain::dental_terms::stages().clone(),
         statuses,
         conditions,
         eruptions,

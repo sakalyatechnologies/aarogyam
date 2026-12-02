@@ -106,6 +106,7 @@ export function ToothChartBlock({ patientId }: { patientId: Patient["id"] }) {
       canWrite={visit.canWrite}
       presentVisitId={presentId}
       terms={chart.data.terms}
+      stages={chart.data.stages}
       planItems={planItems}
       procedures={procedures.data?.items ?? []}
       who={(id) => (id == null ? undefined : members.find((m) => m.id === id)?.display_name)}

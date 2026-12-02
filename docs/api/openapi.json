@@ -28740,6 +28740,19 @@
             },
             "description": "Every entry of the requested tooth, newest first; empty unless `tooth` was given."
           },
+          "stages": {
+            "type": "object",
+            "description": "The stages of a procedure: its id (`root_canal`, `crown`) to the ordered ids of its\nstage procedures, each one of `terms`. Offer them when that procedure is chosen and\nrecord the stage in its place. Left out when none.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "statuses": {
             "type": "array",
             "items": {

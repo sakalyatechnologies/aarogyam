@@ -2373,6 +2373,8 @@ export const dentalChart = z.object({
   current: z.array(chartEntry),
   history: z.array(chartEntry),
   terms: z.array(dentalTerm),
+  /** Procedure id to its ordered stage procedure ids (root canal, crown); absent when none (and from older servers). */
+  stages: z.record(z.string(), z.array(z.string())).exactOptional(),
   /** Each tooth's current status; absent when none (and from older servers). */
   statuses: z.array(toothStatus).exactOptional(),
   /** Each tooth's current condition; absent when none (and from older servers). */

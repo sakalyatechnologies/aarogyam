@@ -47,6 +47,7 @@ interface Props {
   /** The visit Show patient opens on (the open one, else the latest), when the patient has one: the "Show" button. */
   presentVisitId?: string | undefined;
   terms: readonly DentalTerm[];
+  stages?: Readonly<Record<string, readonly string[]>> | undefined;
   planItems: readonly PlanItem[];
   procedures: readonly Procedure[];
   who: (id: string | null | undefined) => string | undefined;
@@ -80,7 +81,7 @@ export function ToothPanel(props: Props) {
   return <SelectedTooth key={tooth} {...props} tooth={tooth} />;
 }
 
-function SelectedTooth({ patientId, tooth, surface, visitId, startVisit, canWrite, presentVisitId, terms, planItems, procedures, who, onClose, entries = NO_ENTRIES, status, condition, eruption, dictate = false, onDictateStarted = noop }: Props & { tooth: number }) {
+function SelectedTooth({ patientId, tooth, surface, visitId, startVisit, canWrite, presentVisitId, terms, stages, planItems, procedures, who, onClose, entries = NO_ENTRIES, status, condition, eruption, dictate = false, onDictateStarted = noop }: Props & { tooth: number }) {
   const history = useToothHistory(patientId, tooth);
   const [mode, setMode] = useState<"view" | "form" | "finding">("view");
   const [editing, setEditing] = useState<HistoryRow | undefined>(undefined);
@@ -347,6 +348,7 @@ function SelectedTooth({ patientId, tooth, surface, visitId, startVisit, canWrit
             setDraft(next);
           }}
           terms={terms}
+          {...(stages === undefined ? {} : { stages })}
           editing={editing !== undefined && editing.kind === "chart"}
           planned={editing?.kind === "plan"}
           busy={busy}

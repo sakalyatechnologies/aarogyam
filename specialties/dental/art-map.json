@@ -94,6 +94,39 @@
     "aligners": {
       "text_only": true,
       "label": "Aligners"
+    },
+    "rct_access_opening": {
+      "art": "scene:root_canal"
+    },
+    "rct_working_length": {
+      "art": "scene:root_canal"
+    },
+    "rct_bmp": {
+      "art": "scene:root_canal"
+    },
+    "rct_dressing": {
+      "art": "scene:root_canal"
+    },
+    "rct_obturation": {
+      "art": "scene:root_canal"
+    },
+    "post_obturation_restoration": {
+      "art": "overlay:core_build_up"
+    },
+    "post_and_core": {
+      "art": "overlay:post_core"
+    },
+    "crown_preparation": {
+      "art": "scene:crown"
+    },
+    "crown_impression": {
+      "art": "scene:crown"
+    },
+    "crown_trial": {
+      "art": "scene:crown"
+    },
+    "crown_cementation": {
+      "art": "scene:crown"
     }
   },
   "materials": {

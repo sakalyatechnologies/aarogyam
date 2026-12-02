@@ -3,6 +3,7 @@
 //! rule 11); a clinic adds its own, stored in `dental_terms` with UUID ids. Chart entries store
 //! term ids, never free text, so reports and exports stay consistent.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::OnceLock;
 
@@ -44,6 +45,8 @@ pub struct SeedTerm {
 struct File {
     procedures: Vec<RawTerm>,
     materials: Vec<RawTerm>,
+    #[serde(default)]
+    stages: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(serde::Deserialize)]
@@ -74,6 +77,17 @@ fn parse(source: &str) -> Result<Vec<SeedTerm>, serde_json::Error> {
 pub fn seeded() -> &'static [SeedTerm] {
     static TERMS: OnceLock<Vec<SeedTerm>> = OnceLock::new();
     TERMS.get_or_init(|| parse(SOURCE).unwrap_or_default())
+}
+
+/// The stages of a seeded procedure: parent procedure id to its ordered stage procedure ids
+/// (root canal, crown). A stage is itself a seeded procedure, recorded in place of the parent.
+pub fn stages() -> &'static BTreeMap<String, Vec<String>> {
+    static STAGES: OnceLock<BTreeMap<String, Vec<String>>> = OnceLock::new();
+    STAGES.get_or_init(|| {
+        serde_json::from_str::<File>(SOURCE)
+            .map(|f| f.stages)
+            .unwrap_or_default()
+    })
 }
 
 /// The seeded term of `kind` named by its id or (ignoring case) its label.
@@ -163,6 +177,25 @@ pub fn term_label(text: &str) -> Result<String, TermError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_stage_is_a_seeded_procedure() {
+        let stages = stages();
+        assert!(stages.contains_key("root_canal") && stages.contains_key("crown"));
+        for (parent, ids) in stages {
+            assert!(
+                seeded_match(TermKind::Procedure, parent).is_some(),
+                "{parent}"
+            );
+            assert!(!ids.is_empty(), "{parent}");
+            for id in ids {
+                assert!(
+                    seeded_match(TermKind::Procedure, id).is_some_and(|t| t.id == *id),
+                    "{id} is not a seeded procedure"
+                );
+            }
+        }
+    }
 
     #[test]
     fn the_seeded_vocabulary_parses_with_unique_ids() {

@@ -18,7 +18,18 @@
     "implant": "Implant",
     "extraction": "Tooth removal",
     "sealant": "Sealant (protective coating)",
-    "scaling": "Cleaning (scaling and polishing)"
+    "scaling": "Cleaning (scaling and polishing)",
+    "rct_access_opening": "Root canal: tooth opened",
+    "rct_working_length": "Root canal: root length measured",
+    "rct_bmp": "Root canal: roots cleaned and shaped",
+    "rct_dressing": "Root canal: medicine placed inside the tooth",
+    "rct_obturation": "Root canal: roots filled and sealed",
+    "post_obturation_restoration": "Filling after the root canal",
+    "post_and_core": "Post and core",
+    "crown_preparation": "Crown: tooth prepared",
+    "crown_impression": "Crown: impression taken",
+    "crown_trial": "Crown: trial fitting",
+    "crown_cementation": "Crown: fixed on the tooth"
   },
   "why": {
     "caries": "decay was found on this tooth",

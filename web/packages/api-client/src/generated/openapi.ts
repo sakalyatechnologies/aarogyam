@@ -9657,6 +9657,14 @@ export interface components {
             /** @description Every entry of the requested tooth, newest first; empty unless `tooth` was given. */
             history: components["schemas"]["ChartEntry"][];
             /**
+             * @description The stages of a procedure: its id (`root_canal`, `crown`) to the ordered ids of its
+             *     stage procedures, each one of `terms`. Offer them when that procedure is chosen and
+             *     record the stage in its place. Left out when none.
+             */
+            stages?: {
+                [key: string]: string[];
+            };
+            /**
              * @description The doctor's current health status of each tooth that has one, by tooth. Left out when
              *     none; a tooth without one takes the health its findings suggest.
              */

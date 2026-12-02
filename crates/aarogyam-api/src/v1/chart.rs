@@ -223,6 +223,12 @@ pub struct DentalChart {
     /// The procedures and materials to offer: the seeded vocabulary, then the clinic's own.
     /// Filter it as the clinician types; it changes only when someone adds a term.
     pub terms: Vec<DentalTerm>,
+    /// The stages of a procedure: its id (`root_canal`, `crown`) to the ordered ids of its
+    /// stage procedures, each one of `terms`. Offer them when that procedure is chosen and
+    /// record the stage in its place. Left out when none.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub stages: std::collections::BTreeMap<String, Vec<String>>,
     /// The doctor's current health status of each tooth that has one, by tooth. Left out when
     /// none; a tooth without one takes the health its findings suggest.
     #[schema(required = false)]
@@ -259,6 +265,7 @@ impl From<ChartView> for DentalChart {
             current: view.current.into_iter().map(ChartEntry::from).collect(),
             history: view.history.into_iter().map(ChartEntry::from).collect(),
             terms: view.terms.into_iter().map(DentalTerm::from).collect(),
+            stages: view.stages,
             statuses: view.statuses.into_iter().map(ToothStatus::from).collect(),
             conditions: view
                 .conditions

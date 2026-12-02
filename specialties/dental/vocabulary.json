@@ -19,8 +19,23 @@
     { "id": "scaling", "label": "Scaling" },
     { "id": "bridge", "label": "Bridge" },
     { "id": "orthodontic_fixed", "label": "Braces (fixed)" },
-    { "id": "aligners", "label": "Aligners" }
+    { "id": "aligners", "label": "Aligners" },
+    { "id": "rct_access_opening", "label": "RCT: Access opening" },
+    { "id": "rct_working_length", "label": "RCT: Working length" },
+    { "id": "rct_bmp", "label": "RCT: BMP (cleaning and shaping)" },
+    { "id": "rct_dressing", "label": "RCT: Intracanal dressing" },
+    { "id": "rct_obturation", "label": "RCT: Obturation" },
+    { "id": "post_obturation_restoration", "label": "POR (post-obturation restoration)" },
+    { "id": "post_and_core", "label": "Post and core" },
+    { "id": "crown_preparation", "label": "Crown preparation" },
+    { "id": "crown_impression", "label": "Crown impression" },
+    { "id": "crown_trial", "label": "Crown trial" },
+    { "id": "crown_cementation", "label": "Crown cementation" }
   ],
+  "stages": {
+    "root_canal": ["rct_access_opening", "rct_working_length", "rct_bmp", "rct_dressing", "rct_obturation", "post_obturation_restoration"],
+    "crown": ["post_and_core", "crown_preparation", "crown_impression", "crown_trial", "crown_cementation"]
+  },
   "materials": [
     { "id": "zirconia", "label": "Zirconia" },
     { "id": "pfm", "label": "PFM (porcelain fused to metal)" },

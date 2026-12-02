@@ -120,6 +120,7 @@ import type {
   InvoiceId,
   UpiLink,
   CollectSummary,
+  BillSuggestion,
   InvoicePage,
   IssueRequest,
   AllergyCheck,
@@ -1165,6 +1166,11 @@ export interface ApiClient {
    * Needs `payments.collect` or `billing.read`. `404` when the bill is not in the clinic; `409` for a void bill.
    */
   getInvoiceCollectSummary(id: InvoiceId, options?: RequestOptions): Promise<ApiResult<CollectSummary>>;
+  /**
+   * Clinic host: the lines a visit's bill starts from (Consultation, each piece of work, and a root canal or crown's
+   * balance on the visit that completes it), priced from the price list. Changes nothing. Needs `clinical.read` or `billing.read`.
+   */
+  suggestVisitBill(id: VisitId, options?: RequestOptions): Promise<ApiResult<BillSuggestion>>;
   /** Clinic host: starts a draft bill for a patient. Needs `billing.write`. */
   createInvoice(input: NewInvoice, options?: RequestOptions): Promise<ApiResult<Invoice>>;
   /** Clinic host: edits a draft bill. Needs `billing.write`. */

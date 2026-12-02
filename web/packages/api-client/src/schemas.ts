@@ -2821,6 +2821,9 @@ export const invoiceLine = z.object({
   promo_discount_paise: paise,
   gst_rate: z.number().int(),
   sac_hsn: optionalText,
+  /** The tooth and treatment it charges for, when given (newer servers). */
+  tooth: z.number().int().nullable().exactOptional(),
+  treatment_code: optionalText,
   taxable_paise: paise,
   cgst_paise: paise,
   sgst_paise: paise,
@@ -2846,6 +2849,25 @@ export const collectUpi = z.object({
   payee_name: z.string(),
 }) satisfies z.ZodType<C.CollectUpi>;
 export type CollectUpi = z.output<typeof collectUpi>;
+
+/** A line a visit's bill starts from: send `tooth` and `treatment_code` back on the bill's line. */
+export const suggestedLine = z.object({
+  kind: z.string(),
+  description: z.string(),
+  tooth: z.number().int().nullable().exactOptional(),
+  treatment_code: optionalText,
+  quantity: z.number().int(),
+  unit_price_paise: paise.nullable().exactOptional(),
+  list_price_paise: paise.nullable().exactOptional(),
+  price_item_id: priceItemId.nullable().exactOptional(),
+  procedure_id: procedureId.nullable().exactOptional(),
+  gst_rate: z.number().int(),
+  billed_before_paise: paise.nullable().exactOptional(),
+}) satisfies z.ZodType<C.SuggestedLine>;
+export type SuggestedLine = z.output<typeof suggestedLine>;
+
+export const billSuggestion = z.object({ lines: z.array(suggestedLine) }) satisfies z.ZodType<C.BillSuggestion>;
+export type BillSuggestion = z.output<typeof billSuggestion>;
 
 /** What the Collect action shows: who pays, the bill's number (absent for a draft), what it comes to and what is left, and the UPI link when the clinic has a UPI ID. */
 export const collectSummary = z.object({

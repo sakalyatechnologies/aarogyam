@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { unwrap, type Invoice, type PatientId, type Procedure } from "@aarogyam/api-client";
+import { unwrap, visitId as toVisitId, type Invoice, type PatientId, type Procedure } from "@aarogyam/api-client";
 
 import { useClinic } from "../../../clinic.js";
 import { REFERENCE } from "../../../lib/cache-policy.js";
@@ -35,6 +35,18 @@ export function useBillDraft(input: {
     enabled: on,
     ...REFERENCE,
   });
+  // The server's suggestion (stages billed per visit, a root canal's balance on the visit that completes it); an older
+  // server answers 404 and the lines are worked out here instead.
+  const suggestion = useQuery({
+    // Asked again as the chart and the visit's procedures change, so an open visit's suggestion follows the charting.
+    queryKey: ["bill-suggestion", access.org_id, visitId, chart.dataUpdatedAt, input.procedures?.length],
+    queryFn: async ({ signal }) => {
+      const result = await api.suggestVisitBill(toVisitId.parse(visitId), { signal });
+      return result.ok ? result.value.lines : null;
+    },
+    enabled: on,
+    placeholderData: (previous) => previous,
+  });
   const invoices = useInvoices({ patientId }, on);
   const listed = invoices.data?.items.find((i) => i.encounter_id === visitId && i.status !== "void");
   // The list leaves the lines out; the bill itself has them.
@@ -50,7 +62,7 @@ export function useBillDraft(input: {
   useEffect(() => {
     if (!on || stage !== "ended") return;
     let live = true;
-    void Promise.all([queryClient.invalidateQueries({ queryKey: ["invoices", access.org_id] }), queryClient.invalidateQueries({ queryKey: ["invoice", access.org_id] }), queryClient.invalidateQueries({ queryKey: ["dental-chart", access.org_id, patientId] }), queryClient.invalidateQueries({ queryKey: ["visit", access.org_id, visitId] })]).then(() => {
+    void Promise.all([queryClient.invalidateQueries({ queryKey: ["invoices", access.org_id] }), queryClient.invalidateQueries({ queryKey: ["invoice", access.org_id] }), queryClient.invalidateQueries({ queryKey: ["dental-chart", access.org_id, patientId] }), queryClient.invalidateQueries({ queryKey: ["visit", access.org_id, visitId] }), queryClient.invalidateQueries({ queryKey: ["bill-suggestion", access.org_id, visitId] })]).then(() => {
       if (live) setFreshFor(scope);
     });
     return () => {
@@ -58,10 +70,10 @@ export function useBillDraft(input: {
     };
   }, [on, stage, scope, queryClient, access.org_id, patientId, visitId]);
 
-  const ready = on && invoices.isSuccess && (listed === undefined || detail.isSuccess || detail.isError) && prices.isSuccess && (chart.isSuccess || chart.isError || !can("clinical.read")) && (stage === "active" || freshFor === scope) && input.procedures !== undefined;
+  const ready = on && (suggestion.isSuccess || suggestion.isError) && invoices.isSuccess && (listed === undefined || detail.isSuccess || detail.isError) && prices.isSuccess && (chart.isSuccess || chart.isError || !can("clinical.read")) && (stage === "active" || freshFor === scope) && input.procedures !== undefined;
   const seeded = (() => {
     if (!ready) return undefined;
-    return seedLines({ entries: chart.data?.current ?? [], visitId, priceList: prices.data.items, draft: bill, procedures: input.procedures ?? [] });
+    return seedLines({ entries: chart.data?.current ?? [], visitId, priceList: prices.data.items, draft: bill, procedures: input.procedures ?? [], suggestion: suggestion.data ?? undefined });
   })();
   // Seeded once per visit: a refetch (after a save) must not replace what the doctor typed or re-key the lines.
   const [snapshot, setSnapshot] = useState<{ scope: string; value: ReturnType<typeof seedLines> | undefined }>({ scope: "", value: undefined });

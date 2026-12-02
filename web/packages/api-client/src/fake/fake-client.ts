@@ -9199,6 +9199,16 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           return reply(wireInvoice(found, state, false) satisfies C.Invoice);
         }),
 
+      // The fake answers like a server without the suggestion, so screens use their own lines.
+      suggestVisitBill: (_id, opts) =>
+        respond(S.billSuggestion, opts?.signal, async () => {
+          const caller = await inClinic("billing.read");
+          if (!isCaller(caller)) {
+            return caller;
+          }
+          return notFound;
+        }),
+
       getInvoiceCollectSummary: (id, opts) =>
         respond(S.collectSummary, opts?.signal, async () => {
           const caller = await inClinic();

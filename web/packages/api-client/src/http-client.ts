@@ -75,6 +75,7 @@ import {
   invoice,
   upiLink,
   collectSummary,
+  billSuggestion,
   invoiceList,
   handoff,
   handoffSession,
@@ -1164,6 +1165,8 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
         signal: opts?.signal,
       }),
     getInvoice: (id, opts) => call({ method: "GET", path: `/api/v1/invoices/${encodeURIComponent(id)}`, schema: invoice, signal: opts?.signal }),
+    suggestVisitBill: (id, opts) =>
+      call({ method: "GET", path: `/api/v1/visits/${encodeURIComponent(id)}/bill-suggestion`, schema: billSuggestion, signal: opts?.signal }),
     getInvoiceCollectSummary: (id, opts) =>
       call({ method: "GET", path: `/api/v1/invoices/${encodeURIComponent(id)}/collect-summary`, schema: collectSummary, signal: opts?.signal }),
     getInvoiceUpiLink: (id, opts) =>

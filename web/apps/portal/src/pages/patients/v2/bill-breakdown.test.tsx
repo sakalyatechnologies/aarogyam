@@ -118,6 +118,28 @@ describe("bill lines", () => {
     const items = invoiceItems(lines, "250");
     expect(items.map((i) => i.description)).toEqual(["Consultation", "Filling (tooth 36)"]);
     expect(items.reduce((sum, i) => sum + (i.discount_paise ?? 0), 0)).toBe(25_000);
+    expect(items[1]?.tooth).toBe(36);
+  });
+
+  it("starts from the server's suggestion when there is one, and sends tooth and treatment back", () => {
+    const { lines } = seedLines({
+      entries: [],
+      visitId: "v1",
+      priceList: [],
+      draft: undefined,
+      suggestion: [
+        { kind: "consultation", description: "Consultation", quantity: 1, unit_price_paise: paise.parse(30_000), gst_rate: 0 },
+        { kind: "balance", description: "Root canal treatment – balance", tooth: 36, treatment_code: "root_canal", quantity: 1, unit_price_paise: paise.parse(250_000), list_price_paise: paise.parse(600_000), gst_rate: 0, billed_before_paise: paise.parse(350_000) },
+        { kind: "stage", description: "POR", tooth: 36, treatment_code: "post_obturation_restoration", quantity: 1, unit_price_paise: null, gst_rate: 0 },
+      ],
+    });
+    expect(lines.map((l) => [l.description, l.tooth, l.price, l.treatmentCode])).toEqual([
+      ["Consultation", undefined, "300", undefined],
+      ["Root canal treatment – balance", 36, "2500", "root_canal"],
+      ["POR", 36, "", "post_obturation_restoration"],
+    ]);
+    const items = invoiceItems(lines.slice(0, 2), "");
+    expect(items[1]).toMatchObject({ description: "Root canal treatment – balance (tooth 36)", tooth: 36, treatment_code: "root_canal", unit_price_paise: 250_000 });
   });
 });
 

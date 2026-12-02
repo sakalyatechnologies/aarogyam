@@ -2,7 +2,7 @@
  * The bill for a visit, as editable lines: Consultation, then a line for each treatment done today with its price from the
  * clinic's price list. The screen edits these; `invoiceItems` turns them into what `POST /invoices` and `PATCH /invoices/{id}` take.
  */
-import type { ChartEntry, Invoice, InvoiceLineInput, PriceItem, Procedure } from "@aarogyam/api-client";
+import type { ChartEntry, Invoice, InvoiceLineInput, PriceItem, Procedure, SuggestedLine } from "@aarogyam/api-client";
 
 export interface BillLine {
   /** Stable while editing. */
@@ -17,6 +17,8 @@ export interface BillLine {
   listPrice?: string | undefined;
   priceItemId?: string | undefined;
   gstRate: number;
+  /** The treatment it charges for (a procedure id such as `rct_bmp`), from the server's suggestion; sent back with the tooth. */
+  treatmentCode?: string | undefined;
 }
 
 /** A rupee amount typed on screen, in paise; zero is allowed, blank or negative is not. */
@@ -101,12 +103,41 @@ export function lineFromPrice(item: PriceItem, extra: Partial<BillLine> = {}): B
  * taken as it is; otherwise Consultation plus a line for each treatment done today, priced from the list: what was charted
  * on a tooth, and what was recorded as done (a procedure), at the fee it was recorded with or else the list price.
  */
+/** A saved line's description without the " (tooth N)" the screen adds back from its tooth. */
+function bare(description: string, tooth: number | null | undefined): string {
+  if (tooth == null) return description;
+  for (const suffix of [` (tooth ${String(tooth)})`, ` (${String(tooth)})`]) {
+    if (description.endsWith(suffix) && description.length > suffix.length) return description.slice(0, -suffix.length);
+  }
+  return description;
+}
+
+/** The server's suggested lines (`GET /visits/{id}/bill-suggestion`) as editable lines; a line with no price starts blank. */
+export function linesFromSuggestion(suggestion: readonly SuggestedLine[]): BillLine[] {
+  return suggestion.map((line) => {
+    const price = line.unit_price_paise == null ? "" : rupeeText(line.unit_price_paise);
+    return {
+      key: newKey(),
+      description: line.description,
+      ...(line.tooth == null ? {} : { tooth: line.tooth }),
+      qty: line.quantity,
+      price,
+      ...(line.list_price_paise == null ? {} : { listPrice: rupeeText(line.list_price_paise) }),
+      ...(line.price_item_id == null ? {} : { priceItemId: line.price_item_id }),
+      gstRate: line.gst_rate,
+      ...(line.treatment_code == null ? {} : { treatmentCode: line.treatment_code }),
+    };
+  });
+}
+
 export function seedLines(input: {
   entries: readonly ChartEntry[];
   visitId: string;
   priceList: readonly PriceItem[];
   draft: Invoice | undefined;
   procedures?: readonly Pick<Procedure, "name" | "tooth" | "status" | "price_paise">[];
+  /** The server's suggestion; when given it replaces the lines worked out here (older servers have none). */
+  suggestion?: readonly SuggestedLine[] | undefined;
 }): { lines: BillLine[]; discount: string } {
   const { draft, priceList } = input;
   const drafted = draft?.status === "draft" ? draft.items : [];
@@ -114,12 +145,30 @@ export function seedLines(input: {
   const discountText = discount > 0 ? rupeeText(discount) : "";
   if (drafted.length > 1 || (drafted.length === 1 && drafted[0]?.description !== "Consultation")) {
     return {
-      lines: drafted.map((l) => ({ key: newKey(), description: l.description, qty: l.quantity, price: rupeeText(l.unit_price_paise), priceItemId: l.price_item_id ?? undefined, gstRate: l.gst_rate })),
+      lines: drafted.map((l) => ({
+        key: newKey(),
+        description: bare(l.description, l.tooth),
+        ...(l.tooth == null ? {} : { tooth: l.tooth }),
+        qty: l.quantity,
+        price: rupeeText(l.unit_price_paise),
+        priceItemId: l.price_item_id ?? undefined,
+        gstRate: l.gst_rate,
+        ...(l.treatment_code == null ? {} : { treatmentCode: l.treatment_code }),
+      })),
       discount: discountText,
     };
   }
-  const consultation = priceList.find((p) => p.active && isConsultation(p));
   const fee = drafted[0];
+  if (input.suggestion !== undefined && input.suggestion.length > 0) {
+    const lines = linesFromSuggestion(input.suggestion);
+    // A fee the visit was closed with stands for the consultation.
+    const first = lines[0];
+    if (fee !== undefined && first !== undefined && input.suggestion[0]?.kind === "consultation") {
+      lines[0] = { ...first, price: rupeeText(fee.unit_price_paise), gstRate: fee.gst_rate };
+    }
+    return { lines, discount: discountText };
+  }
+  const consultation = priceList.find((p) => p.active && isConsultation(p));
   const lines: BillLine[] = [
     fee === undefined
       ? consultation === undefined
@@ -185,6 +234,8 @@ export function invoiceItems(lines: readonly BillLine[], discountText: string): 
       gst_rate: line.gstRate,
       ...(discount > 0 ? { discount_paise: discount } : {}),
       ...(line.priceItemId === undefined ? {} : { price_item_id: line.priceItemId }),
+      ...(line.tooth === undefined ? {} : { tooth: line.tooth }),
+      ...(line.treatmentCode === undefined ? {} : { treatment_code: line.treatmentCode }),
     };
   });
 }

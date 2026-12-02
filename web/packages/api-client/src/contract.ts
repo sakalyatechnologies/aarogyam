@@ -713,6 +713,9 @@ export type UpiLink = Schemas["UpiLink"];
 /** `GET /api/v1/invoices/{id}/collect-summary`: what a collector needs, without the bill's lines or the patient's record. */
 export type CollectSummary = Schemas["CollectSummary"];
 export type CollectUpi = Schemas["CollectUpi"];
+/** `GET /api/v1/visits/{id}/bill-suggestion`: the lines a visit's bill starts from. */
+export type BillSuggestion = Schemas["BillSuggestion"];
+export type SuggestedLine = Schemas["SuggestedLine"];
 export type InvoiceEdit = Schemas["InvoiceEdit"];
 
 export type Allocation = Schemas["Allocation"];

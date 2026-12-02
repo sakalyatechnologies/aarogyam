@@ -123,7 +123,8 @@ object VisitBill {
             .asSequence()
             .filter { it.visitId == visitId && it.status == "current" && it.finding !in NOT_BILLABLE }
             .map { Treatment(it.tooth, it.finding, it.procedure?.label, it.sitting, it.procedure?.id ?: it.finding) }
-            .filterNot { it.finding == "missing" && it.procedure == null }
+            // A mark with no treatment picked is work found from before, not today's (the server's rule too).
+            .filter { it.procedure != null }
             .distinctBy { Triple(it.tooth, it.finding, it.procedure.orEmpty()) }
             .sortedBy { it.tooth }
             .toList()

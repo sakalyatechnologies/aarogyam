@@ -24,7 +24,7 @@ class VisitBillTest {
             listOf(
                 entry(36, "filled", "Composite filling", surface = "O"),
                 entry(36, "filled", "Composite filling", surface = "M"),
-                entry(46, "root_canal", null, sitting = 2),
+                entry(46, "root_canal", "Root canal", sitting = 2),
                 entry(11, "caries", null),
                 entry(21, "filled", "Composite filling", visit = "other"),
                 entry(22, "crown", null),
@@ -39,9 +39,8 @@ class VisitBillTest {
         assertEquals(
             listOf(
                 BillLine("Consultation", null, 50000, "p1", kind = BillKind.Consultation),
-                BillLine("Crown", 22, treatmentCode = "crown"),
                 BillLine("Composite filling", 36, 150000, "p2", treatmentCode = "Composite filling"),
-                BillLine("Root canal (per sitting) (sitting 2)", 46, 300000, "p3", treatmentCode = "root_canal"),
+                BillLine("Root canal (per sitting) (sitting 2)", 46, 300000, "p3", treatmentCode = "Root canal"),
                 BillLine("Scaling", null, 80000, "p4", procedureId = "prScalingdone"),
                 BillLine("Bleaching", null, 500000, procedureId = "prBleachingdone"),
             ),

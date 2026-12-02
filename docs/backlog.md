@@ -204,7 +204,7 @@ Review prompts are in `~/project/ux-review/ux-review-prompts.md` (outside the re
 - **File viewer:** the app lists shared files; viewing images and PDFs in the app, and patients uploading old reports.
 - **Patient session registry:** backend built 8 Oct (`patient_sessions`, `GET /me/patient/sessions`, `DELETE /me/patient/sessions/{id}`, refused on the next request). Still to do: the app screen.
 - **Family profiles** (one account, several records), push reminders (no health data in payloads), "who viewed my record" from `access_log`, doctor-approved visit summaries (D3).
-- **Move generic mobile code to sakalya-mobile:** the email-code sign-in holder and host config are copied between the staff and patient apps. `ScreenError` moved on 2 Dec 2026 (sakalya-mobile `v0.2.0-dev.6`; each app keeps a typealias).
+- ~~**Move generic mobile code to sakalya-mobile**~~: done 2 Dec 2026. `ScreenError` (sakalya-mobile `v0.2.0-dev.6`) and the sign-in holder (`v0.2.0-dev.7`, with the password step) are the kit's; each app keeps typealiases. The host config (`AppConfig`, `Hosts`) stays in each app: it holds the clinic-by-host rule and Aarogyam's hosts, so it is not generic.
 
 ## One patient across clinics (planning, important)
 - Today each clinic's records are isolated by design (row-level security per clinic): a patient who sees Doctor A and then Doctor B at another clinic has two separate records, and Doctor B cannot see Doctor A's dental chart.

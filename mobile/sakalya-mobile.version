@@ -1,4 +1,4 @@
 # The sakalya-mobile release this app builds against. scripts/mobile-deps.sh checks it out
 # into mobile/.deps/sakalya-mobile and refuses a tag that no longer points at this commit.
-tag=v0.2.0-dev.6
-commit=7e1437450fdc90d4b7751c2202ca26ab9e81aaf9
+tag=v0.2.0-dev.7
+commit=ce1524c6ce72ce6994ee0cc4de0f1a3ccbf6e1e3

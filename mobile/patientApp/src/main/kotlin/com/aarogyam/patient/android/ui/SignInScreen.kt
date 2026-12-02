@@ -67,7 +67,8 @@ fun SignInScreen(holder: SignInStateHolder) {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.ML.dp)) {
                 val error = state.error?.let { stringResource(it.message()) }
                 when (state.step) {
-                    SignInStep.Email -> {
+                    // The patient app offers no password, so Password never shows; it draws as Email.
+                    SignInStep.Email, SignInStep.Password -> {
                         SkTextField(
                             value = state.email,
                             onValueChange = holder::onEmailChange,

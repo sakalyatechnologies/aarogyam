@@ -71,7 +71,7 @@ fun SignInError.message(): Int =
         SignInError.TooManyAttempts -> R.string.error_too_many
         SignInError.Offline -> R.string.error_offline
         SignInError.Network -> R.string.error_network
-        SignInError.Unknown -> R.string.error_unknown
+        SignInError.WrongPassword, SignInError.Unknown -> R.string.error_unknown
     }
 
 @StringRes

@@ -27,7 +27,7 @@ extension SignInError {
         case .tooManyAttempts: String(localized: "error.too_many")
         case .offline: String(localized: "error.offline")
         case .network: String(localized: "error.network")
-        case .unknown: String(localized: "error.unknown")
+        case .wrongPassword, .unknown: String(localized: "error.unknown")
         }
     }
 }

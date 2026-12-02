@@ -21,7 +21,7 @@ struct SignInScreen: View {
                 SkCard {
                     VStack(alignment: .leading, spacing: SkSpacing.ml) {
                         switch state.step {
-                        case .email: emailStep
+                        case .email, .password: emailStep
                         case .code: codeStep
                         }
                     }

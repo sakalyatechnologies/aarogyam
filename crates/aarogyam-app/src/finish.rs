@@ -37,6 +37,10 @@ pub struct WrapUp {
     /// `clinical.write` over the visit: the bill stays a draft (issuing and payment are the
     /// desk's, `billing.write` and `payments.collect`).
     pub fee_paise: Option<i64>,
+    /// The draft bill's lines, itemised (a consultation line plus one per treatment, say). When
+    /// given and not empty, the draft bill uses these and `fee_paise` is ignored. Same
+    /// permission as `fee_paise`.
+    pub items: Option<Vec<LineInput>>,
     /// The follow-up's reason (1 to 300 characters); with a fee but no follow-up, the note
     /// printed on the draft bill.
     pub note: Option<String>,
@@ -56,7 +60,7 @@ pub struct WrapUpDone {
 /// A wrap-up whose values are checked.
 struct Checked {
     follow_up_on: Option<Date>,
-    fee: Option<Paise>,
+    lines: Option<Vec<LineInput>>,
     note: Option<String>,
 }
 
@@ -71,14 +75,18 @@ fn check_wrap_up(
             return Err(AppError::invalid("follow_up_on", "must not be in the past"));
         }
     }
-    let fee = match wrap.fee_paise {
-        None => None,
-        Some(paise) => {
+    let lines = match (
+        wrap.items.as_ref().filter(|items| !items.is_empty()),
+        wrap.fee_paise,
+    ) {
+        (Some(items), _) => Some(items.clone()),
+        (None, None) => None,
+        (None, Some(paise)) => {
             let amount = fee(paise).map_err(|e| AppError::invalid("fee_paise", e))?;
             if amount.get() == 0 {
                 return Err(AppError::invalid("fee_paise", "must be more than 0"));
             }
-            Some(amount)
+            Some(vec![consultation_line(amount)])
         }
     };
     let note = match wrap.note.as_deref().map(str::trim) {
@@ -88,9 +96,20 @@ fn check_wrap_up(
     };
     Ok(Checked {
         follow_up_on: wrap.follow_up_on,
-        fee,
+        lines,
         note,
     })
+}
+
+/// The single line a bare fee bills.
+fn consultation_line(amount: Paise) -> LineInput {
+    LineInput {
+        description: Some("Consultation".to_owned()),
+        quantity: Some(1),
+        unit_price_paise: Some(amount.get()),
+        gst_rate: Some(0),
+        ..LineInput::default()
+    }
 }
 
 /// Plans the follow-up and starts the draft bill, inside the caller's transaction.
@@ -118,7 +137,7 @@ async fn wrap_up_in(
             .await?,
         );
     }
-    if let Some(amount) = wrap.fee {
+    if let Some(items) = wrap.lines.clone() {
         let notes = wrap.note.as_deref().filter(|_| wrap.follow_up_on.is_none());
         done.invoice = Some(
             crate::billing::create_in(
@@ -128,13 +147,7 @@ async fn wrap_up_in(
                     encounter_id: Some(visit.id),
                     place_of_supply: None,
                     notes: None,
-                    items: vec![LineInput {
-                        description: Some("Consultation".to_owned()),
-                        quantity: Some(1),
-                        unit_price_paise: Some(amount.get()),
-                        gst_rate: Some(0),
-                        ..LineInput::default()
-                    }],
+                    items,
                     replaces_invoice_id: None,
                 },
                 None,

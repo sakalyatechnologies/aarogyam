@@ -26775,6 +26775,16 @@
             ],
             "description": "When the patient should come back (`YYYY-MM-DD`, not in the past): plans a follow-up. Needs\n`patients.write`."
           },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineInput"
+            },
+            "description": "The draft bill's lines, itemised (as on `POST /invoices`). When given and not empty, the\ndraft bill uses these lines and `fee_paise` is ignored. Same permission as `fee_paise`."
+          },
           "note": {
             "type": [
               "string",
@@ -26819,7 +26829,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/Invoice",
-                    "description": "The draft bill started, when `fee_paise` was given."
+                    "description": "The draft bill started, when `fee_paise` or `items` was given."
                   },
                   {
                     "type": "null"
@@ -29978,6 +29988,16 @@
             ],
             "description": "When the patient should come back (`YYYY-MM-DD`, not in the past): plans a follow-up. Needs\n`patients.write`."
           },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineInput"
+            },
+            "description": "The draft bill's lines, itemised (as on `POST /invoices`). When given and not empty, the\ndraft bill uses these lines and `fee_paise` is ignored. Same permission as `fee_paise`."
+          },
           "note": {
             "type": [
               "string",
@@ -30040,7 +30060,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Invoice",
-                "description": "The draft bill started, when `fee_paise` was given."
+                "description": "The draft bill started, when `fee_paise` or `items` was given."
               },
               {
                 "type": "null"

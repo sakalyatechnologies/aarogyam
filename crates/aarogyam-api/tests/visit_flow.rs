@@ -193,6 +193,65 @@ async fn finish_closes_the_visit_once_and_a_second_finish_is_409() {
 
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
+async fn finish_with_itemised_lines_bills_those_lines_and_ignores_the_fee() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let patient = register(&app, &owner).await;
+    let visit = start_visit(&app, &owner, &patient).await;
+    let finish = format!("/api/v1/visits/{visit}/finish");
+
+    // A bad line changes nothing.
+    let (status, error) = post(
+        &app,
+        ALPHA,
+        &owner,
+        &finish,
+        Some(json!({ "items": [{ "unit_price_paise": 100 }] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+
+    let (status, done) = post(
+        &app,
+        ALPHA,
+        &owner,
+        &finish,
+        Some(json!({
+            "fee_paise": 999,
+            "items": [
+                { "description": "Consultation", "quantity": 1, "unit_price_paise": 30000, "gst_rate": 0 },
+                { "description": "Root canal - access opening (36)", "quantity": 2, "unit_price_paise": 150_000, "gst_rate": 0 }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    let invoice = &done["invoice"];
+    assert_eq!(invoice["status"], "draft");
+    assert_eq!(invoice["encounter_id"], visit.as_str());
+    assert_eq!(invoice["subtotal_paise"], 330_000, "fee_paise is ignored");
+    let lines = invoice["items"].as_array().unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[1]["description"], "Root canal - access opening (36)");
+    assert_eq!(lines[1]["quantity"], 2);
+
+    // An empty list falls back to the fee, as one Consultation line.
+    let second = start_visit(&app, &owner, &patient).await;
+    let (status, closed) = post(
+        &app,
+        ALPHA,
+        &owner,
+        &format!("/api/v1/visits/{second}/close"),
+        Some(json!({ "fee_paise": 50000, "items": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{closed}");
+    assert_eq!(closed["invoice"]["items"][0]["description"], "Consultation");
+    assert_eq!(closed["invoice"]["subtotal_paise"], 50000);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
 async fn close_with_a_follow_up_and_a_fee_makes_a_recall_and_a_draft_bill() {
     let app = TestApp::start().await;
     let owner = app.token(ALPHA_OWNER);

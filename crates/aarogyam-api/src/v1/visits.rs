@@ -2,6 +2,7 @@
 //! error.
 
 use aarogyam_app::Moved;
+use aarogyam_app::billing::LineInput;
 use aarogyam_app::finish::{self, Finish, FinishOutcome, FinishRx, WrapUp};
 use aarogyam_app::record::{self, VisitDetail as DetailView};
 use aarogyam_app::share::ShareOptions;
@@ -23,7 +24,7 @@ use time::format_description::well_known::Rfc3339;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::billing::Invoice;
+use super::billing::{Invoice, InvoiceLineInput};
 use super::chart::ChartEntry;
 use super::client_id;
 use super::files::Attachment;
@@ -388,6 +389,9 @@ pub struct CloseRequest {
     /// What the visit costs, in paise (more than 0): starts a draft bill linked to the visit.
     /// Needs only `clinical.write`; the bill stays a draft for the desk.
     pub fee_paise: Option<i64>,
+    /// The draft bill's lines, itemised (as on `POST /invoices`). When given and not empty, the
+    /// draft bill uses these lines and `fee_paise` is ignored. Same permission as `fee_paise`.
+    pub items: Option<Vec<InvoiceLineInput>>,
     /// The follow-up's reason, up to 300 characters; with a fee and no follow-up, the note printed
     /// on the draft bill.
     pub note: Option<String>,
@@ -417,6 +421,9 @@ impl CloseRequest {
                 .map(|text| parse_day("follow_up_on", text))
                 .transpose()?,
             fee_paise: self.fee_paise,
+            items: self
+                .items
+                .map(|items| items.into_iter().map(LineInput::from).collect()),
             note: self.note,
             ready_to_bill: matches!(self.queue_status, Some(CloseQueueStatus::ReadyToBill)),
         })
@@ -431,7 +438,7 @@ pub struct ClosedVisit {
     pub visit: Visit,
     /// The follow-up planned, when `follow_up_on` was given.
     pub follow_up: Option<Recall>,
-    /// The draft bill started, when `fee_paise` was given.
+    /// The draft bill started, when `fee_paise` or `items` was given.
     pub invoice: Option<Invoice>,
 }
 
@@ -507,6 +514,9 @@ pub struct FinishRequest {
     /// What the visit costs, in paise (more than 0): starts a draft bill linked to the visit.
     /// Needs only `clinical.write`; the bill stays a draft for the desk.
     pub fee_paise: Option<i64>,
+    /// The draft bill's lines, itemised (as on `POST /invoices`). When given and not empty, the
+    /// draft bill uses these lines and `fee_paise` is ignored. Same permission as `fee_paise`.
+    pub items: Option<Vec<InvoiceLineInput>>,
     /// The follow-up's reason, up to 300 characters; with a fee and no follow-up, the note printed
     /// on the draft bill.
     pub note: Option<String>,
@@ -532,7 +542,7 @@ pub struct FinishedVisit {
     pub share: Option<ShareLink>,
     /// The follow-up planned, when `follow_up_on` was given.
     pub follow_up: Option<Recall>,
-    /// The draft bill started, when `fee_paise` was given.
+    /// The draft bill started, when `fee_paise` or `items` was given.
     pub invoice: Option<Invoice>,
 }
 
@@ -583,6 +593,7 @@ pub(crate) async fn finish(
     let wrap_up = CloseRequest {
         follow_up_on: body.follow_up_on,
         fee_paise: body.fee_paise,
+        items: body.items,
         note: body.note,
         queue_status: body.queue_status,
     }

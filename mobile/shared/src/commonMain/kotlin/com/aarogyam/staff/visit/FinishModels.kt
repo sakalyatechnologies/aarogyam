@@ -87,8 +87,10 @@ sealed interface FinishPhase {
 
 data class FinishState(
     val followUp: FollowUpChoice = FollowUpChoice.NotNeeded,
-    /** The fee in paise; prefilled from the visit's priced procedures, editable; null for none. */
+    /** The fee in paise; prefilled from [bill], editable; null for none. */
     val feePaise: Long? = null,
+    /** The visit's bill as the portal starts it: Consultation, then each treatment done or in progress this visit. */
+    val bill: List<BillLine> = emptyList(),
     val hasRxDraft: Boolean = false,
     /** Whether the draft is issued with the visit: on by default when a draft exists. */
     val issueRx: Boolean = false,

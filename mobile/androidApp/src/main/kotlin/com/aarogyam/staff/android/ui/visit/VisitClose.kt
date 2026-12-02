@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.aarogyam.staff.android.R
+import com.aarogyam.staff.visit.BillLine
 import com.sakalya.mobile.design.Spacing
 import com.sakalya.mobile.designcompose.SkButton
 import com.sakalya.mobile.designcompose.SkButtonVariant
@@ -49,6 +50,9 @@ internal class CloseForm {
     var followUpDate: LocalDate by mutableStateOf(LocalDate.now().plusDays(DEFAULT_FOLLOW_UP_DAYS))
     var feeText by mutableStateOf("")
 
+    /** The fee was typed; until then it follows the visit's bill. */
+    var feeTouched by mutableStateOf(false)
+
     private companion object {
         const val DEFAULT_FOLLOW_UP_DAYS = 7L
     }
@@ -62,6 +66,7 @@ internal fun VisitCloseArea(
     confirm: Boolean,
     canBill: Boolean,
     canFollowUp: Boolean,
+    bill: List<BillLine>,
     closing: Boolean,
     error: String?,
     onClose: () -> Unit,
@@ -101,11 +106,15 @@ internal fun VisitCloseArea(
                 if (canBill) {
                     SkTextField(
                         form.feeText,
-                        { form.feeText = it },
+                        {
+                            form.feeText = it
+                            form.feeTouched = true
+                        },
                         stringResource(R.string.vv_v9v_close_fee),
                         placeholder = stringResource(R.string.vv_v9v_close_fee_hint),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
+                    WrapUpBill(bill)
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.aarogyam.staff.outbox
 
+import com.aarogyam.staff.api.model.InvoiceLineInput
 import com.aarogyam.staff.api.model.NewNote
 import com.aarogyam.staff.api.model.NewProcedure
 import com.aarogyam.staff.api.model.NoteContent
@@ -93,10 +94,11 @@ class WriteQueue(
         followUpOn: String?,
         reason: String?,
         feePaise: Long?,
+        items: List<InvoiceLineInput> = emptyList(),
     ): Queued =
         save(
             OutboxKind.VisitClose,
-            CloseJob(clinicSlug, visitId, patientId, followUpOn, reason, feePaise),
+            CloseJob(clinicSlug, visitId, patientId, followUpOn, reason, feePaise, items),
             null,
             visitKey(visitId),
         )
@@ -173,6 +175,8 @@ internal data class CloseJob(
     val followUpOn: String? = null,
     val reason: String? = null,
     val feePaise: Long? = null,
+    /** The draft bill's lines; a server without `items` uses [feePaise]. */
+    val items: List<InvoiceLineInput> = emptyList(),
 )
 
 @Serializable

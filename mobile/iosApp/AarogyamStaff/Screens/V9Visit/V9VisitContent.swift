@@ -27,6 +27,8 @@ struct V9VisitContent: View {
     @State private var followUpOn = false
     @State private var followUpDate = Calendar.current.date(byAdding: .day, value: 7, to: .now) ?? .now
     @State private var feeText = ""
+    /// The fee the visit's bill gave; while the field still shows it, the fee follows the bill.
+    @State private var billFeeText = ""
     @State private var snapshot = V9Snapshot()
     @State private var connectivity = V9Connectivity()
     #if DEBUG && AARO_ENV_Local
@@ -58,7 +60,7 @@ struct V9VisitContent: View {
                             V9CloseArea(
                                 confirm: $confirmClose, followUpOn: $followUpOn, followUpDate: $followUpDate, feeText: $feeText,
                                 canBill: clinic.permissions.contains("billing.write"), canFollowUp: clinic.permissions.contains("patients.write"),
-                                closing: closing || view.closing, error: closeError ?? view.error?.message,
+                                bill: view.bill, closing: closing || view.closing, error: closeError ?? view.error?.message,
                                 onClose: requestClose, onCloseAnyway: performClose, onSignNow: signNow
                             )
                             .id("close")
@@ -71,6 +73,12 @@ struct V9VisitContent: View {
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: confirmClose) { _, on in
                 if on { withAnimation { scroller.scrollTo("close", anchor: .center) } }
+            }
+            .task(id: "\(staged.count)-\(view.unsent)") { if clinic.permissions.contains("billing.write") { holder.loadBill() } }
+            .onChange(of: view.bill) { _, lines in
+                let text = DoctorV10Format.feeText(paise: lines.reduce(0) { $0 + ($1.pricePaise?.int64Value ?? 0) })
+                if feeText == billFeeText { feeText = text }
+                billFeeText = text
             }
             #if DEBUG && AARO_ENV_Local
             .task { await devSteps(scroller) }
@@ -143,7 +151,8 @@ struct V9VisitContent: View {
             }
             holder.closeWith(
                 followUpOn: followUpOn && clinic.permissions.contains("patients.write") ? Self.isoDay(followUpDate) : nil, reason: nil,
-                feePaise: clinic.permissions.contains("billing.write") ? V9Close.paise(fromRupees: feeText).map { KotlinLong(value: $0) } : nil
+                feePaise: clinic.permissions.contains("billing.write") ? V9Close.paise(fromRupees: feeText).map { KotlinLong(value: $0) } : nil,
+                feeFromBill: clinic.permissions.contains("billing.write") && feeText == billFeeText
             )
             closing = false
         }

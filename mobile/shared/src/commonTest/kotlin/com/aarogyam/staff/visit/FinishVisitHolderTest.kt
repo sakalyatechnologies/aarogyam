@@ -155,6 +155,59 @@ class FinishVisitHolderTest {
         }
 
     @Test
+    fun each_tooth_treated_this_visit_is_a_bill_line_and_the_finish_sends_them() =
+        runTest {
+            val backend = FakeBackend()
+            val entry = { tooth: Int ->
+                """{"id":"e$tooth","tooth":$tooth,"finding":"filled","status":"current","in_progress":false,"canals":[],
+                "effective_at":"2026-10-12T04:30:00Z","visit_id":"v1",
+                "procedure":{"id":"filling","kind":"procedure","label":"Filling","own":false,"retired":false}}"""
+            }
+            val withChart = detail().replace("\"chart_entries\":[]", "\"chart_entries\":[${entry(36)},${entry(46)}]")
+            backend.on(visitRoute, { json(withChart) })
+            backend.on(
+                "$SUNRISE/api/v1/price-items",
+                {
+                    json(
+                        """{"items":[{"id":"c","name":"Consultation","price_paise":50000,"active":true,"gst_rate":0,
+                        "taxable":false,"category":"consultation"},{"id":"f","name":"Filling","price_paise":150000,
+                        "active":true,"gst_rate":0,"taxable":false}]}""",
+                    )
+                },
+            )
+            backend.on(finishRoute, { json("$finished}") })
+            val clinic =
+                openClinic(backend, testGraph(backend, backgroundScope), this, listOf("clinical.write", "billing.read"))
+            val holder = FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
+            assertEquals(350000L, holder.state.first { it.feePaise != null }.feePaise)
+            assertEquals(
+                listOf(null, 36, 46),
+                holder.state.value.bill
+                    .map { it.tooth },
+            )
+            holder.attach(sources(draft = null))
+            holder.finish(collectNow = true)
+            holder.done()
+            val body = backend.finishBody().text()
+            assertTrue(""""description":"Filling (36)"""" in body, body)
+            assertTrue(""""description":"Filling (46)"""" in body, body)
+            assertTrue(""""price_item_id":"c"""" in body, body)
+            assertTrue(""""fee_paise":350000""" in body, body)
+        }
+
+    @Test
+    fun a_typed_fee_goes_as_one_visit_fee_line() {
+        val lines =
+            listOf(
+                BillLine("Consultation", pricePaise = 50000, kind = BillKind.Consultation),
+                BillLine("Filling", 36, 150000),
+            )
+        assertEquals(2, VisitBill.items(lines, 200000).size)
+        assertEquals(listOf(VisitBill.VISIT_FEE), VisitBill.items(lines, 180000).map { it.description })
+        assertEquals(emptyList(), VisitBill.items(lines, null))
+    }
+
+    @Test
     fun the_note_is_saved_then_the_rx_then_the_finish_and_rx_is_on_by_default() =
         runTest {
             val backend = FakeBackend()

@@ -102,6 +102,8 @@ internal fun WrapUpSheet(
             rx.saveDraftNow()
         }
         finish.attach(sources)
+        // Treatments still staged on the visit screen are saved now, so the bill counts them.
+        if (saveStaged()) finish.refreshBill()
     }
     var feeText by remember { mutableStateOf("") }
     var feeTouched by remember { mutableStateOf(false) }
@@ -169,6 +171,7 @@ internal fun WrapUpSheet(
                         placeholder = stringResource(R.string.vv_dv10_wrap_fee_hint),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
+                    WrapUpBill(state.bill)
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

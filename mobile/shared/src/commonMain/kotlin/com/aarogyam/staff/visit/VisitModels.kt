@@ -3,6 +3,7 @@ package com.aarogyam.staff.visit
 import com.aarogyam.staff.ScreenError
 import com.aarogyam.staff.api.model.CloseQueueStatus
 import com.aarogyam.staff.api.model.FinishRequest
+import com.aarogyam.staff.api.model.InvoiceLineInput
 import com.aarogyam.staff.device.DictationLanguage
 import kotlin.time.Instant
 
@@ -23,6 +24,8 @@ data class VisitView(
     val closed: Boolean = false,
     /** The fee typed at close, in paise, (sent with the close). */
     val pendingFeePaise: Long? = null,
+    /** The visit's bill, read by [VisitStateHolder.loadBill] when the close form opens; its total prefills the fee. */
+    val bill: List<BillLine> = emptyList(),
     val error: ScreenError? = null,
     /** The note is saved on this phone and not yet on the server ("Saved, will send"). */
     val noteSync: Boolean = false,
@@ -55,10 +58,12 @@ internal fun finishBody(
     followUpOn: String?,
     note: String?,
     feePaise: Long?,
+    items: List<InvoiceLineInput> = emptyList(),
 ): FinishRequest =
     FinishRequest(
         followUpOn = followUpOn,
         note = note?.takeIf { followUpOn != null || feePaise != null },
         feePaise = feePaise,
+        items = items.ifEmpty { null },
         queueStatus = CloseQueueStatus.READY_TO_BILL,
     )

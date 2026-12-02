@@ -169,6 +169,11 @@
     <string name="vv_dv10_wrap_bill_later">नंतर बिल करा</string>
     <string name="vv_dv10_wrap_fee">फी (₹)</string>
     <string name="vv_dv10_wrap_fee_hint">शुल्क (ऐच्छिक)</string>
+    <string name="vv_dv10_wrap_bill">बिल</string>
+    <string name="vv_dv10_wrap_bill_noprice">किंमत नाही</string>
+    <string name="vv_dv10_wrap_bill_balance">%1$s उर्वरित</string>
+    <string name="vv_dv10_wrap_bill_tooth">%1$s · दात %2$d</string>
+    <string name="vv_dv10_wrap_bill_before">मागील भेटींमध्ये %1$s बिल झाले</string>
     <string name="vv_dv10_wrap_finishing">भेट बंद होत आहे</string>
     <string name="vv_dv10_wrap_followup">पाठपुरावा</string>
     <string name="vv_dv10_wrap_offline">कनेक्शन नाही. प्रिस्क्रिप्शन देण्यासाठी जोडा.</string>

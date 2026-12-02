@@ -5,7 +5,6 @@ import com.aarogyam.staff.api.model.FinishPrescription
 import com.aarogyam.staff.api.model.FinishRequest
 import com.aarogyam.staff.api.model.FinishedVisit
 import com.aarogyam.staff.api.model.ShareRequest
-import com.aarogyam.staff.api.priceItems
 import com.aarogyam.staff.api.visit
 import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.outbox.Queued
@@ -39,7 +38,7 @@ internal class FinishVisitStateHolder(
     private var overrideAsked = false
 
     init {
-        scope.launch { prefillFee() }
+        scope.launch { loadBill() }
     }
 
     override fun attach(sources: FinishSources) {
@@ -52,6 +51,10 @@ internal class FinishVisitStateHolder(
     override fun setFee(paise: Long?) {
         feeEdited = true
         edit { it.copy(feePaise = paise?.takeIf { p -> p > 0 }) }
+    }
+
+    override fun refreshBill() {
+        scope.launch { loadBill() }
     }
 
     override fun setIssueRx(on: Boolean) {
@@ -121,12 +124,15 @@ internal class FinishVisitStateHolder(
                 }
             }
         }
-        // 2. One finish, `ready_to_bill` for both buttons.
+        // 2. The bill again, now the treatments staged on the visit screen are saved, then one finish, `ready_to_bill`.
+        if (!feeEdited && writes?.online != false) loadBill()
+        val bill = mutableState.value
         val followUpOn = s.followUp.days?.let { today().plus(it, DateTimeUnit.DAY).toString() }
         val body =
             FinishRequest(
                 followUpOn = followUpOn,
-                feePaise = s.feePaise,
+                feePaise = bill.feePaise,
+                items = VisitBill.items(bill.bill, bill.feePaise).ifEmpty { null },
                 prescription =
                     issueId?.let {
                         FinishPrescription(
@@ -138,7 +144,7 @@ internal class FinishVisitStateHolder(
                     },
                 queueStatus = CloseQueueStatus.READY_TO_BILL,
             )
-        if (issueId == null && writes != null && !writes.online) return queue(s, src, followUpOn)
+        if (issueId == null && writes != null && !writes.online) return queue(bill, src, followUpOn)
         when (val answer = clinic.api.finishWithAlerts(visitId, body)) {
             is Outcome.Success -> {
                 log.info("finish.done") { id("visit", visitId) }
@@ -165,7 +171,7 @@ internal class FinishVisitStateHolder(
                     }
 
                     error.shouldQueue() && src != null -> {
-                        queue(s, src, followUpOn)
+                        queue(bill, src, followUpOn)
                     }
 
                     error.status == FORBIDDEN -> {
@@ -188,7 +194,17 @@ internal class FinishVisitStateHolder(
         followUpOn: String?,
     ) {
         val writes = src?.writes ?: return update { it.copy(phase = FinishPhase.NeedsConnection) }
-        when (writes.close(clinic.slug, visitId, src.patientId, followUpOn, null, s.feePaise)) {
+        when (
+            writes.close(
+                clinic.slug,
+                visitId,
+                src.patientId,
+                followUpOn,
+                null,
+                s.feePaise,
+                VisitBill.items(s.bill, s.feePaise),
+            )
+        ) {
             is Queued.Saved -> {
                 update { it.copy(outcome = FinishOutcome.SentToDesk, phase = FinishPhase.Queued) }
                 src.onFinished()
@@ -230,34 +246,17 @@ internal class FinishVisitStateHolder(
     ) = update { it.copy(phase = FinishPhase.Failed(reason, message)) }
 
     /**
-     * The fee from the visit's procedures: each one's own price, else the clinic's active price list
-     * entry with the same name or short code (read only with billing.read), so nothing is typed by hand.
+     * The visit's bill, as the portal starts it ([VisitBill]); the fee is its total unless the doctor typed one. Only the
+     * lines with a price count, so a treatment the price list doesn't know adds nothing until someone prices it.
      */
-    private suspend fun prefillFee() {
-        val answer = clinic.api.visit(visitId)
-        if (answer !is Outcome.Success || feeEdited) return
-        val billed = answer.value.procedures.filter { it.errorReason == null && it.status !in UNBILLED }
-        val prices =
-            if (billed.any { it.pricePaise == null } && BILLING_READ in clinic.permissions) {
-                (clinic.api.priceItems() as? Outcome.Success)
-                    ?.value
-                    ?.items
-                    .orEmpty()
-                    .filter { it.active }
-                    .flatMap { item -> listOfNotNull(item.name, item.code).map { key(it) to item.pricePaise } }
-                    .toMap()
-            } else {
-                emptyMap()
-            }
-        val total =
-            billed.sumOf { procedure ->
-                procedure.pricePaise ?: prices[key(procedure.name)] ?: procedure.code?.let { prices[key(it.code)] }
-                    ?: 0L
-            }
-        if (total > 0) update { if (feeEdited) it else it.copy(feePaise = total) }
+    private suspend fun loadBill() {
+        val lines = clinic.visitBill(visitId) ?: return
+        val total = VisitBill.total(lines)
+        update {
+            val fee = if (feeEdited) it.feePaise else total.takeIf { t -> t > 0 } ?: it.feePaise
+            it.copy(bill = lines, feePaise = fee)
+        }
     }
-
-    private fun key(text: String) = text.trim().lowercase()
 
     private fun syncDraft() {
         val has = sources?.rxDraftId?.invoke() != null
@@ -279,10 +278,8 @@ internal class FinishVisitStateHolder(
     private companion object {
         const val ALLERGY = "allergy_alerts"
         const val VISIT_CLOSED = "visit_closed"
-        const val BILLING_READ = "billing.read"
         const val FORBIDDEN = 403
         const val MAX_REASON = 300
-        val UNBILLED = setOf("cancelled", "canceled", "error", "entered_in_error")
         const val VISIT_CLOSED_TEXT =
             "This visit is already closed (it may have been finished on another screen). Reload the patient to see the final record."
     }

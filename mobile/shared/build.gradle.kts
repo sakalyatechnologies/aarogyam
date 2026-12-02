@@ -117,6 +117,7 @@ val apiModels =
         "InvoiceList",
         "Invoice",
         "InvoiceLine",
+        "InvoiceLineInput",
         "InvoicePromo",
         "VisitOffers",
         "IssuedCode",

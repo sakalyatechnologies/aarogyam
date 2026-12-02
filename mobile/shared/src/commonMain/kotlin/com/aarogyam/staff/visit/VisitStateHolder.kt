@@ -198,15 +198,26 @@ class VisitStateHolder(
     /** Saves any unsaved note, then closes the visit. */
     fun close() = closeWith(null, null, null)
 
+    /** Reads the visit's bill ([VisitBill]) into [VisitView.bill], for the close form's fee. */
+    fun loadBill() {
+        val view = open() ?: return
+        scope.launch {
+            val lines = clinic.visitBill(view.visitId) ?: return@launch
+            update { it.copy(bill = lines) }
+        }
+    }
+
     /**
      * Saves any unsaved note, then closes the visit; the one request also plans the follow-up on
      * [followUpOn] (`YYYY-MM-DD`, with [reason]) and starts the draft bill from [feePaise]. If the
-     * server refuses any part (a past date, no permission) nothing happens and the visit stays open.
+     * server refuses any part (a past date, no permission) nothing happens and the visit stays open. With [feeFromBill]
+     * the fee is the bill's total read again at close, so treatments saved just before count too.
      */
     fun closeWith(
         followUpOn: String?,
         reason: String?,
         feePaise: Long?,
+        feeFromBill: Boolean = false,
     ) {
         val view = open() ?: return
         if (view.closing || view.closed) return
@@ -216,10 +227,20 @@ class VisitStateHolder(
             if (!view.closed) {
                 if (view.save == NoteSave.Unsaved && !save()) return@launch update { it.copy(closing = false) }
                 if (mustQueue(view.visitId)) return@launch queueClose(view, followUpOn, reason, feePaise)
-                // The server plans the follow-up and starts the draft bill with the close (BE5).
-                val answer = clinic.api.finishVisit(view.visitId, finishBody(followUpOn, reason, feePaise))
+                // The server plans the follow-up and starts the draft bill with the close (BE5), line by line.
+                val lines =
+                    if (feePaise != null ||
+                        feeFromBill
+                    ) {
+                        clinic.visitBill(view.visitId) ?: view.bill
+                    } else {
+                        view.bill
+                    }
+                val fee = if (feeFromBill) VisitBill.total(lines).takeIf { it > 0 } ?: feePaise else feePaise
+                val items = VisitBill.items(lines, fee)
+                val answer = clinic.api.finishVisit(view.visitId, finishBody(followUpOn, reason, fee, items))
                 if (answer is Outcome.Failure && writes != null && answer.error.shouldQueue()) {
-                    return@launch queueClose(view, followUpOn, reason, feePaise)
+                    return@launch queueClose(view.copy(bill = lines), followUpOn, reason, fee)
                 }
                 if (answer is Outcome.Failure) {
                     failed("visit.close_failed", answer.error)
@@ -396,7 +417,8 @@ class VisitStateHolder(
         feePaise: Long?,
     ) {
         val w = writes ?: return
-        when (val queued = w.close(clinic.slug, view.visitId, patientId, followUpOn, reason, feePaise)) {
+        val items = VisitBill.items(view.bill, feePaise)
+        when (val queued = w.close(clinic.slug, view.visitId, patientId, followUpOn, reason, feePaise, items)) {
             is Queued.Saved -> {
                 closeEntryId = queued.id
                 update { it.copy(closing = false, closed = true) }

@@ -161,7 +161,11 @@ internal class VisitWriteSender(
     private suspend fun close(entry: OutboxEntry): SendResult {
         val job = queueJson.decodeFromString<CloseJob>(entry.payload)
         val clinic = opened(job.clinicSlug) ?: return SendResult.Retry("clinic_not_open")
-        val closed = clinic.api.finishVisit(job.visitId, finishBody(job.followUpOn, job.reason, job.feePaise))
+        val closed =
+            clinic.api.finishVisit(
+                job.visitId,
+                finishBody(job.followUpOn, job.reason, job.feePaise, job.items),
+            )
         // Closed already: an earlier attempt got through and its answer was lost.
         if (closed is Outcome.Failure && !(entry.attempts > 0 && closed.error.status == CONFLICT)) {
             return fail("write.close_failed", closed)

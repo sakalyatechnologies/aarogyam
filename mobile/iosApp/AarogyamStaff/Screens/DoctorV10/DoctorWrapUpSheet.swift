@@ -118,6 +118,8 @@ private struct WrapUpBody: View {
             box = made
             finish.attach(sources: made.sources)
             made.prepare { finish.attach(sources: made.sources) }
+            // Treatments still staged on the visit screen are saved now, so the bill counts them.
+            Task { if await saveStaged() { finish.refreshBill() } }
         }
         .onDisappear { screen.close() }
         .onChange(of: state.feePaise) { _, paise in
@@ -152,9 +154,12 @@ private struct WrapUpBody: View {
                 .background(r.surface2.color, in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityLabel(dv10("dv10.wrap.fee"))
                 .onChange(of: feeText) { _, text in
+                    // The prefill sets the text too; only typing makes it the doctor's fee.
+                    guard text != DoctorV10Format.feeText(paise: state.feePaise?.int64Value) else { return }
                     feeTouched = true
                     finish.setFee(paise: DoctorV10Format.feePaise(text: text).map { KotlinLong(value: $0) })
                 }
+            WrapUpBillView(lines: state.bill)
             Toggle(isOn: Binding(get: { state.issueRx }, set: { finish.setIssueRx(on: $0) })) {
                 Text(state.hasRxDraft ? dv10("dv10.wrap.rx") : dv10("dv10.wrap.rx.none")).v7Text(16, .bold)
             }
@@ -227,7 +232,9 @@ private struct WrapUpBody: View {
             Text(text).v7Text(18, .heavy).foregroundStyle(r.onSurface.color).multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isStaticText)
             if summary.outcome == .collected, summary.invoiceId != nil {
-                SkPillButton(dv10("dv10.done.pay"), variant: .tonal, wide: true) { pay = DeskPayTarget(patientId: patientId, name: patientName) }
+                SkPillButton(dv10("dv10.done.pay"), variant: .tonal, wide: true) {
+                    pay = DeskPayTarget(patientId: patientId, name: patientName, invoiceId: summary.invoiceId)
+                }
             }
             DoctorWhatsAppSummary(graph: graph, clinic: clinic, visitId: visitId)
             SkPillButton(dv10("dv10.done.button"), variant: .fill, wide: true, action: onClose)

@@ -1,5 +1,6 @@
 package com.aarogyam.staff.api
 
+import com.aarogyam.staff.api.model.AddMembers
 import com.aarogyam.staff.api.model.Badges
 import com.aarogyam.staff.api.model.ChatMessage
 import com.aarogyam.staff.api.model.ChatMessageList
@@ -9,6 +10,7 @@ import com.aarogyam.staff.api.model.CreatedInvitation
 import com.aarogyam.staff.api.model.InboxList
 import com.aarogyam.staff.api.model.ItemList
 import com.aarogyam.staff.api.model.MarkedRead
+import com.aarogyam.staff.api.model.MuteBody
 import com.aarogyam.staff.api.model.NewChatMessageBody
 import com.aarogyam.staff.api.model.NewConversationBody
 import com.aarogyam.staff.api.model.NewInvitation
@@ -133,3 +135,54 @@ suspend fun ClinicApi.readAllNotifications(): Outcome<MarkedRead, ApiError> =
 
 /** `GET /api/v1/inbox` (`listInbox`): booking reminders and escalations. */
 suspend fun ClinicApi.inbox(): Outcome<InboxList, ApiError> = client.call { url("api/v1/inbox") }
+
+/** `DELETE /api/v1/conversations/{id}/messages/{message_id}` (`deleteChatMessage`): one of the caller's own messages. */
+suspend fun ClinicApi.deleteChatMessage(
+    conversationId: String,
+    messageId: String,
+): Outcome<Unit, ApiError> =
+    client.call {
+        method = HttpMethod.Delete
+        url("api/v1/conversations/${conversationId.encodeURLPathPart()}/messages/${messageId.encodeURLPathPart()}")
+    }
+
+/** `PUT /api/v1/conversations/{id}/mute` (`muteConversation`): for the caller only; muted unread stays off the badge. */
+suspend fun ClinicApi.muteConversation(
+    conversationId: String,
+    muted: Boolean,
+): Outcome<Unit, ApiError> =
+    client.call {
+        method = HttpMethod.Put
+        url("api/v1/conversations/${conversationId.encodeURLPathPart()}/mute")
+        contentType(ContentType.Application.Json)
+        setBody(MuteBody(muted = muted))
+    }
+
+/** `POST /api/v1/conversations/{id}/leave` (`leaveConversation`): the group disappears for the caller. */
+suspend fun ClinicApi.leaveConversation(conversationId: String): Outcome<Unit, ApiError> =
+    client.call {
+        method = HttpMethod.Post
+        url("api/v1/conversations/${conversationId.encodeURLPathPart()}/leave")
+    }
+
+/** `POST /api/v1/conversations/{id}/members` (`addConversationMembers`): a group the caller administers. */
+suspend fun ClinicApi.addConversationMembers(
+    conversationId: String,
+    membershipIds: List<String>,
+): Outcome<Unit, ApiError> =
+    client.call {
+        method = HttpMethod.Post
+        url("api/v1/conversations/${conversationId.encodeURLPathPart()}/members")
+        contentType(ContentType.Application.Json)
+        setBody(AddMembers(membershipIds = membershipIds))
+    }
+
+/** `DELETE /api/v1/conversations/{id}/members/{membership_id}` (`removeConversationMember`): a group admin only. */
+suspend fun ClinicApi.removeConversationMember(
+    conversationId: String,
+    membershipId: String,
+): Outcome<Unit, ApiError> =
+    client.call {
+        method = HttpMethod.Delete
+        url("api/v1/conversations/${conversationId.encodeURLPathPart()}/members/${membershipId.encodeURLPathPart()}")
+    }

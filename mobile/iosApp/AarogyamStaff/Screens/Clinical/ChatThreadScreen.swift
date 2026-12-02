@@ -9,6 +9,9 @@ struct ChatThreadPage: View {
     let state: ThreadState
     /// The title the list showed, until the conversation loads (or after a rename, the new one).
     let title: String
+    let makeSettings: (ScreenScope) -> ChatSettingsStateHolder
+    @State private var deleting: String?
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.skTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -35,7 +38,13 @@ struct ChatThreadPage: View {
                                 onOpen: { holder.openAttachment(attachmentId: $0) },
                                 onThumb: { holder.requestThumb(attachmentId: $0) },
                                 onThumbFailed: { holder.thumbFailed(attachmentId: $0) }
-                            ).id(message.clientId)
+                            )
+                            .contextMenu {
+                                if message.mine && !message.deleted && !message.pending && !message.failed {
+                                    Button(role: .destructive) { deleting = message.id } label: { Label(c11("c12.delete"), systemImage: "trash") }
+                                }
+                            }
+                            .id(message.clientId)
                         }
                     }
                     .padding(.horizontal, SkSpacing.l).padding(.vertical, SkSpacing.m)
@@ -50,7 +59,13 @@ struct ChatThreadPage: View {
         .background(r.background.color)
         .navigationTitle(state.title ?? title)
         .navigationBarTitleDisplayMode(.inline)
-        .modifier(ChatGroupEdit(holder: holder, state: state))
+        .modifier(ChatGroupEdit(holder: holder, state: state, makeSettings: makeSettings, onLeft: { dismiss() }))
+        .confirmationDialog(c11("c12.delete"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button(c11("c12.delete"), role: .destructive) { if let id = deleting { holder.delete(messageId: id) }; deleting = nil }
+            Button(c11("c11.group.cancel"), role: .cancel) { deleting = nil }
+        } message: {
+            Text(c11("c12.delete_confirm"))
+        }
         .task(id: scenePhase) {
             // Polls only while the app is in front.
             guard scenePhase == .active else { return }

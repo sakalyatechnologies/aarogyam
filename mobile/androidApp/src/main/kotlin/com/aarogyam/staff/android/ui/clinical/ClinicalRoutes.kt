@@ -57,7 +57,12 @@ fun NavGraphBuilder.clinicalDestinations(
         val open = clinic() ?: return@composable
         val id = entry.arguments?.getString("id") ?: return@composable
         val title = entry.arguments?.getString("title").orEmpty()
-        ChatThreadScreen(rememberHolder { graph.chatThread(open, id, it) }, title, onBack = nav::popBackStack)
+        ChatThreadScreen(
+            rememberHolder { graph.chatThread(open, id, it) },
+            title,
+            settings = { graph.chatSettings(open, id, it) },
+            onBack = nav::popBackStack,
+        )
     }
     composable(ClinicalRoutes.LABS) {
         val open = clinic() ?: return@composable

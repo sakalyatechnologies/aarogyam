@@ -40,6 +40,7 @@ import com.aarogyam.staff.signin.SecondFactorStateHolder
 import com.aarogyam.staff.signin.SignInStateHolder
 import com.aarogyam.staff.team.BadgesStateHolder
 import com.aarogyam.staff.team.ChatListStateHolder
+import com.aarogyam.staff.team.ChatSettingsStateHolder
 import com.aarogyam.staff.team.ChatThreadStateHolder
 import com.aarogyam.staff.team.InboxStateHolder
 import com.aarogyam.staff.team.InviteStaffStateHolder
@@ -354,6 +355,12 @@ fun AppGraph.chatThread(
     conversationId: String,
     screen: ScreenScope,
 ): ChatThreadStateHolder = chatThread(clinic, conversationId, screen.scope)
+
+fun AppGraph.chatSettings(
+    clinic: ClinicContext,
+    conversationId: String,
+    screen: ScreenScope,
+): ChatSettingsStateHolder = chatSettings(clinic, conversationId, screen.scope)
 
 /** The team list, living as long as [screen]. */
 fun AppGraph.team(

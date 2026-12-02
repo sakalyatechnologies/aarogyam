@@ -85,6 +85,7 @@ import com.aarogyam.staff.tasks.MyTasksHolder
 import com.aarogyam.staff.tasks.createMyTasks
 import com.aarogyam.staff.team.BadgesStateHolder
 import com.aarogyam.staff.team.ChatListStateHolder
+import com.aarogyam.staff.team.ChatSettingsStateHolder
 import com.aarogyam.staff.team.ChatThreadStateHolder
 import com.aarogyam.staff.team.InboxStateHolder
 import com.aarogyam.staff.team.InviteStaffStateHolder
@@ -581,6 +582,12 @@ class AppGraph private constructor(
         conversationId: String,
         scope: CoroutineScope,
     ): ChatThreadStateHolder = ChatThreadStateHolder(clinic, conversationId, scope, logger("aarogyam.chat"))
+
+    fun chatSettings(
+        clinic: ClinicContext,
+        conversationId: String,
+        scope: CoroutineScope,
+    ): ChatSettingsStateHolder = ChatSettingsStateHolder(clinic, conversationId, scope, logger("aarogyam.chat"))
 
     fun team(
         clinic: ClinicContext,

@@ -30,13 +30,16 @@ import com.sakalya.mobile.designcompose.color
 
 private const val MAX_TITLE = 80
 
-/** The group's menu in the top bar (rename, archive or bring back), for a group admin or settings.manage. */
+/**
+ * The conversation's menu in the top bar: Chat settings (mute, members, leave) for everyone, and for a
+ * group admin or settings.manage also rename, archive or bring back.
+ */
 @Composable
 internal fun ChatGroupMenu(
     holder: ChatThreadStateHolder,
     state: ThreadState,
+    onSettings: () -> Unit,
 ) {
-    if (!state.canEdit) return
     var open by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     Box {
@@ -47,23 +50,31 @@ internal fun ChatGroupMenu(
             description = stringResource(R.string.cn_c11_group_menu),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.cn_c11_group_rename)) }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.cn_c12_settings)) }, onClick = {
                 open = false
-                renaming = true
+                onSettings()
             })
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            if (state.archived) R.string.cn_c11_group_unarchive else R.string.cn_c11_group_archive,
-                        ),
-                    )
-                },
-                onClick = {
+            if (state.canEdit) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.cn_c11_group_rename)) }, onClick = {
                     open = false
-                    holder.setArchived(!state.archived)
-                },
-            )
+                    renaming = true
+                })
+            }
+            if (state.canEdit) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (state.archived) R.string.cn_c11_group_unarchive else R.string.cn_c11_group_archive,
+                            ),
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        holder.setArchived(!state.archived)
+                    },
+                )
+            }
         }
     }
     if (renaming) RenameDialog(state.title.orEmpty(), onDismiss = { renaming = false }, onSave = holder::rename)

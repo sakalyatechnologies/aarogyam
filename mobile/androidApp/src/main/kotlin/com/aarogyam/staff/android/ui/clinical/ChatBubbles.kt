@@ -3,6 +3,7 @@ package com.aarogyam.staff.android.ui.clinical
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,8 +47,11 @@ fun ChatBubble(
     onRetry: () -> Unit,
     onOpen: (String) -> Unit,
     onThumb: (String) -> Unit,
+    /** Long-press offers Delete; null for a message that can't be deleted (not mine, sending or deleted). */
+    onDelete: (() -> Unit)? = null,
 ) {
     val colors = SkTheme.colors
+    val deleteLabel = stringResource(R.string.cn_c12_delete)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.mine) Arrangement.End else Arrangement.Start) {
         Column(
             Modifier.fillMaxWidth(BUBBLE_WIDTH),
@@ -61,7 +65,19 @@ fun ChatBubble(
                 Text(author, style = SkTypography.caption, color = colors.textMuted.color)
             }
             Column(
-                Modifier.alpha(if (message.pending) 0.6f else 1f),
+                Modifier
+                    .alpha(if (message.pending) 0.6f else 1f)
+                    .then(
+                        if (onDelete == null) {
+                            Modifier
+                        } else {
+                            Modifier.combinedClickable(
+                                onClick = {},
+                                onLongClick = onDelete,
+                                onLongClickLabel = deleteLabel,
+                            )
+                        },
+                    ),
                 horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
             ) {
                 BubbleContent(message, thumbLink, onOpen, onThumb)

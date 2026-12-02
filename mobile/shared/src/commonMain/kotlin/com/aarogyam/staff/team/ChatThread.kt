@@ -3,6 +3,7 @@ package com.aarogyam.staff.team
 import com.aarogyam.staff.ScreenError
 import com.aarogyam.staff.api.chatAttachmentLink
 import com.aarogyam.staff.api.conversation
+import com.aarogyam.staff.api.deleteChatMessage
 import com.aarogyam.staff.api.editConversation
 import com.aarogyam.staff.api.markRead
 import com.aarogyam.staff.api.messages
@@ -375,6 +376,31 @@ class ChatThreadStateHolder(
                     code("error", answer.error.code.value)
                 }
                 mutableState.update { it.copy(loading = false, error = ScreenError.of(answer.error)) }
+            }
+        }
+    }
+
+    /** Deletes one of the caller's own sent messages; members then see it as deleted. */
+    fun delete(messageId: String) {
+        val message =
+            mutableState.value.messages.firstOrNull {
+                it.id == messageId && it.mine && !it.deleted &&
+                    !it.pending
+            }
+        if (message == null) return
+        scope.launch {
+            when (val answer = clinic.api.deleteChatMessage(conversationId, messageId)) {
+                is Outcome.Success -> {
+                    replace(message.copy(deleted = true, body = null, attachment = null))
+                }
+
+                is Outcome.Failure -> {
+                    log.warn("chat.delete_failed") {
+                        id("conversation", conversationId)
+                        code("error", answer.error.code.value)
+                    }
+                    mutableState.update { it.copy(error = ScreenError.of(answer.error)) }
+                }
             }
         }
     }

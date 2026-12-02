@@ -15,10 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +47,7 @@ import com.aarogyam.staff.android.ui.LoadingIndicator
 import com.aarogyam.staff.android.ui.StatusBarTone
 import com.aarogyam.staff.android.ui.message
 import com.aarogyam.staff.team.AttachmentLink
+import com.aarogyam.staff.team.ChatSettingsStateHolder
 import com.aarogyam.staff.team.ChatThreadStateHolder
 import com.aarogyam.staff.team.MessageView
 import com.sakalya.mobile.design.Spacing
@@ -50,6 +56,7 @@ import com.sakalya.mobile.designcompose.SkTheme
 import com.sakalya.mobile.designcompose.SkTopBar
 import com.sakalya.mobile.designcompose.SkTypography
 import com.sakalya.mobile.designcompose.color
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 
 private const val THREAD_POLL_MS = 4_000L
@@ -60,9 +67,12 @@ private const val FULL_EDGE = 2048
 fun ChatThreadScreen(
     holder: ChatThreadStateHolder,
     title: String,
+    settings: (CoroutineScope) -> ChatSettingsStateHolder,
     onBack: () -> Unit,
 ) {
     val state by holder.state.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val list = rememberLazyListState()
@@ -99,7 +109,7 @@ fun ChatThreadScreen(
         StatusBarTone.DarkHeader()
         SkTopBar(title = state.title ?: title, navigation = {
             BarAction(stringResource(R.string.back), SkTheme.colors.onBrandDark.color, onBack)
-        }, actions = { ChatGroupMenu(holder, state) })
+        }, actions = { ChatGroupMenu(holder, state) { showSettings = true } })
         state.pinned?.let { PinnedNotice(it) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val error = state.error
@@ -135,6 +145,10 @@ fun ChatThreadScreen(
                                 onRetry = { holder.retry(message.clientId) },
                                 onOpen = holder::openAttachment,
                                 onThumb = holder::requestThumb,
+                                onDelete =
+                                    { deleting = message.id }.takeIf {
+                                        message.mine && !message.deleted && !message.pending && !message.failed
+                                    },
                             )
                         }
                     }
@@ -145,6 +159,25 @@ fun ChatThreadScreen(
     }
     state.link?.takeIf { it.image }?.let { ImageViewer(it, holder::closeLink) }
     if (state.linkFailed) NoticeDialog(R.string.cn_c11_file_open_failed, holder::closeLink)
+    if (showSettings) ChatSettingsSheet(settings, onDismiss = { showSettings = false }, onLeft = onBack)
+    deleting?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.cn_c12_delete)) },
+            text = { Text(stringResource(R.string.cn_c12_delete_confirm)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleting = null
+                    holder.delete(id)
+                }) { Text(stringResource(R.string.cn_c12_delete)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { deleting = null },
+                ) { Text(stringResource(R.string.cn_c11_group_cancel)) }
+            },
+        )
+    }
 }
 
 /** The newest notice, above the messages. */

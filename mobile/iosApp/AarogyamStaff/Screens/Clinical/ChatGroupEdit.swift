@@ -2,34 +2,40 @@ import AarogyamShared
 import SakalyaUI
 import SwiftUI
 
-/// The group's menu (rename, archive or bring back) for a group admin or settings.manage, and its failure alert.
+/// The conversation's menu: Chat settings (mute, members, leave) for everyone, and for a group admin or
+/// settings.manage also rename, archive or bring back; with its failure alert.
 struct ChatGroupEdit: ViewModifier {
     let holder: ChatThreadStateHolder
     let state: ThreadState
+    let makeSettings: (ScreenScope) -> ChatSettingsStateHolder
+    let onLeft: () -> Void
+    @State private var settings = false
     @State private var renaming = false
     @State private var draft = ""
 
     func body(content: Content) -> some View {
         content
             .toolbar {
-                if state.canEdit {
-                    ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarTrailing) {
                         Menu {
-                            Button { draft = state.title ?? ""; renaming = true } label: {
-                                Label(c11("c11.group.rename"), systemImage: "pencil")
-                            }
-                            Button { holder.setArchived(on: !state.archived) } label: {
-                                Label(c11(state.archived ? "c11.group.unarchive" : "c11.group.archive"),
-                                      systemImage: state.archived ? "tray.and.arrow.up" : "archivebox")
+                            Button { settings = true } label: { Label(c11("c12.settings"), systemImage: "gearshape") }
+                            if state.canEdit {
+                                Button { draft = state.title ?? ""; renaming = true } label: {
+                                    Label(c11("c11.group.rename"), systemImage: "pencil")
+                                }
+                                Button { holder.setArchived(on: !state.archived) } label: {
+                                    Label(c11(state.archived ? "c11.group.unarchive" : "c11.group.archive"),
+                                          systemImage: state.archived ? "tray.and.arrow.up" : "archivebox")
+                                }
                             }
                         } label: {
                             Image(systemName: "ellipsis.circle")
                         }
                         .disabled(state.saving)
                         .accessibilityLabel(c11("c11.group.menu"))
-                    }
                 }
             }
+            .sheet(isPresented: $settings) { ChatSettingsSheet(make: makeSettings, onLeft: onLeft) }
             .alert(c11("c11.group.rename"), isPresented: $renaming) {
                 TextField(c11("c11.group.name"), text: $draft)
                 Button(c11("c11.group.save")) { holder.rename(title: draft) }

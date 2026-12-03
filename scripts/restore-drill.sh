@@ -169,7 +169,7 @@ else
   check "smoke: every patient belongs to an organization" "$([ "$ORPHANS" = 0 ] && echo 1 || echo 0)" "($ORPHANS orphans)"
   POLICIES="$(q "select count(*) from pg_policies where schemaname = 'aarogyam'")"
   RLS_OFF="$(q "select count(*) from pg_tables t join pg_class c on c.relname = t.tablename join pg_namespace n on n.oid = c.relnamespace and n.nspname = t.schemaname where t.schemaname = 'aarogyam' and not c.relrowsecurity")"
-  check "row-level security restored" "$([ "$POLICIES" -gt 0 ] && echo 1 || echo 0)" "($POLICIES policies, $RLS_OFF tables without RLS: compare with docs/database.md)"
+  check "row-level security restored" "$([ "$POLICIES" -gt 0 ] && [ "$RLS_OFF" = 0 ] && echo 1 || echo 0)" "($POLICIES policies, $RLS_OFF tables without RLS: compare with docs/database.md)"
   LEDGER="$(q "select count(*) from private._sqlx_migrations")"
   FILES="$(find db/migrations -name '*.sql' 2>/dev/null | wc -l | tr -d ' ')"
   check "migration ledger" "$([ "$LEDGER" -gt 0 ] && [ "$LEDGER" -le "$FILES" ] && echo 1 || echo 0)" "(dump has $LEDGER; this checkout has $FILES migration files)"
@@ -184,8 +184,10 @@ if [ -n "${BACKUP_BUCKET:-}" ]; then
     # Accounts restore data-only into Supabase's own tables; here, into a stub with the same names.
     AUTH_ROWS="$(pg_restore --data-only -f - "$WORK/auth.dump" | grep -c '^[0-9a-f]\{8\}-[0-9a-f]\{4\}-' || true)"
     check "auth accounts dump readable" "$([ "$AUTH_ROWS" -gt 0 ] && echo 1 || echo 0)" "($AUTH_ROWS rows in users and identities)"
-    LINKED="$(q "select count(*) from aarogyam.users")"
-    echo "  note: $LINKED product users link to accounts by auth_uid (docs/ops.md, Restoring for real)"
+    if [ "$RESTORE_OK" = 1 ]; then
+      LINKED="$(q "select count(*) from aarogyam.users")"
+      echo "  note: $LINKED product users link to accounts by auth_uid (docs/ops.md, Restoring for real)"
+    fi
   else
     check "auth accounts dump present" 0 "(no auth-*.dump under ${PREFIX}/)"
   fi

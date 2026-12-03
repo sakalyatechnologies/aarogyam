@@ -727,6 +727,23 @@ pub(crate) async fn lock_hold(
     Ok(live.map(|live| (code, live)))
 }
 
+/// Checks that a held treatment-targeted code still passes the visit check when a draft's
+/// `encounter_id` changes. Overridden holds and untargeted codes are untouched.
+pub(crate) async fn check_hold_visit(
+    tx: &mut ScopedTx,
+    code: &CodeRow,
+    hold: &RedemptionRow,
+    encounter_id: Option<Uuid>,
+) -> Result<(), AppError> {
+    if hold.status != "held" || hold.is_override || code.applies_to.is_none() {
+        return Ok(());
+    }
+    if !passes_visit_check(tx, encounter_id, code.applies_to.as_ref()).await? {
+        return Err(refused(Refusal::NotForThisVisit));
+    }
+    Ok(())
+}
+
 /// Who may redeem (§2.4); returns the bill's visit for the target check.
 async fn check_redeemer(
     tx: &mut ScopedTx,

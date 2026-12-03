@@ -703,7 +703,7 @@ async fn referral_codes_are_for_new_unlinked_patients_and_mint_one_reward() {
     let (status, body) = apply(&app, &assistant, &friend_bill, &referral).await;
     assert_eq!(
         (status, code(&body)),
-        (StatusCode::CONFLICT, "promo_needs_billing_write")
+        (StatusCode::FORBIDDEN, "promo_needs_billing_write")
     );
     // billing.write holds it; the friend's 10% is capped by the settings (₹2,000), not a role cap.
     let (status, held) = apply(&app, &owner, &friend_bill, &referral).await;
@@ -967,7 +967,7 @@ async fn a_targeted_offer_needs_the_visit_to_record_its_target() {
     .await;
     assert_eq!(
         (status, code(&body)),
-        (StatusCode::CONFLICT, "promo_needs_billing_write")
+        (StatusCode::FORBIDDEN, "promo_needs_billing_write")
     );
     let (status, held) = call(
         &app,
@@ -997,6 +997,25 @@ async fn a_targeted_offer_needs_the_visit_to_record_its_target() {
     let (status, held) = apply(&app, &owner, &bill, &offer).await;
     assert_eq!(status, StatusCode::OK, "{held}");
     assert!(held["promo"]["discount_paise"].as_i64().unwrap() > 0);
+    // Editing the draft's encounter_id to clear it or point at a visit without the targeted
+    // procedure must be refused while the non-override targeted promo is held.
+    let other_visit = closed_visit(&app, ALPHA, &owner, &priya).await;
+    for new_encounter in [json!(""), json!(other_visit)] {
+        let (status, body) = call(
+            &app,
+            ALPHA,
+            &owner,
+            Method::PATCH,
+            &format!("/api/v1/invoices/{bill_id}"),
+            Some(json!({ "encounter_id": new_encounter })),
+        )
+        .await;
+        assert_eq!(
+            (status, code(&body)),
+            (StatusCode::CONFLICT, "promo_not_for_this_visit"),
+            "{body}"
+        );
+    }
     call(&app, ALPHA, &owner, Method::DELETE, &path, None).await;
     // F3: corrected to a filling, the crown no longer counts.
     exec(&app, &format!(

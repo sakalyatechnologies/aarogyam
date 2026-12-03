@@ -204,7 +204,9 @@ impl Refusal {
     #[must_use]
     pub const fn status(self) -> RefusalStatus {
         match self {
-            Self::HoldElsewhere | Self::NotApplier => RefusalStatus::Forbidden,
+            Self::HoldElsewhere | Self::NotApplier | Self::NeedsBillingWrite => {
+                RefusalStatus::Forbidden
+            }
             Self::OverCap | Self::RebillDiscountIncludesOffer => RefusalStatus::BadRequest,
             _ => RefusalStatus::Conflict,
         }
@@ -1035,6 +1037,10 @@ mod tests {
         assert_eq!(
             collector_may_apply(true, Purpose::Referral, a, b, true),
             Ok(())
+        );
+        assert_eq!(
+            Refusal::NeedsBillingWrite.status(),
+            RefusalStatus::Forbidden
         );
     }
 

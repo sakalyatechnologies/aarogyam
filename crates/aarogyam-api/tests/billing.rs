@@ -724,6 +724,27 @@ async fn billing_follows_the_role() {
         )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    // An assistant with payments.collect (without billing.write) may not leave an unallocated
+    // advance by partially allocating a larger payment against a bill.
+    let owner = app.token(ALPHA_OWNER);
+    let pat = patient(&app, ALPHA, &owner).await;
+    let bill = issued_bill(&app, &owner, &pat).await;
+    let partial = json!({
+        "patient_id": pat,
+        "method": "cash",
+        "amount_paise": 100_000,
+        "allocations": [{ "invoice_id": bill["id"], "amount_paise": 100 }]
+    });
+    let (status, body) = pay(&app, &assistant, "key-collect-partial-01", partial).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let full = json!({
+        "patient_id": pat,
+        "method": "cash",
+        "amount_paise": 100_000,
+        "allocations": [{ "invoice_id": bill["id"], "amount_paise": 100_000 }]
+    });
+    let (status, body) = pay(&app, &assistant, "key-collect-full-01", full).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
     app.finish().await;
 }
 

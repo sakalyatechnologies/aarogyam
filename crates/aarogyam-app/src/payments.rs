@@ -195,7 +195,13 @@ struct Checked {
     reference: Option<String>,
 }
 
-fn check(input: &RecordPayment) -> Result<Checked, AppError> {
+fn check(input: &RecordPayment, collect_only: bool) -> Result<Checked, AppError> {
+    if collect_only && input.allocations.is_empty() {
+        return Err(AppError::invalid(
+            "allocations",
+            "name the bill this payment is for",
+        ));
+    }
     let key = check_key(&input.idempotency_key)?;
     let method = PaymentMethod::parse(&input.method).map_err(|e| AppError::invalid("method", e))?;
     if input.amount_paise <= 0 {
@@ -232,6 +238,12 @@ fn check(input: &RecordPayment) -> Result<Checked, AppError> {
             "add up to more than the payment",
         ));
     }
+    if collect_only && allocated != input.amount_paise {
+        return Err(AppError::invalid(
+            "allocations",
+            "must allocate the whole payment",
+        ));
+    }
     Ok(Checked {
         key,
         method,
@@ -263,18 +275,12 @@ pub async fn record(
     let collect_only = actor.require(Permission::BillingWrite).is_err();
     if collect_only {
         actor.require(Permission::PaymentsCollect)?;
-        if input.allocations.is_empty() {
-            return Err(AppError::invalid(
-                "allocations",
-                "name the bill this payment is for",
-            ));
-        }
     }
     let Checked {
         key,
         method,
         reference,
-    } = check(&input)?;
+    } = check(&input, collect_only)?;
     let hash = request_hash(&input, method, reference.as_deref());
     let attempt = async || {
         db.scoped(&scope(actor, request_id), async |tx| {
@@ -577,5 +583,56 @@ mod tests {
         let first = request_hash(&input, PaymentMethod::Upi, None);
         assert_eq!(first, request_hash(&reordered, PaymentMethod::Upi, None));
         assert_ne!(first, request_hash(&input, PaymentMethod::Cash, None));
+    }
+
+    #[test]
+    fn collect_only_requires_full_allocation_to_prevent_unallocated_advances() {
+        let invoice = InvoiceId::new_v7();
+        let base = RecordPayment {
+            idempotency_key: "k".repeat(12),
+            patient_id: PatientId::new_v7(),
+            method: "cash".into(),
+            amount_paise: 100_000,
+            reference: None,
+            allocations: vec![(invoice, 100)],
+            attachment_id: None,
+        };
+        // Partial allocation by a payments.collect-only caller must be rejected.
+        let err = check(&base, true).err();
+        assert!(
+            matches!(
+                err,
+                Some(AppError::Invalid {
+                    field: "allocations",
+                    ..
+                })
+            ),
+            "expected invalid allocations error, got {err:?}"
+        );
+        // Empty allocations by a payments.collect-only caller must be rejected.
+        let unallocated = RecordPayment {
+            allocations: Vec::new(),
+            ..base.clone()
+        };
+        let err = check(&unallocated, true).err();
+        assert!(
+            matches!(
+                err,
+                Some(AppError::Invalid {
+                    field: "allocations",
+                    ..
+                })
+            ),
+            "expected invalid allocations error, got {err:?}"
+        );
+        // Full allocation by a payments.collect-only caller is accepted.
+        let full = RecordPayment {
+            allocations: vec![(invoice, 100_000)],
+            ..base.clone()
+        };
+        assert!(check(&full, true).is_ok());
+        // billing.write callers may still record partial allocations / advances.
+        assert!(check(&base, false).is_ok());
+        assert!(check(&unallocated, false).is_ok());
     }
 }

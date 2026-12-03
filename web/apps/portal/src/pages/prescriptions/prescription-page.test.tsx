@@ -99,6 +99,60 @@ describe("Prescriptions", () => {
     expect(await screen.findByText("draft")).toBeTruthy();
     expect(await screen.findByDisplayValue(/amoxicillin/i)).toBeTruthy();
   });
+
+  it("shows an error alert when Save draft fails and preserves the allergy override reason if issuing fails", async () => {
+    const user = userEvent.setup();
+    let patientPath = "";
+    const backend = fakeApi((fixtures) => {
+      const sunrise = fixtures.clinics.find((c) => c.slug === "sunrise");
+      const allergy = fixtures.allergies.find((a) => a.clinic_id === sunrise?.id);
+      patientPath = `/patients/${allergy?.patient_id ?? ""}/prescriptions`;
+    });
+
+    let failEdit = true;
+    let failOverrideIssue = true;
+    renderPortal(patientPath, {
+      as: PEOPLE.asha,
+      backend,
+      wrap: (client) => ({
+        ...client,
+        editPrescription: (id, input, opts) => {
+          if (failEdit) {
+            return Promise.resolve({ ok: false, error: { status: 500, code: "server_error", message: "Save failed on server." } });
+          }
+          return client.editPrescription(id, input, opts);
+        },
+        issuePrescription: (id, input, opts) => {
+          if (input.override_reason !== undefined && failOverrideIssue) {
+            return Promise.resolve({ ok: false, error: { status: 503, code: "unavailable", message: "Temporary issue failure." } });
+          }
+          return client.issuePrescription(id, input, opts);
+        },
+      }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "New prescription" }));
+    await user.click(await screen.findByRole("button", { name: "Add free-text medicine" }));
+    await user.type(screen.getByPlaceholderText("Medicine name"), "PENICILLIN V");
+
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Save failed on server.")).toBeTruthy();
+
+    failEdit = false;
+    await user.click(screen.getByRole("button", { name: "Issue prescription" }));
+    expect(await screen.findByRole("heading", { name: "Allergy alert" })).toBeTruthy();
+
+    const reasonInput = screen.getByLabelText<HTMLTextAreaElement>(/reason to override/i);
+    await user.type(reasonInput, "Confirmed safe by allergist");
+    await user.click(screen.getByRole("button", { name: /issue anyway/i }));
+    expect(await screen.findByText("Temporary issue failure.")).toBeTruthy();
+    // Override reason is preserved when issuing fails so the clinician does not have to retype it.
+    expect(reasonInput.value).toBe("Confirmed safe by allergist");
+
+    failOverrideIssue = false;
+    await user.click(screen.getByRole("button", { name: /issue anyway/i }));
+    expect(await screen.findByText("issued")).toBeTruthy();
+  });
 });
 
 describe("A prescription's navigation", () => {

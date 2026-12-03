@@ -20,6 +20,26 @@ interface DraftLine {
   unitRupees: string;
 }
 
+const RUPEES_PATTERN = /^\d+(\.\d{1,2})?$/;
+const QUANTITY_PATTERN = /^\d+$/;
+
+/** Parses a non-negative rupee amount (commas allowed, up to 2 decimals) into integer paise. */
+export function parseRupeesToPaise(text: string): number | undefined {
+  const cleaned = text.replaceAll(",", "").trim();
+  if (!RUPEES_PATTERN.test(cleaned)) return undefined;
+  const [whole = "0", frac = ""] = cleaned.split(".");
+  const paise = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+  return Number.isSafeInteger(paise) ? paise : undefined;
+}
+
+/** Parses a positive whole-number quantity (commas allowed). */
+export function parseQuantity(text: string): number | undefined {
+  const cleaned = text.replaceAll(",", "").trim();
+  if (!QUANTITY_PATTERN.test(cleaned)) return undefined;
+  const quantity = Number(cleaned);
+  return Number.isSafeInteger(quantity) && quantity >= 1 ? quantity : undefined;
+}
+
 function emptyLine(): DraftLine {
   return { key: randomUuid(), priceItemId: "", description: "", quantity: "1", unitRupees: "" };
 }
@@ -73,16 +93,21 @@ export function NewInvoicePage() {
     const items: InvoiceLineInput[] = [];
     for (const line of lines) {
       const description = line.description.trim();
-      const quantity = Number.parseInt(line.quantity, 10);
-      const unitRupees = Number.parseFloat(line.unitRupees);
+      const rawPrice = line.unitRupees.trim();
       if (line.priceItemId === "" && description === "") {
+        if (rawPrice !== "") {
+          setError("Enter a description for every priced line.");
+          return;
+        }
         continue;
       }
-      if (!Number.isFinite(quantity) || quantity < 1) {
+      const quantity = parseQuantity(line.quantity);
+      if (quantity === undefined) {
         setError("Each line needs a quantity of at least 1.");
         return;
       }
-      if (line.priceItemId === "" && (!Number.isFinite(unitRupees) || unitRupees < 0)) {
+      const unitPaise = line.priceItemId === "" ? parseRupeesToPaise(line.unitRupees) : null;
+      if (line.priceItemId === "" && unitPaise === undefined) {
         setError("Each free-text line needs a price.");
         return;
       }
@@ -90,7 +115,7 @@ export function NewInvoicePage() {
         price_item_id: line.priceItemId === "" ? null : line.priceItemId,
         description: line.priceItemId === "" ? description : null,
         quantity,
-        unit_price_paise: line.priceItemId === "" ? Math.round(unitRupees * 100) : null,
+        unit_price_paise: unitPaise ?? null,
       });
     }
     if (items.length === 0) {

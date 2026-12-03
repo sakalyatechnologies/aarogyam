@@ -66,8 +66,8 @@ export function Patient360() {
     return <ApiErrorNotice title="Couldn't open this patient" error={patient.error} onRetry={() => void patient.refetch()} />;
   }
   return (
-    <VisitSessionProvider patientId={patient.data.id}>
-      <Patient360View patient={patient.data} />
+    <VisitSessionProvider key={patient.data.id} patientId={patient.data.id}>
+      <Patient360View key={patient.data.id} patient={patient.data} />
     </VisitSessionProvider>
   );
 }

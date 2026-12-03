@@ -194,6 +194,10 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
 
   // The doctor's own draft note, and the edits on screen over it.
   const draftNote = detail?.notes.find((n) => n.status === "draft" && n.author.id === session.membership.id);
+  const draftNoteIdRef = useRef<NoteId | undefined>(draftNote?.id);
+  useEffect(() => {
+    draftNoteIdRef.current = draftNote?.id;
+  }, [draftNote?.id, visit?.id]);
   const base = useMemo(() => valuesOf(draftNote), [draftNote]);
   const [edits, setEdits] = useState<{ noteId: string; values: NoteValues } | undefined>(undefined);
   const values = edits !== undefined && edits.noteId === draftNote?.id ? edits.values : base;
@@ -230,6 +234,7 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
     async (seed?: { key: SectionKey; text: string }) => {
       if (visit === undefined) return;
       const created = await createNote.mutateAsync(visit.id);
+      draftNoteIdRef.current = created.id;
       if (seed !== undefined) {
         setEdits({ noteId: created.id, values: { ...EMPTY, [seed.key]: seed.text } });
       }
@@ -308,8 +313,8 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
           return;
         }
         // What is typed in the open editor is saved first, then the set is added on the server and the editor reloads.
-        await rxHandle.current?.save();
-        const fresh = prescriptions.data?.items.find((r) => r.id === draftRx.id) ?? draftRx;
+        const saved = await rxHandle.current?.save();
+        const fresh = saved ?? (await unwrap(api.getPrescription(draftRx.id)).catch(() => undefined)) ?? draftRx;
         await editRx.mutateAsync({ id: draftRx.id, items: [...fresh.items, ...items] });
         setRxVersion((n) => n + 1);
       } catch (thrown) {
@@ -317,7 +322,7 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draftRx, createRx, editRx, prescriptions.data, visit?.id],
+    [api, draftRx, createRx, editRx, visit?.id],
   );
 
   // Writes to the draft go one at a time, each built from what the one before saved, so a voice save landing while a
@@ -332,26 +337,31 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
   const addVoice = useCallback(
     (startedAt: Date, text: string): Promise<NoteId | undefined> =>
       enqueue(async (): Promise<NoteId | undefined> => {
-      if (visit === undefined) return undefined;
-      const noteId = draftNote?.id ?? (await createNote.mutateAsync(visit.id)).id;
-      const current = valuesRef.current;
-      const line = `[${stamp(startedAt)}] ${text}`;
-      const next: NoteValues = { ...current, subjective: current.subjective.trim() === "" ? line : `${current.subjective.trimEnd()}\n${line}` };
-      const sections: Record<string, string> = {};
-      for (const { key } of NOTE_SECTIONS) {
-        if (next[key].trim() !== "") sections[key] = next[key].trim();
-      }
-      await editNote.mutateAsync({ id: noteId, content: { sections } });
-      valuesRef.current = next;
-      setEdits({ noteId, values: next });
-      return noteId;
+        if (visit === undefined) return undefined;
+        let noteId = draftNoteIdRef.current ?? draftNote?.id;
+        if (noteId === undefined) {
+          noteId = (await createNote.mutateAsync(visit.id)).id;
+          draftNoteIdRef.current = noteId;
+        }
+        const current = valuesRef.current;
+        const line = `[${stamp(startedAt)}] ${text}`;
+        const next: NoteValues = { ...current, subjective: current.subjective.trim() === "" ? line : `${current.subjective.trimEnd()}\n${line}` };
+        const sections: Record<string, string> = {};
+        for (const { key } of NOTE_SECTIONS) {
+          if (next[key].trim() !== "") sections[key] = next[key].trim();
+        }
+        await editNote.mutateAsync({ id: noteId, content: { sections } });
+        valuesRef.current = next;
+        setEdits({ noteId, values: next });
+        return noteId;
       }),
     [visit, draftNote, createNote, editNote, enqueue],
   );
   const rewrite = useCallback(
     (key: SectionKey, change: (current: string) => string | undefined): Promise<void> =>
       enqueue(async (): Promise<void> => {
-        if (draftNote === undefined) return;
+        const noteId = draftNoteIdRef.current ?? draftNote?.id;
+        if (noteId === undefined) return;
         // Built from the latest saved text, after any write queued before this one.
         const value = change(valuesRef.current[key]);
         if (value === undefined) throw new Error("The note changed since you opened it. Please try again.");
@@ -360,9 +370,9 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
         for (const { key: section } of NOTE_SECTIONS) {
           if (next[section].trim() !== "") sections[section] = next[section].trim();
         }
-        await editNote.mutateAsync({ id: draftNote.id, content: { sections } });
+        await editNote.mutateAsync({ id: noteId, content: { sections } });
         valuesRef.current = next;
-        setEdits({ noteId: draftNote.id, values: next });
+        setEdits({ noteId, values: next });
       }),
     [draftNote, editNote, enqueue],
   );

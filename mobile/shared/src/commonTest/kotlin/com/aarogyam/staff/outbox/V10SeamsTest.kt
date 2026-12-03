@@ -24,6 +24,10 @@ private class StringFile(
     override fun moveAside() {
         text = null
     }
+
+    override fun clear() {
+        text = null
+    }
 }
 
 private fun HttpRequestData.text() = (body as TextContent).text

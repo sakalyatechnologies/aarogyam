@@ -10,8 +10,10 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileProtectionComplete
 import platform.Foundation.NSFileProtectionKey
+import platform.Foundation.NSNumber
 import platform.Foundation.NSString
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLIsExcludedFromBackupKey
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
@@ -20,9 +22,9 @@ import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeToFile
 
 /**
- * The outbox file in the app's Application Support directory (private to the app, never shared),
- * with `NSFileProtectionComplete`: unreadable while the phone is locked. Writes go to
- * `outbox.json.tmp`, then replace `outbox.json`.
+ * The outbox file in the app's Application Support directory (private to the app, never shared,
+ * excluded from iCloud backup), with `NSFileProtectionComplete`: unreadable while the phone is
+ * locked. Writes use `NSDataWritingAtomic` so crashes never lose the previous file.
  */
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class ProtectedOutboxFile(
@@ -41,6 +43,11 @@ class ProtectedOutboxFile(
             attributes = mapOf(NSFileProtectionKey to NSFileProtectionComplete),
             error = null,
         )
+        NSURL.fileURLWithPath(dir).setResourceValue(
+            NSNumber(bool = true),
+            forKey = NSURLIsExcludedFromBackupKey,
+            error = null,
+        )
         dir
     }
 
@@ -54,16 +61,24 @@ class ProtectedOutboxFile(
 
     override fun writeAtomically(text: String) {
         val data = NSString.create(string = text).dataUsingEncoding(NSUTF8StringEncoding) ?: error("encode")
-        val tmp = "$path.tmp"
         check(
-            data.writeToFile(tmp, NSDataWritingAtomic or NSDataWritingFileProtectionComplete, null),
+            data.writeToFile(path, NSDataWritingAtomic or NSDataWritingFileProtectionComplete, null),
         ) { "write_failed" }
-        if (fm.fileExistsAtPath(path)) fm.removeItemAtPath(path, null)
-        check(fm.moveItemAtPath(tmp, toPath = path, error = null)) { "rename_failed" }
     }
 
     override fun moveAside() {
         val stamp = NSDate().timeIntervalSince1970.toLong()
         fm.moveItemAtPath(path, toPath = "$directory/$name.corrupt-$stamp", error = null)
+    }
+
+    override fun clear() {
+        fm.removeItemAtPath(path, null)
+        fm.removeItemAtPath("$path.tmp", null)
+        (fm.contentsOfDirectoryAtPath(directory, null) ?: emptyList<Any?>()).forEach { entry ->
+            val fileName = entry as? String ?: return@forEach
+            if (fileName.startsWith("$name.corrupt-")) {
+                fm.removeItemAtPath("$directory/$fileName", null)
+            }
+        }
     }
 }

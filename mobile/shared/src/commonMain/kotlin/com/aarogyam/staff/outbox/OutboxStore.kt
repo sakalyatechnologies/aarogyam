@@ -52,6 +52,11 @@ interface OutboxPersistence {
     fun load(): List<OutboxEntry>
 
     fun save(entries: List<OutboxEntry>)
+
+    /** Unconditionally removes persisted outbox data (sign-out). */
+    fun clear() {
+        save(emptyList())
+    }
 }
 
 /**
@@ -83,7 +88,13 @@ class PersistentOutboxStore(
 
     override fun clear() {
         super.clear()
-        persist()
+        try {
+            persistence.clear()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            log.warn("outbox.clear_failed")
+        }
     }
 
     private fun persist() {

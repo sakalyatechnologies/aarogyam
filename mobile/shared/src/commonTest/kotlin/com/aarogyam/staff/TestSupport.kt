@@ -69,12 +69,27 @@ class FakeBackend {
     @Volatile
     var requests: List<HttpRequestData> = emptyList()
         private set
-    val routes = mutableMapOf<String, MutableList<MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>>()
+    val routes =
+        mutableMapOf<String, MutableList<suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>>()
 
     /** Queues answers for [route]; the last one repeats. */
     fun on(
         route: String,
         vararg answers: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+    ) {
+        routes[route] =
+            answers
+                .map { answer ->
+                    val block: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
+                        { req -> answer(this, req) }
+                    block
+                }.toMutableList()
+    }
+
+    /** Queues suspending answers for [route]; useful when a test gates a response on a Deferred. */
+    fun onSuspend(
+        route: String,
+        vararg answers: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ) {
         routes[route] = answers.toMutableList()
     }

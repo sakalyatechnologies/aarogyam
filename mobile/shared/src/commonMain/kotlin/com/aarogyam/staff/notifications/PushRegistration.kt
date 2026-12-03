@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -51,8 +52,6 @@ class PushRegistration(
         val locale: String,
     )
 
-    private var token: String? = null
-    private var locale: String = DEFAULT_LOCALE
     private var resetFor = 0
     private val wanted = MutableStateFlow(Wanted(null, DEFAULT_LOCALE))
 
@@ -73,16 +72,14 @@ class PushRegistration(
     fun setToken(hex: String) {
         val clean = hex.trim().lowercase()
         if (clean.isEmpty()) return
-        token = clean
-        publish()
+        wanted.update { it.copy(token = clean) }
     }
 
     /** The FCM token from Android: case matters, so it is only trimmed. */
     fun setFcmToken(value: String) {
         val clean = value.trim()
         if (clean.isEmpty()) return
-        token = clean
-        publish()
+        wanted.update { it.copy(token = clean) }
     }
 
     /**
@@ -91,8 +88,8 @@ class PushRegistration(
      */
     fun setLocale(tag: String) {
         val language = tag.substringBefore('-').substringBefore('_').lowercase()
-        locale = if (language in LANGUAGES) "$language-$REGION" else DEFAULT_LOCALE
-        publish()
+        val chosen = if (language in LANGUAGES) "$language-$REGION" else DEFAULT_LOCALE
+        wanted.update { it.copy(locale = chosen) }
     }
 
     /** Best effort: tells the server to stop pushing to this phone, then forgets what it accepted. Never throws. */
@@ -111,10 +108,6 @@ class PushRegistration(
             }
         }
         preferences.set(PreferenceKey.PushSent, null)
-    }
-
-    private fun publish() {
-        wanted.value = Wanted(token, locale)
     }
 
     private suspend fun send(

@@ -32,6 +32,11 @@ private class FakeFile(
         aside += checkNotNull(text)
         text = null
     }
+
+    override fun clear() {
+        text = null
+        aside.clear()
+    }
 }
 
 private fun entry(
@@ -84,6 +89,7 @@ class OutboxPersistenceTest {
         val file =
             object : OutboxFile {
                 var wrote = false
+                var cleared = false
 
                 override fun read(): String = error("locked")
 
@@ -92,11 +98,20 @@ class OutboxPersistenceTest {
                 }
 
                 override fun moveAside() = error("must not move")
+
+                override fun clear() {
+                    cleared = true
+                }
             }
         val store = storeOver(file)
         store.put(entry("a"))
         assertFalse(file.wrote)
         assertEquals(1, store.all().size) // still sends this run
+        // Sign-out clear must still wipe the file unconditionally and re-enable future saves.
+        store.clear()
+        assertTrue(file.cleared)
+        store.put(entry("b"))
+        assertTrue(file.wrote)
     }
 
     @Test

@@ -1,12 +1,14 @@
 package com.aarogyam.staff.clinic
 
 import com.aarogyam.staff.ScreenError
+import com.aarogyam.staff.SyncLock
 import com.aarogyam.staff.api.AppApi
 import com.aarogyam.staff.api.ClinicApi
 import com.aarogyam.staff.api.model.MyClinic
 import com.aarogyam.staff.api.model.Session
 import com.aarogyam.staff.config.Hosts
 import com.sakalya.mobile.core.ApiError
+import com.sakalya.mobile.core.ErrorCode
 import com.sakalya.mobile.core.Logger
 import com.sakalya.mobile.core.Outcome
 import com.sakalya.mobile.http.BaseUrl
@@ -14,6 +16,8 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.TimeZone
 
 /** An open clinic: its host, API, session and how to draw it. Reused until sign-out. */
@@ -49,6 +53,9 @@ class ClinicDirectory(
     private val clientFor: (BaseUrl) -> HttpClient,
     private val log: Logger = Logger("aarogyam.clinics"),
 ) {
+    private val lock = SyncLock()
+    private val mutex = Mutex()
+    private var generation = 0L
     private var clinics: List<MyClinic>? = null
     private val contexts = mutableMapOf<String, ClinicContext>()
     private val mutableCurrent = MutableStateFlow<ClinicContext?>(null)
@@ -57,56 +64,101 @@ class ClinicDirectory(
     val current: StateFlow<ClinicContext?> = mutableCurrent.asStateFlow()
 
     /** The person's clinics, from the cache unless [refresh]. */
-    suspend fun clinics(refresh: Boolean = false): Outcome<List<MyClinic>, ApiError> {
-        clinics?.takeUnless { refresh }?.let { return Outcome.Success(it) }
-        val app = hosts.app() ?: return Outcome.Failure(ScreenError.notConfigured())
-        return when (val me = AppApi(clientFor(app)).me()) {
-            is Outcome.Success -> Outcome.Success(me.value.clinics.also { clinics = it })
-            is Outcome.Failure -> me.also { log.warn("clinics.load_failed") { code("error", it.error.code.value) } }
+    suspend fun clinics(refresh: Boolean = false): Outcome<List<MyClinic>, ApiError> =
+        mutex.withLock {
+            val (gen, cached) = lock.withLock { generation to clinics }
+            if (!refresh && cached != null) return@withLock Outcome.Success(cached)
+            val app = hosts.app() ?: return@withLock Outcome.Failure(ScreenError.notConfigured())
+            when (val me = AppApi(clientFor(app)).me()) {
+                is Outcome.Success -> {
+                    val stale =
+                        lock.withLock {
+                            if (generation == gen) {
+                                clinics = me.value.clinics
+                                false
+                            } else {
+                                true
+                            }
+                        }
+                    if (stale) Outcome.Failure(signedOutError()) else Outcome.Success(me.value.clinics)
+                }
+
+                is Outcome.Failure -> {
+                    me.also { log.warn("clinics.load_failed") { code("error", it.error.code.value) } }
+                }
+            }
         }
-    }
 
     /** Calls on the app host (registration, invitations), or null when this build has none. */
     fun appApi(): AppApi? = hosts.app()?.let { AppApi(clientFor(it)) }
 
     /** Opens [clinic]: loads its session once, then makes it [current]. */
-    suspend fun open(clinic: MyClinic): Outcome<ClinicContext, ApiError> {
-        val cached = contexts[clinic.slug]
-        if (cached != null) {
-            mutableCurrent.value = cached
-            return Outcome.Success(cached)
-        }
-        val base = hosts.clinic(clinic.slug, clinic.host) ?: return Outcome.Failure(ScreenError.notConfigured())
-        val api = ClinicApi(clientFor(base), base.toString().trimEnd('/'))
-        return when (val session = api.session()) {
-            is Outcome.Success -> {
-                val context = ClinicContext(clinic.slug, api, session.value, clinic.roleName)
-                contexts[clinic.slug] = context
-                mutableCurrent.value = context
-                log.info("clinic.opened") { id("org", clinic.orgId) }
-                Outcome.Success(context)
+    suspend fun open(clinic: MyClinic): Outcome<ClinicContext, ApiError> =
+        mutex.withLock {
+            val (gen, cached) = lock.withLock { generation to contexts[clinic.slug] }
+            if (cached != null) {
+                val stale =
+                    lock.withLock {
+                        if (generation == gen) {
+                            mutableCurrent.value = cached
+                            false
+                        } else {
+                            true
+                        }
+                    }
+                return@withLock if (stale) Outcome.Failure(signedOutError()) else Outcome.Success(cached)
             }
+            val base =
+                hosts.clinic(clinic.slug, clinic.host)
+                    ?: return@withLock Outcome.Failure(ScreenError.notConfigured())
+            val api = ClinicApi(clientFor(base), base.toString().trimEnd('/'))
+            when (val session = api.session()) {
+                is Outcome.Success -> {
+                    val context = ClinicContext(clinic.slug, api, session.value, clinic.roleName)
+                    val stale =
+                        lock.withLock {
+                            if (generation == gen) {
+                                contexts[clinic.slug] = context
+                                mutableCurrent.value = context
+                                false
+                            } else {
+                                true
+                            }
+                        }
+                    if (stale) {
+                        Outcome.Failure(signedOutError())
+                    } else {
+                        log.info("clinic.opened") { id("org", clinic.orgId) }
+                        Outcome.Success(context)
+                    }
+                }
 
-            is Outcome.Failure -> {
-                session.also { log.warn("clinic.open_failed") { code("error", it.error.code.value) } }
+                is Outcome.Failure -> {
+                    session.also { log.warn("clinic.open_failed") { code("error", it.error.code.value) } }
+                }
             }
         }
-    }
 
     /** The clinic already opened this run, or null (after a restart, until the person opens it). */
-    fun opened(slug: String): ClinicContext? = contexts[slug]
+    fun opened(slug: String): ClinicContext? = lock.withLock { contexts[slug] }
 
     /** Leaves the open clinic and returns to the picker, keeping the caches. */
     fun leave() {
-        mutableCurrent.value = null
+        lock.withLock { mutableCurrent.value = null }
     }
 
     /** Forgets every clinic (sign-out). */
     fun clear() {
-        clinics = null
-        contexts.clear()
-        mutableCurrent.value = null
+        lock.withLock {
+            generation++
+            clinics = null
+            contexts.clear()
+            mutableCurrent.value = null
+        }
     }
+
+    private fun signedOutError(): ApiError =
+        ApiError(ErrorCode.Unauthenticated, "signed out", status = null, requestId = null)
 }
 
 /**

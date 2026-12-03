@@ -1,5 +1,6 @@
 package com.aarogyam.staff.outbox
 
+import com.aarogyam.staff.SyncLock
 import com.sakalya.mobile.core.IdempotencyKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -40,12 +41,14 @@ class OutboxRunner(
     private val files: OutboxFiles = MemoryOutboxFiles(),
 ) {
     private val mutex = Mutex()
+    private val storeLock = SyncLock()
     private var inFlight: String? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private val pendingCount = MutableStateFlow(count(OutboxStatus.Pending))
-    private val failedList = MutableStateFlow(failedNow())
-    private val idsNow = MutableStateFlow(store.all().map { it.id }.toSet())
-    private val keysNow = MutableStateFlow(pendingKeys())
+    private val initial = storeLock.withLock { store.all() }
+    private val pendingCount = MutableStateFlow(initial.count { it.status == OutboxStatus.Pending })
+    private val failedList = MutableStateFlow(initial.filter { it.status == OutboxStatus.Failed })
+    private val idsNow = MutableStateFlow(initial.map { it.id }.toSet())
+    private val keysNow = MutableStateFlow(pendingKeysOf(initial))
 
     /** Entries still to send, for the "Saved, will send" badge. */
     val pending: StateFlow<Int> = pendingCount.asStateFlow()
@@ -60,10 +63,10 @@ class OutboxRunner(
     val pendingByKey: StateFlow<Map<String, Int>> = keysNow.asStateFlow()
 
     /** Entries not sent yet, waiting or refused: what sign-out would lose. */
-    fun unsentCount(): Int = store.all().size
+    fun unsentCount(): Int = storeLock.withLock { store.all().size }
 
     /** Whether anything with [orderKey] is still held, so a later write must queue behind it. */
-    fun hasUnsent(orderKey: String): Boolean = store.all().any { it.orderKey == orderKey }
+    fun hasUnsent(orderKey: String): Boolean = storeLock.withLock { store.all().any { it.orderKey == orderKey } }
 
     /**
      * Saves a write and wakes the runner. Pass [id] to reuse one made earlier. A waiting entry with
@@ -89,35 +92,46 @@ class OutboxRunner(
                 coalesceKey = coalesceKey,
                 fileName = fileName,
             )
-        if (coalesceKey != null) {
-            // Not the one being sent right now: a send in progress finishes, and a newer one follows it.
-            store
-                .all()
-                .filter { it.coalesceKey == coalesceKey && it.status == OutboxStatus.Pending && it.id != inFlight }
-                .forEach { drop(it) }
+        storeLock.withLock {
+            if (coalesceKey != null) {
+                // Not the one being sent right now: a send in progress finishes, and a newer one follows it.
+                store
+                    .all()
+                    .filter { it.coalesceKey == coalesceKey && it.status == OutboxStatus.Pending && it.id != inFlight }
+                    .forEach { dropLocked(it) }
+            }
+            store.put(entry)
+            publishLocked()
         }
-        store.put(entry)
-        publish()
         wake.trySend(Unit)
         return id
     }
 
     /** Puts a failed entry back in line, for a "Try again" button. */
     fun retry(id: String) {
-        store.all().firstOrNull { it.id == id && it.status == OutboxStatus.Failed }?.let {
-            store.put(it.copy(status = OutboxStatus.Pending, nextAttemptAt = 0, lastError = null))
-            publish()
-            wake.trySend(Unit)
-        }
+        val retried =
+            storeLock.withLock {
+                val entry = store.all().firstOrNull { it.id == id && it.status == OutboxStatus.Failed }
+                if (entry != null) {
+                    store.put(entry.copy(status = OutboxStatus.Pending, nextAttemptAt = 0, lastError = null))
+                    publishLocked()
+                    true
+                } else {
+                    false
+                }
+            }
+        if (retried) wake.trySend(Unit)
     }
 
     /** Drops an entry, for a "Discard" button. */
     fun discard(id: String) {
-        store.all().firstOrNull { it.id == id }?.let { drop(it) }
-        publish()
+        storeLock.withLock {
+            store.all().firstOrNull { it.id == id }?.let { dropLocked(it) }
+            publishLocked()
+        }
     }
 
-    private fun drop(entry: OutboxEntry) {
+    private fun dropLocked(entry: OutboxEntry) {
         store.remove(entry.id)
         entry.fileName?.let { runCatching { files.delete(it) } }
     }
@@ -128,16 +142,20 @@ class OutboxRunner(
      */
     suspend fun clear() {
         mutex.withLock {
-            store.all().forEach { e -> e.fileName?.let { runCatching { files.delete(it) } } }
-            store.clear()
-            publish()
+            storeLock.withLock {
+                store.all().forEach { e -> e.fileName?.let { runCatching { files.delete(it) } } }
+                store.clear()
+                publishLocked()
+            }
         }
     }
 
     /** Makes every waiting entry due now (the clinic it needs has just opened, or the person asked). */
     fun retryNow() {
-        store.all().filter { it.status == OutboxStatus.Pending && it.nextAttemptAt > 0 }.forEach {
-            store.put(it.copy(nextAttemptAt = 0))
+        storeLock.withLock {
+            store.all().filter { it.status == OutboxStatus.Pending && it.nextAttemptAt > 0 }.forEach {
+                store.put(it.copy(nextAttemptAt = 0))
+            }
         }
         wake.trySend(Unit)
     }
@@ -147,17 +165,23 @@ class OutboxRunner(
         mutex.withLock {
             var delivered = 0
             while (connectivity.online.value) {
-                val entries = store.all()
                 val head =
-                    entries
-                        .withIndex()
-                        .firstOrNull { (i, e) ->
-                            e.status == OutboxStatus.Pending && e.nextAttemptAt <= now() && !blocked(entries, i)
-                        }?.value ?: break
-                inFlight = head.id
-                val result = send(head)
-                inFlight = null
-                settle(head, result)
+                    storeLock.withLock {
+                        val entries = store.all()
+                        entries
+                            .withIndex()
+                            .firstOrNull { (i, e) ->
+                                e.status == OutboxStatus.Pending && e.nextAttemptAt <= now() && !blocked(entries, i)
+                            }?.value
+                            ?.also { inFlight = it.id }
+                    } ?: break
+                val result =
+                    try {
+                        send(head)
+                    } finally {
+                        storeLock.withLock { inFlight = null }
+                    }
+                storeLock.withLock { settleLocked(head, result) }
                 if (result == SendResult.Delivered) delivered++
             }
             delivered
@@ -190,7 +214,7 @@ class OutboxRunner(
             launch { connectivity.online.collect { if (it) wake.trySend(Unit) } }
             while (true) {
                 drain()
-                val all = store.all()
+                val all = storeLock.withLock { store.all() }
                 val due =
                     all
                         .filterIndexed { i, e -> e.status == OutboxStatus.Pending && !blocked(all, i) }
@@ -213,7 +237,7 @@ class OutboxRunner(
         }
 
     /** Records the result. An entry dropped or replaced while it was being sent is not brought back. */
-    private fun settle(
+    private fun settleLocked(
         entry: OutboxEntry,
         result: SendResult,
     ) {
@@ -234,33 +258,29 @@ class OutboxRunner(
                 }
             }
         if (next == null) {
-            drop(entry)
+            dropLocked(entry)
         } else if (stillHeld) {
             store.put(next)
         }
-        publish()
+        publishLocked()
     }
 
     private fun backoff(attempts: Int): Long = min(maxDelayMillis, baseDelayMillis shl min(attempts - 1, MAX_SHIFT))
 
-    private fun publish() {
-        pendingCount.value = count(OutboxStatus.Pending)
-        failedList.value = failedNow()
-        idsNow.value = store.all().map { it.id }.toSet()
-        keysNow.value = pendingKeys()
+    private fun publishLocked() {
+        val entries = store.all()
+        pendingCount.value = entries.count { it.status == OutboxStatus.Pending }
+        failedList.value = entries.filter { it.status == OutboxStatus.Failed }
+        idsNow.value = entries.map { it.id }.toSet()
+        keysNow.value = pendingKeysOf(entries)
     }
 
-    private fun pendingKeys(): Map<String, Int> =
-        store
-            .all()
+    private fun pendingKeysOf(entries: List<OutboxEntry>): Map<String, Int> =
+        entries
             .filter { it.status == OutboxStatus.Pending }
             .mapNotNull { it.orderKey }
             .groupingBy { it }
             .eachCount()
-
-    private fun count(status: OutboxStatus) = store.all().count { it.status == status }
-
-    private fun failedNow() = store.all().filter { it.status == OutboxStatus.Failed }
 
     private companion object {
         const val MAX_SHIFT = 20

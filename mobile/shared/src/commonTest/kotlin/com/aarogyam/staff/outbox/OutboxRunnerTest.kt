@@ -1,7 +1,10 @@
 package com.aarogyam.staff.outbox
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -185,4 +188,31 @@ class OutboxRunnerTest {
                 .contains("Asha"),
         )
     }
+
+    @Test
+    fun cancellingDrainResetsInFlightAndEnqueueDoesNotBlockDuringSend() =
+        runTest {
+            net.online.value = true
+            val started = CompletableDeferred<Unit>()
+            val hold = CompletableDeferred<Unit>()
+            val runner =
+                runner(
+                    OutboxSender {
+                        started.complete(Unit)
+                        hold.await()
+                        SendResult.Delivered
+                    },
+                )
+            val first = runner.enqueue(OutboxKind.NoteEdit, """{"v":1}""", coalesceKey = "n1")
+            val drainJob = launch { runner.drain() }
+            started.await()
+            // While `first` is in flight, enqueue must succeed immediately without blocking and keep `first`.
+            val second = runner.enqueue(OutboxKind.NoteEdit, """{"v":2}""", coalesceKey = "n1")
+            assertEquals(listOf(first, second), store.all().map { it.id })
+            // Cancelling drain must clear `inFlight`, so a subsequent enqueue can coalesce `first`.
+            drainJob.cancel()
+            runCurrent()
+            val third = runner.enqueue(OutboxKind.NoteEdit, """{"v":3}""", coalesceKey = "n1")
+            assertEquals(listOf(third), store.all().map { it.id })
+        }
 }

@@ -17,6 +17,26 @@ import { arriveBody, arriveProblems, EMPTY_ARRIVE, type ArriveProblems, type Arr
 /** The patient's own phone sets "today" for a date of birth, in ISO form. */
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
+/** Allows only http:, https:, or same-origin root-relative paths (blocks javascript: and //). */
+function safeNoticeUrl(raw: string | null | undefined): string | null {
+  if (raw == null) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * `/arrive?k=<key>`: what a patient sees after scanning the clinic's QR code. No sign-in. The clinic comes from
  * the host name (with fake data `?clinic=<host>` names it); the key says the QR is the clinic's own, current one.
@@ -225,9 +245,11 @@ function ArriveForm({
         label={
           <>
             {`I agree to ${page.clinic_name} keeping my health record to treat me. `}
-            <a href={page.notice_url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline">
-              Privacy notice
-            </a>
+            {safeNoticeUrl(page.notice_url) === null ? null : (
+              <a href={safeNoticeUrl(page.notice_url) ?? undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline">
+                Privacy notice
+              </a>
+            )}
           </>
         }
         checked={values.consentCare}

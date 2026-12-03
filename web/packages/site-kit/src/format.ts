@@ -95,10 +95,28 @@ export function addressText(address: SiteAddress): string {
   return addressLines(address).join(", ");
 }
 
+/** Returns `raw` only if it parses as an `http:` or `https:` URL; rejects `javascript:` and other schemes. */
+export function safeHttpUrl(raw: string | null | undefined): string | null {
+  if (raw == null) {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The clinic's own map link, or a search for its address. */
 export function directionsHref(site: SitePage): string | null {
-  if (site.clinic.map_url != null && site.clinic.map_url !== "") {
-    return site.clinic.map_url;
+  const custom = safeHttpUrl(site.clinic.map_url);
+  if (custom !== null) {
+    return custom;
   }
   const text = [site.clinic.name, addressText(site.clinic.address)].filter((p) => p !== "").join(", ");
   return addressText(site.clinic.address) === "" ? null : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(text)}`;

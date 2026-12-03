@@ -30,8 +30,9 @@ export const onRequest = async (context: { request: Request; env: PagesEnv }): P
   }
   // proxyApi never touches static assets; Pages serves those itself.
   // The edge proxy trusts the request's own host; present the app host instead of this site's.
+  const incoming = new URL(request.url);
   const target = env.API_HOST
-    ? new Request(`https://${env.API_HOST}${new URL(request.url).pathname}`, request)
+    ? new Request(`https://${env.API_HOST}${incoming.pathname}${incoming.search}`, request)
     : request;
   return proxyApi(target, { ...env, ASSETS: undefined as never });
 };

@@ -53,6 +53,20 @@ SECRETS="${SECRETS},ARO_FILES__SIGNING_KEY=${SECRET_FILES_KEY}:latest"
 if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_RESEND"; then
   SECRETS="${SECRETS},ARO_EMAIL__RESEND_API_KEY=${SECRET_RESEND}:latest"
 fi
+if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_RESEND_WEBHOOK"; then
+  SECRETS="${SECRETS},ARO_EMAIL__RESEND_WEBHOOK_SECRET=${SECRET_RESEND_WEBHOOK}:latest"
+fi
+WHATSAPP_ACCESS_ON=0
+if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_WHATSAPP_ACCESS_TOKEN"; then
+  SECRETS="${SECRETS},ARO_WHATSAPP__ACCESS_TOKEN=${SECRET_WHATSAPP_ACCESS_TOKEN}:latest"
+  WHATSAPP_ACCESS_ON=1
+fi
+if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_WHATSAPP_APP_SECRET"; then
+  SECRETS="${SECRETS},ARO_WHATSAPP__APP_SECRET=${SECRET_WHATSAPP_APP_SECRET}:latest"
+fi
+if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_WHATSAPP_VERIFY_TOKEN"; then
+  SECRETS="${SECRETS},ARO_WHATSAPP__VERIFY_TOKEN=${SECRET_WHATSAPP_VERIFY_TOKEN}:latest"
+fi
 
 # Same settings as scripts/demo-api.sh, minus ARO_HTTP__EDGE_HOST_HEADER (the Funnel-only
 # workaround). '#' separates the values (gcloud's custom list delimiter), since one holds '@'.
@@ -60,9 +74,9 @@ ENV_VARS="ARO_ENVIRONMENT=${ENVIRONMENT_NAME}"
 ENV_VARS="${ENV_VARS}#SUPABASE_URL=${SUPABASE_URL}"
 ENV_VARS="${ENV_VARS}#ARO_AUTH__MODE=supabase"
 ENV_VARS="${ENV_VARS}#ARO_AUTH__DEV_TOKENS=false"
-# Sakalya staff authenticator (second step) for the console: off for the demo; the pilot sets
-# STAFF_MFA=true. It must be on before real patient data (docs/decisions.md).
-ENV_VARS="${ENV_VARS}#ARO_AUTH__STAFF_MFA=${STAFF_MFA:-false}"
+# Sakalya staff authenticator (second step) for the console and clinic support grants: on by
+# default for deployed services (docs/decisions.md). Pass STAFF_MFA=false only for non-patient demos.
+ENV_VARS="${ENV_VARS}#ARO_AUTH__STAFF_MFA=${STAFF_MFA:-true}"
 ENV_VARS="${ENV_VARS}#ARO_HOSTS__PORTAL_HOST_TEMPLATE={slug}-aarogyam.${WORKERS}"
 ENV_VARS="${ENV_VARS}#ARO_HOSTS__APP=aarogyam-portal.${WORKERS}"
 ENV_VARS="${ENV_VARS}#ARO_HOSTS__CONSOLE=aarogyam-console.${WORKERS}"
@@ -80,6 +94,12 @@ ENV_VARS="${ENV_VARS}#ARO_TELEMETRY__FORMAT=cloud-logging"
 ENV_VARS="${ENV_VARS}#ARO_TELEMETRY__FILTER=info"
 # The console's Insights page reads these two from Cloud Monitoring (see "Monitoring read access").
 ENV_VARS="${ENV_VARS}#ARO_INSIGHTS__SERVICE=${SERVICE}#ARO_INSIGHTS__JOB=${DRAIN_JOB}"
+if [ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]; then
+  ENV_VARS="${ENV_VARS}#ARO_WHATSAPP__PHONE_NUMBER_ID=${WHATSAPP_PHONE_NUMBER_ID}"
+fi
+if [ "${WHATSAPP_ENABLED:-}" = "true" ] || { [ -z "${WHATSAPP_ENABLED:-}" ] && [ "$WHATSAPP_ACCESS_ON" = "1" ] && [ -n "${WHATSAPP_PHONE_NUMBER_ID:-}" ]; }; then
+  ENV_VARS="${ENV_VARS}#ARO_WHATSAPP__ENABLED=true"
+fi
 
 # The migrate job gets the same plain settings (the config needs them to load) and only the
 # owner URL secret; it is also what the config requires as ARO_DB__URL, so the API's login URL

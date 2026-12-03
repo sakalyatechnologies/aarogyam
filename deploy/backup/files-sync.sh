@@ -22,7 +22,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 log() { printf '{"severity":"%s","event":"%s","message":"%s"}\n' "${LOG_SEVERITY:-INFO}" "$1" "$2"; }
-fail() { LOG_SEVERITY=ERROR log files.sync.failed "$1"; exit 1; }
+fail() { LOG_SEVERITY=ERROR log files.sync.failed "$1" >&2; exit 1; }
 
 # Lists one folder of the Supabase bucket: prints "<path> <size>" for files, "DIR <path>" for folders.
 list_folder() { # prefix
@@ -38,14 +38,17 @@ list_folder() { # prefix
     offset=$((offset + 100))
   done
 }
-walk() { # prefix
-  list_folder "$1" | while IFS= read -r line; do
+walk() ( # prefix (subshell keeps variables local across recursive calls)
+  entries="$(mktemp "$WORK/list.XXXXXX")"
+  list_folder "$1" >"$entries" || exit 1
+  while IFS= read -r line; do
     case "$line" in
-      "DIR "*) walk "${line#DIR }" ;;
+      "DIR "*) walk "${line#DIR }" || exit 1 ;;
       *) printf '%s\n' "$line" ;;
     esac
-  done
-}
+  done <"$entries"
+  rm -f "$entries"
+)
 
 walk "" >"$WORK/source.txt"
 TOTAL="$(wc -l <"$WORK/source.txt" | tr -d ' ')"
@@ -83,7 +86,7 @@ while IFS= read -r line; do
     # Same name, different size: create-only means the first copy stays; say so.
     CHANGED=$((CHANGED + 1)); continue
   fi
-  enc="$(jq -rn --arg v "$path" '$v | @uri')"
+  enc="$(jq -rn --arg v "$path" '$v | split("/") | map(@uri) | join("/")')"
   curl -sS -f -H "Authorization: Bearer ${SUPABASE_SECRET_KEY}" -H "apikey: ${SUPABASE_SECRET_KEY}" \
     -o "$WORK/object" "${SUPABASE_URL}/storage/v1/object/${FILES_BUCKET}/${enc}" || fail "download failed for one object"
   curl -sS -f -X POST -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/octet-stream' \

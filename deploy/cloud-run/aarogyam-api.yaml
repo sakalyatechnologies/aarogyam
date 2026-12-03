@@ -53,21 +53,22 @@ spec:
               value: authenticated
             - name: ARO_AUTH__JWKS_URL
               value: https://REPLACE_WITH_SUPABASE_PROJECT_REF.supabase.co/auth/v1/.well-known/jwks.json
-            # Single staging host for everything, until a wildcard domain exists (see
-            # docs/architecture.md "Environments"). Matches the Worker's EDGE_SECRET and the
-            # org_domains row created in docs/deploy.md.
+            # Distinct clinic portal host template so clinic routes do not collide with
+            # ARO_HOSTS__APP (matching scripts/cloud-run-deploy.sh).
             - name: ARO_HOSTS__PORTAL_HOST_TEMPLATE
-              value: aarogyam-portal.aarogyam.workers.dev
+              value: "{slug}-aarogyam.aarogyam.workers.dev"
             - name: ARO_HOSTS__APP
               value: aarogyam-portal.aarogyam.workers.dev
             - name: ARO_HOSTS__CONSOLE
               value: aarogyam-console.aarogyam.workers.dev
-            # Patient files stay on local disk until object storage is set up (tracked in
-            # docs/handoff.md); /tmp is the only writable path in the distroless image and does
-            # not persist across instances or restarts. No patient files are expected in staging
-            # smoke tests yet.
-            - name: ARO_FILES__DIR
-              value: /tmp/attachments
+            # Patient files live in the private Supabase Storage bucket (Cloud Run's local disk
+            # is ephemeral and wiped on restart or scale-to-zero).
+            - name: SUPABASE_URL
+              value: https://REPLACE_WITH_SUPABASE_PROJECT_REF.supabase.co
+            - name: ARO_FILES__BACKEND
+              value: supabase
+            - name: ARO_FILES__BUCKET
+              value: aarogyam-files
             - name: ARO_TELEMETRY__FORMAT
               value: cloud-logging
             - name: ARO_TELEMETRY__FILTER
@@ -89,4 +90,9 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: aarogyam-files-signing-key
+                  key: latest
+            - name: SUPABASE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aarogyam-supabase-secret-key
                   key: latest

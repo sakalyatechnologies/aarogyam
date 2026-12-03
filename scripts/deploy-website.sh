@@ -33,14 +33,16 @@ set +a
 : "${CLOUDFLARE_ACCOUNT_ID:?missing in .env.cloudflare}"
 export CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
 
-SUBDOMAIN="${CLOUDFLARE_WORKERS_SUBDOMAIN:-<subdomain>}"
 if [ -f .env.supabase ]; then
   set -a
   # shellcheck disable=SC1091
   . ./.env.supabase
   set +a
 fi
-VITE_CONSOLE_URL="${VITE_CONSOLE_URL:-https://aarogyam-console.${SUBDOMAIN}.workers.dev/}"
+if [ -z "${VITE_CONSOLE_URL:-}" ]; then
+  : "${CLOUDFLARE_WORKERS_SUBDOMAIN:?missing in .env.cloudflare}"
+  VITE_CONSOLE_URL="https://aarogyam-console.${CLOUDFLARE_WORKERS_SUBDOMAIN}.workers.dev/"
+fi
 
 echo "== website: pnpm build =="
 (

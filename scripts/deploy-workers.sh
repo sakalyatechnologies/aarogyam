@@ -66,10 +66,12 @@ else
   : "${VITE_SUPABASE_ANON_KEY:?missing in .env.supabase}"
 fi
 
+if [ -z "${PORTAL_HOST_TEMPLATE:-}" ]; then
+  : "${CLOUDFLARE_WORKERS_SUBDOMAIN:?missing in .env.cloudflare}"
+  # The same pattern as the API's ARO_HOSTS__PORTAL_HOST_TEMPLATE (scripts/demo-api.sh).
+  PORTAL_HOST_TEMPLATE='{slug}'"-aarogyam.${CLOUDFLARE_WORKERS_SUBDOMAIN}.workers.dev"
+fi
 SUBDOMAIN="${CLOUDFLARE_WORKERS_SUBDOMAIN:-<subdomain>}"
-# The same pattern as the API's ARO_HOSTS__PORTAL_HOST_TEMPLATE (scripts/demo-api.sh).
-DEFAULT_TEMPLATE='{slug}'"-aarogyam.${SUBDOMAIN}.workers.dev"
-PORTAL_HOST_TEMPLATE="${PORTAL_HOST_TEMPLATE:-$DEFAULT_TEMPLATE}"
 
 deploy_app() {
   local app_dir="$1" worker_dir="$2" worker_name="$3"

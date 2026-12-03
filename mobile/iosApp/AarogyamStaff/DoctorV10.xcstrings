@@ -1549,19 +1549,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lines without a price are left off the bill."
+            "value": "Give every line a price, or remove it, before finishing."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "बिना कीमत वाली लाइनें बिल में नहीं जुड़ेंगी।"
+            "value": "खत्म करने से पहले हर लाइन की कीमत डालें या उसे हटाएँ।"
           }
         },
         "mr": {
           "stringUnit": {
             "state": "translated",
-            "value": "किंमत नसलेल्या ओळी बिलात जोडल्या जाणार नाहीत."
+            "value": "पूर्ण करण्यापूर्वी प्रत्येक ओळीला किंमत द्या किंवा ती काढा."
           }
         }
       }

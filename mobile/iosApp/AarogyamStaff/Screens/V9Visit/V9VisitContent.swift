@@ -136,7 +136,10 @@ struct V9VisitContent: View {
             feePaise: clinic.permissions.contains("billing.write") && view.bill.totalPaise > 0 ? view.bill.totalPaise : nil
         )
         Task {
+            let hadStaged = !staged.isEmpty
             if !(await commitProcedures()) { closing = false; return closeError = V9("v9v.close.procedures_failed") }
+            // Treatments just saved change the bill: show it again and let the doctor close on what they see.
+            if hadStaged && clinic.permissions.contains("billing.write") { holder.loadBill(); closing = false; return }
             if !view.bullets.isEmpty, view.save != .signed {
                 holder.sign()
                 if !(await waitSigned()) { closing = false; return closeError = V9("v9v.close.sign_failed") }

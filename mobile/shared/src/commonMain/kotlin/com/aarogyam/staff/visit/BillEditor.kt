@@ -21,6 +21,12 @@ data class BillDraft(
     val loaded: Boolean = false,
 ) {
     val subtotalPaise: Long get() = lines.sumOf { it.amountPaise }
+
+    /**
+     * The bill can't go as it stands: a line has no price, or the discount is more than the bill. The
+     * doctor prices or removes the line, as on the portal, so what goes is exactly what shows.
+     */
+    val blocksFinish: Boolean get() = problem == BillProblem.NoPrice || problem == BillProblem.DiscountTooBig
     val totalPaise: Long get() = (subtotalPaise - discountPaise).coerceAtLeast(0)
 
     val problem: BillProblem?

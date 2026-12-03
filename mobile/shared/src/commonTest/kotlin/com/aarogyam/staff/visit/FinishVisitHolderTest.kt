@@ -73,7 +73,12 @@ class FinishVisitHolderTest {
         }
         backend.on(finishRoute, *(if (finishAnswers.isEmpty()) arrayOf(ok) else finishAnswers))
         val clinic = openClinic(backend, testGraph(backend, backgroundScope), this, listOf("clinical.write"))
-        return FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
+        val holder = FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
+        // These tests are about the finish: the bill loads first, then its one unpriced line (Consultation,
+        // no price list here) goes, so an unpriced line never blocks them by chance.
+        holder.bill.state.first { it.loaded }
+        holder.bill.remove(0)
+        return holder
     }
 
     private fun sources(
@@ -236,6 +241,33 @@ class FinishVisitHolderTest {
             val body = backend.finishBody().text()
             assertTrue(""""tooth":36""" in body, body)
             assertTrue(""""treatment_code":"root_canal"""" in body, body)
+        }
+
+    @Test
+    fun an_unpriced_line_blocks_the_finish_until_it_is_priced_or_removed() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(visitRoute, { json(detail(procedure("a", "done", 150000))) })
+            backend.on(finishRoute, { json("$finished}") })
+            val clinic = openClinic(backend, testGraph(backend, backgroundScope), this, listOf("clinical.write"))
+            val holder = FinishVisitStateHolder(clinic, "v1", backgroundScope, today = { LocalDate(2026, 10, 12) })
+            holder.attach(sources(draft = null))
+            // Consultation (no price list) has no price: nothing goes.
+            assertTrue(
+                holder.bill.state
+                    .first { it.loaded }
+                    .blocksFinish,
+            )
+            holder.finish(collectNow = false)
+            assertEquals(0, backend.count(finishRoute))
+            // Priced: the bill goes with both lines and their total.
+            holder.bill.setPrice(0, 50000)
+            assertEquals(false, holder.bill.state.value.blocksFinish)
+            holder.finish(collectNow = false)
+            holder.done()
+            val body = backend.finishBody().text()
+            assertTrue(""""fee_paise":200000""" in body, body)
+            assertTrue(""""description":"Consultation"""" in body && """"description":"Filling"""" in body, body)
         }
 
     @Test

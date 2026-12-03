@@ -183,7 +183,7 @@
     <string name="vv_bill_subtotal">Subtotal</string>
     <string name="vv_bill_discount">Discount (₹)</string>
     <string name="vv_bill_total">Total</string>
-    <string name="vv_bill_noprice">Lines without a price are left off the bill.</string>
+    <string name="vv_bill_noprice">Give every line a price, or remove it, before finishing.</string>
     <string name="vv_bill_discount_big">The discount is more than the bill.</string>
     <string name="vv_dv10_wrap_finishing">Closing the visit</string>
     <string name="vv_dv10_wrap_followup">Follow-up</string>

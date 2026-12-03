@@ -176,6 +176,8 @@ private struct WrapUpBody: View {
     }
 
     private var canFinish: Bool {
+        // Every line needs a price (or to be removed) first, so the bill is exactly what shows.
+        if state.bill.blocksFinish { return false }
         if case .needsOverride = onEnum(of: state.phase) { return !reason.trimmingCharacters(in: .whitespaces).isEmpty }
         return true
     }

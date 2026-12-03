@@ -105,9 +105,16 @@ internal fun VisitContent(
                 feePaise = if (canBill) view.bill.totalPaise.takeIf { it > 0 } else null,
             )
         scope.launch {
+            val hadStaged = staged.isNotEmpty()
             if (!saveStaged()) {
                 closing = false
                 return@launch run { closeError = R.string.vv_v9v_close_procedures_failed }
+            }
+            // Treatments just saved change the bill: show it again and let the doctor close on what they see.
+            if (hadStaged && canBill) {
+                holder.loadBill()
+                closing = false
+                return@launch
             }
             if (view.bullets.isNotEmpty() && view.save != NoteSave.Signed) {
                 holder.sign()

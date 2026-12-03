@@ -212,7 +212,7 @@ class VisitStateHolder(
      * Saves any unsaved note, then closes the visit; the one request also plans the follow-up on
      * [followUpOn] (`YYYY-MM-DD`, with [reason]) and starts the draft bill from [feePaise]. If the
      * server refuses any part (a past date, no permission) nothing happens and the visit stays open. With [withBill]
-     * the draft bill is [bill], line by line (read again first unless edited), and [feePaise] is its total.
+     * the draft bill is [bill] exactly as shown, line by line, and [feePaise] is its total.
      */
     fun closeWith(
         followUpOn: String?,
@@ -237,7 +237,6 @@ class VisitStateHolder(
                     return@launch if (withBill) queued(bill.items(), bill.totalPaise) else queued(emptyList(), feePaise)
                 }
                 // The server plans the follow-up and starts the draft bill with the close (BE5), line by line.
-                if (withBill && !bill.state.value.edited) bill.refresh()
                 val fee = if (withBill) bill.totalPaise else feePaise
                 val items = if (withBill) bill.items() else emptyList()
                 val answer = clinic.api.finishVisit(view.visitId, finishBody(followUpOn, reason, fee, items))

@@ -68,7 +68,10 @@ internal fun BillEditorCard(
                 BillProblem.DiscountTooBig -> R.string.vv_bill_discount_big
                 else -> null
             }
-        hint?.let { Text(stringResource(it), style = SkTypography.caption, color = colors.textMuted.color) }
+        hint?.let {
+            val color = if (draft.blocksFinish) colors.dangerText.color else colors.textMuted.color
+            Text(stringResource(it), style = SkTypography.bodyStrong, color = color)
+        }
     }
 }
 

@@ -185,6 +185,11 @@ class ChartStateHolder(
         elsewhere: Boolean = false,
         /** The treatment is started and not finished. */
         inProgress: Boolean = false,
+        /**
+         * The open visit it was done in, so the visit bills it and its summary shows it; null outside
+         * a visit (an exam's findings from before).
+         */
+        visitId: String? = null,
     ) {
         val current = model ?: return
         val teeth = current.group.takeIf { current.several && it.isNotEmpty() } ?: listOfNotNull(current.selected)
@@ -205,7 +210,7 @@ class ChartStateHolder(
             )
         publish(current.copy(teeth = drawn, saving = true, recordError = null))
         scope.launch {
-            when (val result = clinic.api.recordDentalChart(patientId, NewChartEntries(entries))) {
+            when (val result = clinic.api.recordDentalChart(patientId, NewChartEntries(entries, visitId = visitId))) {
                 is Outcome.Success -> {
                     val now = model ?: return@launch
                     publish(

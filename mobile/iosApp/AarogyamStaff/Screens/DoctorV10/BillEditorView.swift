@@ -35,7 +35,7 @@ struct BillEditorView: View {
             }
             sumRow(dv10("dv10.bill.total"), draft.totalPaise, strong: true)
             if let hint {
-                Text(hint).v7Text(13).foregroundStyle(r.onSurfaceVariant.color)
+                Text(hint).v7Text(14, .bold).foregroundStyle(draft.blocksFinish ? r.error.color : r.onSurfaceVariant.color)
             }
         }
     }

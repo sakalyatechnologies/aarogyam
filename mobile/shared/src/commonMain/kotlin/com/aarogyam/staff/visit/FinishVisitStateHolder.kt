@@ -71,6 +71,7 @@ internal class FinishVisitStateHolder(
     }
 
     override fun finish(collectNow: Boolean) {
+        if (bill.state.value.blocksFinish) return
         val before = mutableState.value
         if (before.phase is FinishPhase.Finishing || before.phase is FinishPhase.Done ||
             before.phase is FinishPhase.Queued
@@ -124,8 +125,8 @@ internal class FinishVisitStateHolder(
                 }
             }
         }
-        // 2. The bill again, now the treatments staged on the visit screen are saved, then one finish, `ready_to_bill`.
-        if (!bill.state.value.edited && writes?.online != false) bill.refresh()
+        // 2. One finish, `ready_to_bill`, with the bill exactly as the doctor sees it (read when the sheet opened,
+        // after the visit screen's staged treatments were saved).
         val now = mutableState.value
         val followUpOn = s.followUp.days?.let { today().plus(it, DateTimeUnit.DAY).toString() }
         val body =

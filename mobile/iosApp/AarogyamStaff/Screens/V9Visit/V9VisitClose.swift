@@ -59,6 +59,7 @@ struct V9CloseArea: View {
                 .accessibilityElement(children: .contain)
             } else {
                 SkPillButton(CL("c.visit.close"), variant: .warm, icon: V7Icon.path("check"), wide: true, loading: closing, action: onClose)
+                    .disabled(canBill && bill.blocksFinish)
                     .disabled(closing)
                 Text("v9v.close.note", tableName: "VisitV9").v7Text(12).foregroundStyle(r.onSurfaceVariant.color).multilineTextAlignment(.center)
             }

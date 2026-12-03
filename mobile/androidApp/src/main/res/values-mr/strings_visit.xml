@@ -183,7 +183,7 @@
     <string name="vv_bill_subtotal">उप-एकूण</string>
     <string name="vv_bill_discount">सूट (₹)</string>
     <string name="vv_bill_total">एकूण</string>
-    <string name="vv_bill_noprice">किंमत नसलेल्या ओळी बिलात जोडल्या जाणार नाहीत.</string>
+    <string name="vv_bill_noprice">पूर्ण करण्यापूर्वी प्रत्येक ओळीला किंमत द्या किंवा ती काढा.</string>
     <string name="vv_bill_discount_big">सूट बिलापेक्षा जास्त आहे.</string>
     <string name="vv_dv10_wrap_finishing">भेट बंद होत आहे</string>
     <string name="vv_dv10_wrap_followup">पाठपुरावा</string>

@@ -2,6 +2,7 @@ package com.aarogyam.staff.chart
 
 import com.aarogyam.staff.ScreenError
 import com.aarogyam.staff.api.addProcedure
+import com.aarogyam.staff.api.model.Code
 import com.aarogyam.staff.api.model.NewProcedure
 import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.device.Dictation
@@ -180,7 +181,9 @@ class ToothSheetStateHolder(
             }
         val elsewhere = f.elsewhere && f.canElsewhere
         plan.finding?.let {
-            chart.record(it, surfaces, f.treatment, f.material, f.note, moved?.id, elsewhere, plan.inProgress)
+            // In a visit the mark carries the visit, so the bill and the visit summary count it.
+            val visit = visitId.takeIf { !elsewhere && f.treatment != null }
+            chart.record(it, surfaces, f.treatment, f.material, f.note, moved?.id, elsewhere, plan.inProgress, visit)
         }
         if (elsewhere) {
             // Another dentist's work is history on the chart, not something done in this visit.
@@ -199,6 +202,9 @@ class ToothSheetStateHolder(
                 val body =
                     NewProcedure(
                         name = f.treatment.label,
+                        // The treatment's id, the same as on the chart mark, so the bill prices it by code
+                        // and counts the mark and the procedure once.
+                        code = Code(code = f.treatment.id, system = CUSTOM_CODE),
                         tooth = tooth.toLong(),
                         surfaces = surfaces.map { it.name }.ifEmpty { null },
                         note = f.note.trim().ifEmpty { null },
@@ -367,5 +373,8 @@ class ToothSheetStateHolder(
 
     private companion object {
         const val MAX_NOTE = 1000
+
+        /** The code system for a treatment's own id (`Code.system`). */
+        const val CUSTOM_CODE = "custom"
     }
 }

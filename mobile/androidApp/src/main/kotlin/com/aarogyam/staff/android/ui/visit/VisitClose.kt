@@ -139,7 +139,7 @@ internal fun VisitCloseArea(
             SkButton(
                 stringResource(R.string.vv_c_visit_close),
                 onClick = onClose,
-                enabled = !closing,
+                enabled = !closing && !(canBill && bill.blocksFinish),
                 modifier = Modifier.fillMaxWidth(),
             )
             Muted(stringResource(R.string.vv_v9v_close_note), Modifier.fillMaxWidth())

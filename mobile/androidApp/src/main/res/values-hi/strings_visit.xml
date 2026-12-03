@@ -183,7 +183,7 @@
     <string name="vv_bill_subtotal">उप-योग</string>
     <string name="vv_bill_discount">छूट (₹)</string>
     <string name="vv_bill_total">कुल</string>
-    <string name="vv_bill_noprice">बिना कीमत वाली लाइनें बिल में नहीं जुड़ेंगी।</string>
+    <string name="vv_bill_noprice">खत्म करने से पहले हर लाइन की कीमत डालें या उसे हटाएँ।</string>
     <string name="vv_bill_discount_big">छूट बिल से ज़्यादा है।</string>
     <string name="vv_dv10_wrap_finishing">विज़िट बंद हो रही है</string>
     <string name="vv_dv10_wrap_followup">फ़ॉलो-अप</string>

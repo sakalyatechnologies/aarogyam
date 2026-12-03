@@ -177,7 +177,9 @@ internal fun WrapUpSheet(
                         finish.setOverrideReason(it)
                     }
                     if (stagedFailed) Banner(stringResource(R.string.vv_v9v_close_procedures_failed), error = true)
-                    val canFinish = phase !is FinishPhase.NeedsOverride || reason.isNotBlank()
+                    // Every line needs a price (or to be removed) first, so the bill is exactly what shows.
+                    val canFinish =
+                        (phase !is FinishPhase.NeedsOverride || reason.isNotBlank()) && !state.bill.blocksFinish
                     SkButton(
                         stringResource(R.string.vv_dv10_wrap_collect),
                         onClick = { go(true) },

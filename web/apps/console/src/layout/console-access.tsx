@@ -18,6 +18,13 @@ const READ_MS = 3000;
 
 /** Set once this page load turned someone away, so the message outlives the sign-out that follows it. */
 let turnedAway = false;
+let stopWatchingTurnedAway: (() => void) | undefined;
+
+export function resetTurnedAway(): void {
+  turnedAway = false;
+  stopWatchingTurnedAway?.();
+  stopWatchingTurnedAway = undefined;
+}
 
 export function wasTurnedAway(): boolean {
   return turnedAway;
@@ -29,6 +36,16 @@ export function useLeaveForNoAccess(active: boolean) {
   useEffect(() => {
     if (active) {
       turnedAway = true;
+      let sawSignedOut = auth.getState().status === "signed_out";
+      stopWatchingTurnedAway?.();
+      stopWatchingTurnedAway = auth.subscribe(() => {
+        const status = auth.getState().status;
+        if (status === "signed_out") {
+          sawSignedOut = true;
+        } else if (sawSignedOut && status === "signed_in") {
+          resetTurnedAway();
+        }
+      });
       void signOutToSite(auth, centralSignInSetting(), READ_MS);
     }
   }, [active, auth]);
@@ -54,6 +71,11 @@ function NoConsoleAccess() {
 export function ConsoleAccessGate() {
   const api = useApi();
   const me = useQuery({ queryKey: ["me"], queryFn: ({ signal }) => unwrap(api.getMe({ signal })) });
+  useEffect(() => {
+    if (me.data?.console_access === true) {
+      resetTurnedAway();
+    }
+  }, [me.data?.console_access]);
   if (me.isPending) {
     return (
       <div className="p-6" role="status" aria-label="Checking console access">

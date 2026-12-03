@@ -1419,4 +1419,33 @@ describe("createHttpClient expense requests", () => {
     expect(shown.ok && [shown.value.items[0]?.method, shown.value.items[0]?.bill?.mime_type]).toEqual(["card", "application/pdf"]);
     expect((await read({ bill: { mime_type: 3 } })).ok).toBe(false);
   });
+
+  it("recovers when getToken throws and never attaches bearer tokens on anonymous public routes", async () => {
+    const throwingToken = vi.fn(() => Promise.reject(new Error("token boom")));
+    const authedStub = stubFetch(json(200, { items: [] }));
+    const authedClient = createHttpClient("", throwingToken, { fetch: authedStub.fetch });
+    const res = await authedClient.listPatients();
+    expect(res.ok).toBe(true);
+    expect(new Headers(authedStub.calls[0]?.init?.headers).has("authorization")).toBe(false);
+
+    const secretToken = vi.fn(() => "super-secret-jwt");
+    const pubStub = stubFetch(() => Promise.resolve(json(404, { error: { code: "not_found", message: "none" } })));
+    const pubClient = createHttpClient("", secretToken, { fetch: pubStub.fetch });
+    await pubClient.getSharedPreview("tok");
+    await pubClient.openShared("tok");
+    await pubClient.verifyPrescription("tok");
+    await pubClient.unsubscribe("tok");
+    await pubClient.getArrivePage("k1");
+    await pubClient.sendArrival({ k: "k1", first_name: "A", for_self: true, phone: "9876543210", reasons: ["checkup"], consent_care: true });
+    await pubClient.getBookingOptions();
+    await pubClient.lookupPincode("411001");
+    await pubClient.submitRegistration({ clinic_name: "C", contact_name: "O", email: "o@e.com", phone: "9876543210", city: "Pune", specialty: "dental" });
+    await pubClient.getPublicSite();
+
+    expect(secretToken).not.toHaveBeenCalled();
+    expect(pubStub.calls).toHaveLength(10);
+    for (const c of pubStub.calls) {
+      expect(new Headers(c.init?.headers).has("authorization")).toBe(false);
+    }
+  });
 });

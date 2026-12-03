@@ -86,7 +86,7 @@ function useCodeStep(auth: EmailCodeAuthClient, factorId: string | undefined, on
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
-    if (factorId === undefined) {
+    if (busy || factorId === undefined || code.length !== 6) {
       return;
     }
     setBusy(true);

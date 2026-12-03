@@ -1,5 +1,5 @@
 // Aarogyam-owned. The one sign-in for everyone, styled with the Lovable site's own classes.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BootLoader } from "@aarogyam/auth/boot-loader";
 
@@ -32,14 +32,43 @@ export function SignInPage({ onBack, onRegister }: { onBack: () => void; onRegis
   const [signing, setSigning] = useState(false);
   const [opening, setOpening] = useState("Signing you in…");
   const [fail, setFail] = useState<Fail | null>(null);
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const latestToken = async (fallback: string): Promise<string> => {
+    try {
+      const auth = await getAuthClient();
+      const fresh = await auth.getAccessToken();
+      if (fresh !== null) {
+        if (mounted.current) setToken(fresh);
+        return fresh;
+      }
+    } catch {
+      // Fall back to the previously fetched token.
+    }
+    return fallback;
+  };
 
   const goTo = async (accessToken: string) => {
+    if (!mounted.current) return;
     setStep("routing");
     setErr("");
     setFail(null);
     const me = await fetchMe(accessToken);
+    if (!mounted.current) return;
     if (!me.ok) {
-      setFail({ message: me.message, retry: () => void goTo(accessToken) });
+      setFail({
+        message: me.message,
+        retry: () => {
+          void latestToken(accessToken).then((fresh) => goTo(fresh));
+        },
+      });
       return;
     }
     // `?next=` (set by a clinic or the console) goes first, but only to a place this person belongs to.
@@ -53,13 +82,17 @@ export function SignInPage({ onBack, onRegister }: { onBack: () => void; onRegis
 
   // A one-time code signs the person in on the clinic's (or the console's) own host.
   const openPlace = async (accessToken: string, host: string, name: string) => {
+    if (!mounted.current) return;
     setErr("");
     setFail(null);
     setPicker(null);
     setOpening(`Opening ${name}…`);
-    const handoff = await requestHandoff(accessToken, host);
+    const freshToken = await latestToken(accessToken);
+    if (!mounted.current) return;
+    const handoff = await requestHandoff(freshToken, host);
+    if (!mounted.current) return;
     if (!handoff.ok) {
-      setFail({ message: handoff.message, retry: () => void openPlace(accessToken, host, name) });
+      setFail({ message: handoff.message, retry: () => void openPlace(freshToken, host, name) });
       return;
     }
     window.location.assign(handoffUrl(host, handoff.value));
@@ -68,9 +101,13 @@ export function SignInPage({ onBack, onRegister }: { onBack: () => void; onRegis
   // Someone who already signed in on this browser skips the form.
   useEffect(() => {
     if (!signInConfigured) return;
+    let active = true;
     void verifiedAccessToken().then(async (t) => {
-      if (t !== null) await goTo(t);
+      if (active && t !== null) await goTo(t);
     });
+    return () => {
+      active = false;
+    };
     // Runs once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -101,16 +138,19 @@ export function SignInPage({ onBack, onRegister }: { onBack: () => void; onRegis
   };
 
   const sendCode = async () => {
+    if (busy) return;
     if (!email.trim()) return setErr("Enter your email address.");
     const auth = await getAuthClient();
     await run(() => auth.requestCode(email.trim()), () => setStep("code"));
   };
   const verify = async () => {
+    if (busy || code.length !== 6) return;
     const auth = await getAuthClient();
     setSigning(true);
     await run(() => auth.verifyCode(email.trim(), code), () => finish(auth));
   };
   const withPassword = async () => {
+    if (busy) return;
     const auth = await getAuthClient();
     setSigning(true);
     await run(() => auth.signInWithPassword(email.trim(), password), () => finish(auth));

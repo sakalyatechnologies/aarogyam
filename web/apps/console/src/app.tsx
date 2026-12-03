@@ -46,16 +46,25 @@ export function App({ services }: { services: ConsoleServices }) {
     () => (services.telemetry === true ? installPageTelemetry({ router, getToken: services.auth.getAccessToken }) : undefined),
     [router, services],
   );
-  // Nothing fetched for one person survives their sign-out.
-  useEffect(
-    () =>
-      services.auth.subscribe(() => {
-        if (services.auth.getState().status === "signed_out") {
+  // Nothing fetched for one person survives their sign-out or user switch.
+  useEffect(() => {
+    const initial = services.auth.getState();
+    let previousUserId: string | null = initial.status === "signed_in" ? initial.user.id : null;
+    return services.auth.subscribe(() => {
+      const state = services.auth.getState();
+      if (state.status === "signed_out") {
+        previousUserId = null;
+        queryClient.clear();
+        return;
+      }
+      if (state.status === "signed_in") {
+        if (previousUserId !== null && previousUserId !== state.user.id) {
           queryClient.clear();
         }
-      }),
-    [services.auth, queryClient],
-  );
+        previousUserId = state.user.id;
+      }
+    });
+  }, [services.auth, queryClient]);
   return (
     <Providers services={services} queryClient={queryClient}>
       <RouterProvider router={router} />

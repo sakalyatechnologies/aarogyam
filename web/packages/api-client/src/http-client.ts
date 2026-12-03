@@ -239,6 +239,8 @@ interface Call<T> {
   headers?: Readonly<Record<string, string>>;
   /** The success body is a file, returned as a `Blob` (the `schema` is not used). */
   binary?: boolean;
+  /** Skip reading or attaching the bearer token (unauthenticated public routes). */
+  anonymous?: true;
   signal?: AbortSignal | undefined;
 }
 
@@ -250,11 +252,18 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
   const send = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const root = baseUrl.replace(/\/+$/, "");
 
-  async function call<T>({ method, path, schema, query, body, headers: extraHeaders, binary, signal }: Call<T>): Promise<ApiResult<T>> {
+  async function call<T>({ method, path, schema, query, body, headers: extraHeaders, binary, anonymous, signal }: Call<T>): Promise<ApiResult<T>> {
     const headers = new Headers({ accept: binary === true ? "*/*" : "application/json" });
-    const token = await getToken();
-    if (token !== null && token !== "") {
-      headers.set("authorization", `Bearer ${token}`);
+    if (anonymous !== true) {
+      let token: string | null = null;
+      try {
+        token = await getToken();
+      } catch {
+        token = null;
+      }
+      if (token !== null && token !== "") {
+        headers.set("authorization", `Bearer ${token}`);
+      }
     }
     if (extraHeaders !== undefined) {
       for (const [key, value] of Object.entries(extraHeaders)) {
@@ -967,7 +976,7 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       }),
 
     submitRegistration: (input, opts) =>
-      call({ method: "POST", path: "/api/v1/registrations", schema: registrationReceived, body: input, signal: opts?.signal }),
+      call({ method: "POST", path: "/api/v1/registrations", schema: registrationReceived, body: input, anonymous: true, signal: opts?.signal }),
 
     listApplications: (status, opts) =>
       call({ method: "GET", path: "/api/v1/console/applications", schema: applications, query: { status }, signal: opts?.signal }),
@@ -1283,17 +1292,17 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       call({ method: "POST", path: `/api/v1/patients/${encodeURIComponent(id)}/record-shares`, schema: recordShare, body: input, signal: opts?.signal }),
 
     getSharedPreview: (token, opts) =>
-      call({ method: "GET", path: `/api/v1/shared/${encodeURIComponent(token)}`, schema: sharedPreview, signal: opts?.signal }),
+      call({ method: "GET", path: `/api/v1/shared/${encodeURIComponent(token)}`, schema: sharedPreview, anonymous: true, signal: opts?.signal }),
     getSharedLetterhead: (token, opts) =>
-      call({ method: "GET", path: `/api/v1/shared/${encodeURIComponent(token)}/letterhead`, schema: letterheadDocument, signal: opts?.signal }),
+      call({ method: "GET", path: `/api/v1/shared/${encodeURIComponent(token)}/letterhead`, schema: letterheadDocument, anonymous: true, signal: opts?.signal }),
     openShared: (token, opts) =>
-      call({ method: "POST", path: `/api/v1/shared/${encodeURIComponent(token)}/open`, schema: prescription, signal: opts?.signal }),
+      call({ method: "POST", path: `/api/v1/shared/${encodeURIComponent(token)}/open`, schema: prescription, anonymous: true, signal: opts?.signal }),
     verifyPrescription: (token, opts) =>
-      call({ method: "GET", path: `/api/v1/verify/prescriptions/${encodeURIComponent(token)}`, schema: verification, signal: opts?.signal }),
+      call({ method: "GET", path: `/api/v1/verify/prescriptions/${encodeURIComponent(token)}`, schema: verification, anonymous: true, signal: opts?.signal }),
     unsubscribe: (token, opts) =>
-      call({ method: "POST", path: `/api/v1/public/unsubscribe/${encodeURIComponent(token)}`, schema: unsubscribed, signal: opts?.signal }),
+      call({ method: "POST", path: `/api/v1/public/unsubscribe/${encodeURIComponent(token)}`, schema: unsubscribed, anonymous: true, signal: opts?.signal }),
 
-    getBookingOptions: (opts) => call({ method: "GET", path: "/api/v1/public/booking", schema: bookingOptions, signal: opts?.signal }),
+    getBookingOptions: (opts) => call({ method: "GET", path: "/api/v1/public/booking", schema: bookingOptions, anonymous: true, signal: opts?.signal }),
     getAvailability: (date, practitionerId, opts) =>
       call({
         method: "GET",
@@ -1326,7 +1335,7 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
     getMyWorkingHours: (opts) => call({ method: "GET", path: "/api/v1/me/working-hours", schema: workingHours, signal: opts?.signal }),
     setMyWorkingHours: (hours, opts) =>
       call({ method: "PUT", path: "/api/v1/me/working-hours", schema: workingHours, body: hours, signal: opts?.signal }),
-    getPublicSite: (opts) => call({ method: "GET", path: "/api/v1/public/site", schema: sitePage, signal: opts?.signal }),
+    getPublicSite: (opts) => call({ method: "GET", path: "/api/v1/public/site", schema: sitePage, anonymous: true, signal: opts?.signal }),
 
     // Walk-in fast path.
     registerWalkIn: (input, opts) => call({ method: "POST", path: "/api/v1/walk-ins", schema: walkIn, body: input, signal: opts?.signal }),
@@ -1384,11 +1393,11 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
     newSelfCheckInKey: (opts) =>
       call({ method: "POST", path: "/api/v1/settings/self-check-in/key", schema: selfCheckInSettings, signal: opts?.signal }),
     getArrivePage: (key, opts) =>
-      call({ method: "GET", path: `/api/v1/public/arrive?k=${encodeURIComponent(key)}`, schema: arrivePage, signal: opts?.signal }),
+      call({ method: "GET", path: `/api/v1/public/arrive?k=${encodeURIComponent(key)}`, schema: arrivePage, anonymous: true, signal: opts?.signal }),
     sendArrival: (input, opts) =>
-      call({ method: "POST", path: "/api/v1/public/arrivals", schema: received, body: input, signal: opts?.signal }),
+      call({ method: "POST", path: "/api/v1/public/arrivals", schema: received, body: input, anonymous: true, signal: opts?.signal }),
     lookupPincode: (pin, opts) =>
-      call({ method: "GET", path: `/api/v1/public/pincodes/${encodeURIComponent(pin)}`, schema: pincodeInfo, signal: opts?.signal }),
+      call({ method: "GET", path: `/api/v1/public/pincodes/${encodeURIComponent(pin)}`, schema: pincodeInfo, anonymous: true, signal: opts?.signal }),
     listArrivals: (opts) => call({ method: "GET", path: "/api/v1/arrivals", schema: arrivalList, signal: opts?.signal }),
     acceptArrival: (id, input, opts) =>
       call({ method: "POST", path: `/api/v1/arrivals/${encodeURIComponent(id)}/accept`, schema: walkIn, body: input, signal: opts?.signal }),

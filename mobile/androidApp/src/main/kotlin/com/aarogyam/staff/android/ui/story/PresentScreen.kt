@@ -98,7 +98,11 @@ internal fun PresentScreen(
         Box(Modifier.fillMaxSize().background(background).systemBarsPadding()) {
             AndroidView(
                 factory = { context ->
-                    storyWebView(context, holder::onPageMessage).also {
+                    storyWebView(
+                        context,
+                        holder::onPageMessage,
+                        allowedImageUrls = { holder.allowedImageUrls.value },
+                    ).also {
                         it.setBackgroundColor(background.toArgb())
                         webView = it
                     }

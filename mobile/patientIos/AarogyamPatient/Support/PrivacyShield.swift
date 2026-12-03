@@ -8,7 +8,13 @@ extension View {
 
 private struct PrivacyShield: ViewModifier {
     @Environment(\.scenePhase) private var phase
-    @State private var captured = false
+    @State private var captured = Self.isScreenCaptured()
+
+    private static func isScreenCaptured() -> Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen }
+            .contains { $0.isCaptured }
+    }
 
     func body(content: Content) -> some View {
         let hidden = phase != .active || captured
@@ -20,8 +26,10 @@ private struct PrivacyShield: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
+            .onAppear { captured = Self.isScreenCaptured() }
+            .onChange(of: phase) { _, _ in captured = Self.isScreenCaptured() }
             .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { note in
-                captured = (note.object as? UIScreen)?.isCaptured ?? false
+                captured = ((note.object as? UIScreen)?.isCaptured ?? false) || Self.isScreenCaptured()
             }
     }
 }

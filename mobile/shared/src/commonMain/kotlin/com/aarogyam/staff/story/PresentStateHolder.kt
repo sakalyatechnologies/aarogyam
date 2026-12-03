@@ -82,6 +82,11 @@ class PresentStateHolder(
     private val eventQueue = Channel<PresentEvent>(Channel.UNLIMITED)
     val events: Flow<PresentEvent> = eventQueue.receiveAsFlow()
 
+    private val mutableAllowedImageUrls = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Signed X-ray image URLs given to the story page; the WebView allows subresource loads for these only. */
+    val allowedImageUrls: StateFlow<Set<String>> = mutableAllowedImageUrls.asStateFlow()
+
     private var mouth: JsonObject? = null
     private var present: JsonObject? = null
     private var style: String? = null
@@ -213,6 +218,12 @@ class PresentStateHolder(
         showJob =
             scope.launch {
                 val xrays = extras.xrayOptions(clinic, pinEdits)
+                mutableAllowedImageUrls.value =
+                    xrays
+                        ?.mapNotNull { item ->
+                            ((item as? JsonObject)?.get("url") as? JsonPrimitive)?.contentOrNull
+                        }?.toSet()
+                        .orEmpty()
                 val canSeePrices = "billing.read" in clinic.permissions
                 scriptQueue.trySend(
                     StoryBridge.present(

@@ -228,6 +228,13 @@ class PresentTest {
             assertTrue(""""plans":{"items":[]}""" in script, script)
             assertTrue(""""discussions":{"discussions":[{"tooth":36}]}""" in script, script)
             assertTrue("can_write" !in script && "can_see_prices" !in script, script)
+            assertEquals(
+                setOf(
+                    "https://$SUNRISE/api/v1/attachments/a-here/content?t=s1",
+                    "https://$SUNRISE/api/v1/attachments/a-old/content?t=s2",
+                ),
+                present.allowedImageUrls.value,
+            )
 
             val reader = open(backend)
             reader.onPageMessage("""{"type":"ready","bundle_version":1}""")

@@ -352,6 +352,21 @@ impl AuthSettings {
                 .map(|issuer| format!("{issuer}/.well-known/jwks.json"))
         })
     }
+
+    /// Refuses `staff_mfa = false` in production: Sakalya staff must always use an authenticator
+    /// code (`aal2`) where real patient data lives.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `staff_mfa` is `false` and `environment` is
+    /// [`Environment::Production`].
+    pub fn ensure_allowed(&self, environment: Environment) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !environment.is_production() || self.staff_mfa,
+            "auth.staff_mfa cannot be disabled in production"
+        );
+        Ok(())
+    }
 }
 
 /// The Supabase project, for token checks and for creating people's sign-in accounts.

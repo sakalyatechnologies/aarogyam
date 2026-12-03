@@ -117,6 +117,12 @@ pub fn standard_throttle_with(
         RuleConfig::new("ip-pincode", KeyKind::Ip, 60, 60)
             .on_paths(&["/api/v1/public/pincodes/"])
             .on_methods(&["GET"]),
+        // Shared patient links (prescriptions, records, visit summaries, plan responses):
+        // tokens are high-entropy secrets, but unauthenticated reads and writes are still capped.
+        RuleConfig::new("ip-shared-link", KeyKind::Ip, 60, 60).on_paths(&["/api/v1/shared/"]),
+        // Public prescription verification QR codes.
+        RuleConfig::new("ip-verify-prescription", KeyKind::Ip, 30, 60)
+            .on_paths(&["/api/v1/verify/prescriptions/"]),
         RuleConfig::new("public-booking-identity", KeyKind::Custom, 6, 60 * 60),
         // Unknown offer codes per member (the handler checks on each miss); per instance.
         RuleConfig::new("member-promo-miss", KeyKind::Custom, 10, 10 * 60),

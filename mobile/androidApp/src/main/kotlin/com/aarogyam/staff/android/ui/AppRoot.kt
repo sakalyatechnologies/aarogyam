@@ -131,12 +131,15 @@ private fun Signed(
                         else -> Routes.MAIN
                     }
                 val nav = rememberNavController()
-                // Each move replaces the stack, so a screen's state holder ends with it.
-                LaunchedEffect(target) {
-                    if (nav.currentDestination?.route != target) {
+                var shownClinic by remember { mutableStateOf(clinic?.slug) }
+                // Each move (and a direct push clinic switch) replaces the stack, so old clinic ViewModels and PHI end immediately.
+                LaunchedEffect(target, clinic?.slug) {
+                    val clinicSwitched = target == Routes.MAIN && clinic?.slug != shownClinic
+                    shownClinic = clinic?.slug
+                    if (nav.currentDestination?.route != target || clinicSwitched) {
                         nav.navigate(target) {
                             popUpTo(nav.graph.id) { inclusive = true }
-                            launchSingleTop = true
+                            launchSingleTop = !clinicSwitched
                         }
                     }
                 }

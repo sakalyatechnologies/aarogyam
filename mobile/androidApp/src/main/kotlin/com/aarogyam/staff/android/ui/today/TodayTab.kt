@@ -86,9 +86,9 @@ fun TodayTab(
             avatar = graph.preferences.get(PreferenceKey.AvatarChoice) ?: defaultAvatar(clinic)
         }
     }
-    val badges = rememberHolder { graph.badges(clinic, it) }
+    val badges = rememberHolder(clinic.slug) { graph.badges(clinic, it) }
     val counts by badges.state.collectAsStateWithLifecycle()
-    val tasks = rememberHolder { graph.myTasks(clinic, it) }
+    val tasks = rememberHolder(clinic.slug) { graph.myTasks(clinic, it) }
     val taskState by tasks.state.collectAsStateWithLifecycle()
     val usesDesk = TodayLogic.usesDesk(clinic.permissions)
     val showsTasks = TodayLogic.showsTasks(clinic.permissions)
@@ -113,7 +113,7 @@ fun TodayTab(
                     IconWell("qr", stringResource(R.string.pqr_title), { qr = true })
                 }
             } else {
-                val today = rememberHolder { graph.today(clinic, it) }
+                val today = rememberHolder(clinic.slug) { graph.today(clinic, it) }
                 LaunchedEffect(today) { pollWhileInFront(PollingUpdates.POLL_MILLIS) { today.refresh() } }
                 TodayScreen(
                     today,
@@ -135,7 +135,7 @@ fun TodayTab(
     }
     if (notifications) {
         NotificationsSheet(
-            rememberHolder { graph.notifications(clinic, it) },
+            rememberHolder(clinic.slug) { graph.notifications(clinic, it) },
             onOpenPatient = {
                 notifications = false
                 onOpenPatient(it)

@@ -78,86 +78,98 @@ fun MainScreen(
     onWalkIn: () -> Unit,
     onSwitchClinic: () -> Unit,
 ) {
-    val navModel = remember(clinic.permissions, clinicCount) { NavModel.of(clinic.permissions, clinicCount) }
-    var tab by rememberSaveable { mutableStateOf(navModel.tabs.first()) }
-    if (tab !in navModel.tabs) tab = navModel.tabs.first()
-    var barVisible by remember { mutableStateOf(true) }
-    val hideOnScroll = remember { BarHider { barVisible = it } }
-    val items = navModel.tabs.map { SkNavDestination(it.name, stringResource(it.label), Icons.of(it.icon)) }
-    val action =
-        when (navModel.action) {
-            PrimaryAction.WalkIn -> {
-                // One "+": the one search finds or adds the patient, then checks in, books or just saves.
-                SkNavAction(stringResource(R.string.v7_action_walk_in), Icons.of("plus"), onWalkIn)
-            }
+    key(clinic.slug) {
+        val navModel = remember(clinic.permissions, clinicCount) { NavModel.of(clinic.permissions, clinicCount) }
+        var tab by rememberSaveable { mutableStateOf(navModel.tabs.first()) }
+        if (tab !in navModel.tabs) tab = navModel.tabs.first()
+        var barVisible by remember { mutableStateOf(true) }
+        val hideOnScroll = remember { BarHider { barVisible = it } }
+        val items = navModel.tabs.map { SkNavDestination(it.name, stringResource(it.label), Icons.of(it.icon)) }
+        val action =
+            when (navModel.action) {
+                PrimaryAction.WalkIn -> {
+                    // One "+": the one search finds or adds the patient, then checks in, books or just saves.
+                    SkNavAction(stringResource(R.string.v7_action_walk_in), Icons.of("plus"), onWalkIn)
+                }
 
-            PrimaryAction.AddExpense -> {
-                SkNavAction(
-                    stringResource(R.string.v7_action_add_expense),
-                    Icons.of("wallet"),
-                    nav::openExpenses,
-                )
-            }
+                PrimaryAction.AddExpense -> {
+                    SkNavAction(
+                        stringResource(R.string.v7_action_add_expense),
+                        Icons.of("wallet"),
+                        nav::openExpenses,
+                    )
+                }
 
-            null -> {
-                null
+                null -> {
+                    null
+                }
+            }
+        val reduced = SkTheme.reducedMotion
+        val select = { key: String ->
+            tab = Tab.valueOf(key)
+            barVisible = true
+        }
+        // The logo: the Today tab (else the first), its screens back at their start.
+        var homeResets by rememberSaveable { mutableStateOf(0) }
+        // Today's "online bookings to confirm" card asks Schedule to show only those, once.
+        var askOnline by rememberSaveable { mutableStateOf(false) }
+        val goHome: () -> Unit = {
+            askOnline = false
+            select((if (Tab.Today in navModel.tabs) Tab.Today else navModel.tabs.first()).name)
+            homeResets++
+        }
+        // A tapped Today or Tasks alert selects the Today tab.
+        val showToday by PushInbox.showToday.collectAsStateWithLifecycle()
+        LaunchedEffect(showToday) {
+            if (showToday) {
+                PushInbox.requestToday(false)
+                if (Tab.Today in navModel.tabs) select(Tab.Today.name)
             }
         }
-    val reduced = SkTheme.reducedMotion
-    val select = { key: String ->
-        tab = Tab.valueOf(key)
-        barVisible = true
-    }
-    // The logo: the Today tab (else the first), its screens back at their start.
-    var homeResets by rememberSaveable { mutableStateOf(0) }
-    val goHome: () -> Unit = {
-        select((if (Tab.Today in navModel.tabs) Tab.Today else navModel.tabs.first()).name)
-        homeResets++
-    }
-    // A tapped Today or Tasks alert selects the Today tab.
-    val showToday by PushInbox.showToday.collectAsStateWithLifecycle()
-    LaunchedEffect(showToday) {
-        if (showToday) {
-            PushInbox.requestToday(false)
-            if (Tab.Today in navModel.tabs) select(Tab.Today.name)
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= RAIL_FROM
-        Row(Modifier.fillMaxSize()) {
-            if (wide) SkNavRail(items, tab.name, select, action = action)
-            Box(Modifier.weight(1f).nestedScroll(hideOnScroll)) {
-                Column(Modifier.fillMaxSize()) {
-                    BrandBar(goHome)
-                    Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) {
-                        AnimatedContent(
-                            targetState = tab,
-                            transitionSpec = { SkTransitions.tabEnter(reduced) togetherWith SkTransitions.tabExit() },
-                            label = "tab",
-                        ) { shown ->
-                            key(homeResets) {
-                                TabContent(
-                                    shown,
-                                    navModel,
-                                    graph,
-                                    clinic,
-                                    nav,
-                                    onWalkIn,
-                                    onSwitchClinic,
-                                ) { select(it.name) }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= RAIL_FROM
+            Row(Modifier.fillMaxSize()) {
+                if (wide) SkNavRail(items, tab.name, select, action = action)
+                Box(Modifier.weight(1f).nestedScroll(hideOnScroll)) {
+                    Column(Modifier.fillMaxSize()) {
+                        BrandBar(goHome)
+                        Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) {
+                            AnimatedContent(
+                                targetState = tab,
+                                transitionSpec = {
+                                    SkTransitions.tabEnter(
+                                        reduced,
+                                    ) togetherWith SkTransitions.tabExit()
+                                },
+                                label = "tab",
+                            ) { shown ->
+                                key(homeResets) {
+                                    TabContent(
+                                        shown,
+                                        navModel,
+                                        graph,
+                                        clinic,
+                                        nav,
+                                        askOnline,
+                                        onAskOnline = { askOnline = true },
+                                        onClearOnline = { askOnline = false },
+                                        onWalkIn,
+                                        onSwitchClinic,
+                                    ) { select(it.name) }
+                                }
                             }
                         }
                     }
-                }
-                if (!wide) {
-                    SkFloatingNavBar(
-                        items,
-                        tab.name,
-                        select,
-                        Modifier.align(Alignment.BottomCenter),
-                        action = action,
-                        visible = barVisible,
-                    )
+                    if (!wide) {
+                        SkFloatingNavBar(
+                            items,
+                            tab.name,
+                            select,
+                            Modifier.align(Alignment.BottomCenter),
+                            action = action,
+                            visible = barVisible,
+                        )
+                    }
                 }
             }
         }
@@ -171,13 +183,14 @@ private fun TabContent(
     graph: AppGraph,
     clinic: ClinicContext,
     nav: NavController,
+    askOnline: Boolean,
+    onAskOnline: () -> Unit,
+    onClearOnline: () -> Unit,
     onWalkIn: () -> Unit,
     onSwitchClinic: () -> Unit,
     onTab: (Tab) -> Unit,
 ) {
     val onOpenPatient: (String) -> Unit = { nav.openPatient(it) }
-    // Today's "online bookings to confirm" card asks Schedule to show only those, once.
-    var askOnline by rememberSaveable { mutableStateOf(false) }
     when (tab) {
         Tab.Today -> {
             TodayTab(
@@ -187,7 +200,7 @@ private fun TabContent(
                 onOpenPatient,
                 onOpenSchedule = { onTab(Tab.Schedule) },
                 onOpenOnline = {
-                    askOnline = true
+                    onAskOnline()
                     onTab(Tab.Schedule)
                 },
                 onAddExpense = nav::openExpenses,
@@ -195,19 +208,19 @@ private fun TabContent(
         }
 
         Tab.Patients -> {
-            PatientsScreen(rememberHolder { graph.patients(clinic, it) }, onOpenPatient, onWalkIn)
+            PatientsScreen(rememberHolder(clinic.slug) { graph.patients(clinic, it) }, onOpenPatient, onWalkIn)
         }
 
         Tab.Schedule -> {
             ScheduleTab(
-                rememberHolder { graph.schedule(clinic, it) },
+                rememberHolder(clinic.slug) { graph.schedule(clinic, it) },
                 graph,
                 clinic,
                 onWalkIn,
                 nav::openDeskBoard,
                 onOpenPatient,
                 askOnline,
-                { askOnline = false },
+                onClearOnline,
             )
         }
 

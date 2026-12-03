@@ -98,8 +98,11 @@ class ChatThreadStateHolder(
 
     /** The JPEG of each photo bubble that has not been sent yet, by client id, for a retry. */
     private val photos = mutableMapOf<String, ByteArray>()
+    private val deleting = mutableSetOf<String>()
     private val thumbsAsked = mutableSetOf<String>()
     private val thumbRenewals = mutableMapOf<String, Int>()
+
+    internal fun hasPendingPhoto(clientId: String): Boolean = clientId in photos
 
     init {
         scope.launch { load(after = null) }
@@ -364,8 +367,15 @@ class ChatThreadStateHolder(
                         s.messages.map { m -> fresh.firstOrNull { it.clientId == m.clientId } ?: m } +
                             fresh.filter { it.clientId !in known }
                     )
-                    s.copy(loading = false, messages = merged, error = null)
+                    val pinnedDeleted = s.pinned?.let { pin -> fresh.any { it.id == pin.id && it.deleted } } == true
+                    s.copy(
+                        loading = false,
+                        messages = merged,
+                        pinned = if (pinnedDeleted) null else s.pinned,
+                        error = null,
+                    )
                 }
+                fresh.forEach { m -> photos.remove(m.clientId) }
                 if (newNotice) loadConversation()
                 fresh.lastOrNull()?.let { clinic.api.markRead(conversationId, it.id) }
             }
@@ -387,20 +397,30 @@ class ChatThreadStateHolder(
                 it.id == messageId && it.mine && !it.deleted &&
                     !it.pending
             }
-        if (message == null) return
+        if (message == null || !deleting.add(messageId)) return
         scope.launch {
-            when (val answer = clinic.api.deleteChatMessage(conversationId, messageId)) {
-                is Outcome.Success -> {
-                    replace(message.copy(deleted = true, body = null, attachment = null))
-                }
-
-                is Outcome.Failure -> {
-                    log.warn("chat.delete_failed") {
-                        id("conversation", conversationId)
-                        code("error", answer.error.code.value)
+            try {
+                when (val answer = clinic.api.deleteChatMessage(conversationId, messageId)) {
+                    is Outcome.Success -> {
+                        val deleted = message.copy(deleted = true, body = null, attachment = null)
+                        mutableState.update { s ->
+                            s.copy(
+                                messages = s.messages.map { if (it.clientId == deleted.clientId) deleted else it },
+                                pinned = if (s.pinned?.id == messageId) null else s.pinned,
+                            )
+                        }
                     }
-                    mutableState.update { it.copy(error = ScreenError.of(answer.error)) }
+
+                    is Outcome.Failure -> {
+                        log.warn("chat.delete_failed") {
+                            id("conversation", conversationId)
+                            code("error", answer.error.code.value)
+                        }
+                        mutableState.update { it.copy(error = ScreenError.of(answer.error)) }
+                    }
                 }
+            } finally {
+                deleting.remove(messageId)
             }
         }
     }

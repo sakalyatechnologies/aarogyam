@@ -16,9 +16,9 @@ fun ExpensesPage(
     showsAdd: Boolean,
 ) {
     ExpensesScreen(
-        rememberHolder { graph.expenses(clinic, it) },
+        rememberHolder(clinic.slug) { graph.expenses(clinic, it) },
         onBack = null,
         showsAdd = showsAdd,
-        recurring = rememberHolder { graph.recurringExpenses(clinic, it) },
+        recurring = rememberHolder(clinic.slug) { graph.recurringExpenses(clinic, it) },
     )
 }

@@ -30,7 +30,8 @@ extension AppModel {
                   case .success(let ok) = onEnum(of: result),
                   let list = ok.value as? [MyClinic],
                   let target = list.first(where: { $0.orgId == org }),
-                  (try? await graph.directory.open(clinic: target)) != nil else { return }
+                  let opened = try? await graph.directory.open(clinic: target),
+                  case .success = onEnum(of: opened) else { return }
         }
         guard let open = graph.directory.current.value else { return }
         if let id = tap.readId { _ = try? await open.api.markNotificationRead(id: id) }

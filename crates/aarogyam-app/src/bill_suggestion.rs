@@ -277,14 +277,42 @@ fn suggest(
             });
             continue;
         }
-        let kind = if parent.is_some_and(|p| p != work.code) {
-            SuggestionKind::Stage
+        if parent.is_some_and(|p| p != work.code) {
+            lines.push(line_for(work, prices, SuggestionKind::Stage));
         } else {
-            SuggestionKind::Treatment
-        };
-        lines.push(line_for(work, prices, kind));
+            lines.push(treatment_line(work, prices, billed));
+        }
     }
     lines
+}
+
+/// Work without stages (or a staged treatment charted without one), by the same rule as a
+/// root canal: in progress, a blank line the clinician prices for what was done; finished, its
+/// price less what the patient's other bills already charged for that tooth and code.
+fn treatment_line(
+    work: &Work,
+    prices: &[PriceItemRow],
+    billed: &BTreeMap<(u8, String), i64>,
+) -> SuggestedLine {
+    let mut line = line_for(work, prices, SuggestionKind::Treatment);
+    if !work.finished {
+        line.unit_price = None;
+        return line;
+    }
+    let before = work
+        .tooth
+        .and_then(|tooth| billed.get(&(tooth.number(), work.code.clone())))
+        .copied()
+        .unwrap_or(0);
+    if before > 0
+        && let Some(price) = line.unit_price
+    {
+        line.kind = SuggestionKind::Balance;
+        line.description = format!("{} – balance", line.description);
+        line.unit_price = Some(Paise::new((price.get() - before).max(0)));
+        line.billed_before = Some(Paise::new(before));
+    }
+    line
 }
 
 /// The visit's work: its chart entries that record a procedure done here (the latest per tooth
@@ -512,13 +540,38 @@ mod tests {
     }
 
     #[test]
-    fn an_in_progress_root_canal_entry_does_not_complete_it() {
+    fn an_in_progress_root_canal_entry_does_not_complete_it_and_is_priced_by_hand() {
         let lines = suggest(
             &[work(36, "root_canal", false)],
             &prices(),
             &BTreeMap::new(),
         );
         assert_eq!(lines[1].kind, SuggestionKind::Treatment);
-        assert_eq!(lines[1].unit_price, Some(Paise::new(600_000)));
+        assert_eq!(lines[1].unit_price, None);
+        assert_eq!(lines[1].list_price, Some(Paise::new(600_000)));
+    }
+
+    #[test]
+    fn work_without_stages_bills_its_visits_then_the_balance_when_finished() {
+        let mut prices = prices();
+        prices.push(item(None, "Dental implant", 3_000_000));
+        // In progress: blank, for the clinician to price what was done.
+        let lines = suggest(&[work(17, "implant", false)], &prices, &BTreeMap::new());
+        assert_eq!(lines[1].kind, SuggestionKind::Treatment);
+        assert_eq!(lines[1].unit_price, None);
+        assert_eq!(lines[1].list_price, Some(Paise::new(3_000_000)));
+        // Finished after 10,000 was billed on this tooth: the balance.
+        let mut billed = BTreeMap::new();
+        billed.insert((17, "implant".to_owned()), 1_000_000);
+        billed.insert((16, "implant".to_owned()), 2_500_000);
+        let lines = suggest(&[work(17, "implant", true)], &prices, &billed);
+        assert_eq!(lines[1].kind, SuggestionKind::Balance);
+        assert_eq!(lines[1].description, "Implant – balance");
+        assert_eq!(lines[1].unit_price, Some(Paise::new(2_000_000)));
+        assert_eq!(lines[1].billed_before, Some(Paise::new(1_000_000)));
+        // Nothing billed before on a tooth: the full price, an ordinary line.
+        let lines = suggest(&[work(15, "implant", true)], &prices, &billed);
+        assert_eq!(lines[1].kind, SuggestionKind::Treatment);
+        assert_eq!(lines[1].unit_price, Some(Paise::new(3_000_000)));
     }
 }

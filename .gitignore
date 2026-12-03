@@ -15,3 +15,7 @@ __pycache__/
 
 # Local wrangler dev state
 .wrangler/
+
+# Local environment backups and archives
+env_backup*
+*.zip

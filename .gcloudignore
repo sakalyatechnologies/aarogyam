@@ -6,6 +6,8 @@
 .env
 .env.*
 !.env.example
+env_backup*
+*.zip
 target
 var
 node_modules

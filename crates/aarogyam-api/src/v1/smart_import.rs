@@ -12,7 +12,7 @@ use aarogyam_app::tabular::MAX_FILE_BYTES;
 use aarogyam_domain::event::Event;
 use aarogyam_domain::ids::{ImportId, ImportSessionId, PatientGapId, PatientId};
 use aarogyam_domain::import::ImportField;
-use aarogyam_domain::permission::require::{PatientsRead, PatientsWrite};
+use aarogyam_domain::permission::require::{PatientsContact, PatientsRead, PatientsWrite};
 use axum::Json;
 use axum::extract::State;
 use axum::extract::multipart::{Multipart, MultipartError, MultipartRejection};
@@ -27,7 +27,7 @@ use uuid::Uuid;
 use super::files::{ContentQuery, DownloadLink};
 use super::rfc3339;
 use crate::AppState;
-use crate::extract::{ClinicHost, Require};
+use crate::extract::{ClinicHost, Require, RequireBoth};
 use crate::failure::{ApiFailure, not_found};
 
 /// Largest upload body: the file plus room for the other form fields.
@@ -550,8 +550,8 @@ pub(crate) async fn discard(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Issues a five-minute download link for the original file of an import session. Needs the
-/// permission that runs imports (`patients.write`).
+/// Issues a five-minute download link for the original file of an import session. Needs
+/// `patients.write` and `patients.contact` because the original file carries raw contact details.
 #[utoipa::path(
     get,
     path = "/api/v1/imports/sessions/{id}/file/download",
@@ -562,13 +562,13 @@ pub(crate) async fn discard(
     responses(
         (status = 200, body = DownloadLink),
         (status = 401, description = "Not signed in"),
-        (status = 403, description = "The role lacks patients.write"),
+        (status = 403, description = "The role lacks patients.write or patients.contact"),
         (status = 404, description = "No such file in this clinic (or it was deleted)")
     )
 )]
 pub(crate) async fn file_link(
     State(state): State<AppState>,
-    Require { request, .. }: Require<PatientsWrite>,
+    RequireBoth { request, .. }: RequireBoth<PatientsWrite, PatientsContact>,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<DownloadLink>, ApiFailure> {
     let link = app::file_link(

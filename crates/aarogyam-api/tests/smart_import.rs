@@ -760,7 +760,55 @@ async fn the_original_file_is_kept_opened_through_a_signed_link_and_deleted() {
     assert_eq!(raw_get(&app, ALPHA, &forged).await.0, StatusCode::NOT_FOUND);
     assert_eq!(raw_get(&app, BETA, &url).await.0, StatusCode::NOT_FOUND);
 
-    // Permissions and clinics: the permission that runs imports; another clinic sees nothing.
+    // Permissions and clinics: both patients.write and patients.contact are required to download
+    // the raw file; another clinic sees nothing.
+    let no_contact_auth = Uuid::new_v4();
+    let no_contact_user: Uuid = sqlx::query_scalar(
+        "insert into aarogyam.users (auth_uid, display_name, email) values ($1, 'Writer Only', $2)
+         returning id",
+    )
+    .bind(no_contact_auth)
+    .bind(format!("{no_contact_auth}@import.test"))
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    let writer_only_role: Uuid = sqlx::query_scalar(
+        "insert into aarogyam.roles (org_id, key, name) values ($1, 'writer_only', 'Writer Only')
+         returning id",
+    )
+    .bind(alpha)
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into aarogyam.role_permissions (org_id, role_id, permission)
+         values ($1, $2, 'patients.write')",
+    )
+    .bind(alpha)
+    .bind(writer_only_role)
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into aarogyam.memberships (org_id, user_id, role_id, status)
+         values ($1, $2, $3, 'active')",
+    )
+    .bind(alpha)
+    .bind(no_contact_user)
+    .bind(writer_only_role)
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    let writer_only = app.token(no_contact_auth);
+    let (status, _) = app
+        .send(Method::GET, ALPHA, &download, Some(&writer_only), None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "patients.write without patients.contact must not download raw import files"
+    );
+
     for (token, host, expected) in [
         (&nothing, ALPHA, StatusCode::FORBIDDEN),
         (&beta, BETA, StatusCode::NOT_FOUND),

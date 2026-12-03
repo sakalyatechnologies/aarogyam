@@ -17,6 +17,10 @@ internal class RxDraftSync(
 ) {
     var id: String? = null
         private set
+    private var syncedLines: List<RxLine>? = null
+
+    /** True when the server draft already holds [lines] exactly as shown. */
+    fun isSynced(lines: List<RxLine>): Boolean = id != null && syncedLines == lines
 
     /** Sends [lines] as the draft's medicines; the draft id, or the error. */
     suspend fun push(lines: List<RxLine>): Outcome<String, ApiError> {
@@ -29,8 +33,15 @@ internal class RxDraftSync(
                 clinic.api.updatePrescription(known, values)
             }
         return when (answer) {
-            is Outcome.Success -> Outcome.Success(answer.value.id.also { id = it })
-            is Outcome.Failure -> answer
+            is Outcome.Success -> {
+                id = answer.value.id
+                syncedLines = lines
+                Outcome.Success(answer.value.id)
+            }
+
+            is Outcome.Failure -> {
+                answer
+            }
         }
     }
 }

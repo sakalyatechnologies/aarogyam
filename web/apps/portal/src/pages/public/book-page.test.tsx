@@ -135,4 +135,17 @@ describe("Book an appointment (public)", () => {
     renderPortal("/book?clinic=nowhere.localtest.me");
     expect(await screen.findByText("Online booking isn't available")).toBeTruthy();
   });
+
+  it("preselects the doctor named by ?practitioner= when available", async () => {
+    const backend = fakeApi();
+    const options = await backend.client({ host: SUNRISE, now: () => NOW }).getBookingOptions();
+    if (!options.ok) throw new Error("expected options");
+    const second = options.value.doctors[1];
+    if (second === undefined) throw new Error("expected at least two doctors");
+
+    renderPortal(`${BOOK}&practitioner=${encodeURIComponent(second.id)}`, { backend });
+    expect(await screen.findByRole("heading", { name: "Sunrise Dental" })).toBeTruthy();
+    const select = await screen.findByLabelText("Doctor");
+    expect(select.textContent).toContain(second.name);
+  });
 });

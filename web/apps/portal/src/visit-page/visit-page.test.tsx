@@ -167,6 +167,15 @@ describe("Visit page (patient link)", () => {
     expect(rupees(150_000)).toBe("₹1,500");
     expect(tokenFromPath(`/shared/${TOKEN}`)).toBe(TOKEN);
     expect(tokenFromPath("/book")).toBe("");
+    expect(tokenFromPath("/shared/%E0%A4%A")).toBe("");
+  });
+
+  it("rejects protocol-relative booking paths and preserves existing query parameters", () => {
+    const base = parseVisit(VISIT);
+    if (base === undefined) throw new Error("expected visit");
+    expect(bookingUrl({ ...base, bookingPath: "//evil.example/phish", practitionerId: "doc-1" })).toBe("/book?practitioner=doc-1");
+    expect(bookingUrl({ ...base, bookingPath: "/\\evil.example", practitionerId: null })).toBe("/book");
+    expect(bookingUrl({ ...base, bookingPath: "/book?clinic=sunrise", practitionerId: "doc-1" })).toBe("/book?clinic=sunrise&practitioner=doc-1");
   });
   it("shows the offers and shares the referral text without a link that carries the code", async () => {
     const shareText = "I go to Sunrise Dental. Use my code K7QM-4XRD for 10% off on your first visit. Book here: https://sunrise.example/book";

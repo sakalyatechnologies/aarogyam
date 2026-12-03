@@ -23,7 +23,12 @@ type Stage =
 /** The token in `/shared/{token}`, or empty. */
 export function tokenFromPath(pathname: string): string {
   const match = /^\/shared\/([^/?#]+)/.exec(pathname);
-  return match?.[1] === undefined ? "" : decodeURIComponent(match[1]);
+  if (match?.[1] === undefined) return "";
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return "";
+  }
 }
 
 /** The full portal page for a link this page doesn't show. */
@@ -107,10 +112,16 @@ const digits = (phone: string) => phone.replace(/\D/g, "");
 /** The booking page on this host, with the visit's doctor chosen; never carries the token. */
 export function bookingUrl(visit: Visit): string | undefined {
   if (visit.bookingPath === null || visit.bookingPath === undefined) return undefined;
-  const path = visit.bookingPath.startsWith("/") ? visit.bookingPath : "/book";
-  return visit.practitionerId === null || visit.practitionerId === undefined
-    ? path
-    : `${path}?practitioner=${encodeURIComponent(visit.practitionerId)}`;
+  const raw = visit.bookingPath;
+  const path = raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") ? raw : "/book";
+  if (visit.practitionerId === null || visit.practitionerId === undefined) {
+    return path;
+  }
+  const [beforeHash = "/book", hash] = path.split("#", 2);
+  const [base = "/book", existingQuery = ""] = beforeHash.split("?", 2);
+  const params = new URLSearchParams(existingQuery);
+  params.set("practitioner", visit.practitionerId);
+  return `${base}?${params.toString()}${hash === undefined ? "" : `#${hash}`}`;
 }
 
 const SLOTS = ["Morning", "Afternoon", "Night"];

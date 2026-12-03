@@ -1,5 +1,6 @@
 package com.aarogyam.staff.avatar
 
+import com.aarogyam.staff.SyncLock
 import com.aarogyam.staff.api.ClinicApi
 import com.aarogyam.staff.api.avatarContent
 import com.aarogyam.staff.api.model.Avatar
@@ -20,6 +21,9 @@ class AvatarSync(
     private val preferences: Preferences,
     private val log: Logger = Logger("aarogyam.avatar"),
 ) {
+    private val lock = SyncLock()
+    private var generation = 0L
+
     /** Photos of other members already fetched, by the photo path (the link's token changes hourly). */
     private val photos = mutableMapOf<String, ByteArray>()
 
@@ -70,10 +74,20 @@ class AvatarSync(
     ): ByteArray? {
         val url = avatar?.photoUrl ?: return null
         val key = url.substringBefore('?')
-        photos[key]?.let { return it }
+        val (gen, cached) = lock.withLock { generation to photos[key] }
+        if (cached != null) return cached
         val bytes = (api.avatarContent(url) as? Outcome.Success)?.value ?: return null
-        photos[key] = bytes
+        lock.withLock { if (generation == gen) photos[key] = bytes }
         return bytes
+    }
+
+    /** Drops cached member photos and the saved avatar choice (sign-out). */
+    fun clear() {
+        lock.withLock {
+            generation++
+            photos.clear()
+        }
+        preferences.set(PreferenceKey.AvatarChoice, null)
     }
 
     companion object {

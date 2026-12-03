@@ -97,5 +97,9 @@ class AvatarSyncTest {
             assertEquals(listOf<Byte>(5), sync.photoOf(clinic.api, first)?.toList())
             assertEquals(listOf<Byte>(5), sync.photoOf(clinic.api, again)?.toList())
             assertEquals(1, backend.count(CONTENT))
+            // Sign-out clears cached photos and saved choice, forcing a fresh fetch for the next session.
+            sync.clear()
+            assertEquals(listOf<Byte>(5), sync.photoOf(clinic.api, again)?.toList())
+            assertEquals(2, backend.count(CONTENT))
         }
 }

@@ -19,14 +19,26 @@ class FilesDirOutboxFile(
 
     override fun writeAtomically(text: String) {
         val tmp = File(dir, "$name.tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            check(tmp.renameTo(file)) { "rename_failed" }
+        try {
+            tmp.writeText(text, Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                check(tmp.renameTo(file)) { "rename_failed" }
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
     }
 
     override fun moveAside() {
         file.renameTo(File(dir, "$name.corrupt-${System.currentTimeMillis()}"))
+    }
+
+    override fun clear() {
+        file.delete()
+        File(dir, "$name.tmp").delete()
+        dir.listFiles()?.forEach { candidate ->
+            if (candidate.name.startsWith("$name.corrupt-")) candidate.delete()
+        }
     }
 }

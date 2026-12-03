@@ -25,6 +25,7 @@ import com.aarogyam.staff.desk.DeskLookupStateHolder
 import com.aarogyam.staff.desk.WaitTimerHolder
 import com.aarogyam.staff.desk.createAvailability
 import com.aarogyam.staff.desk.createWaitTimer
+import com.aarogyam.staff.desk.registerDeskPayments
 import com.aarogyam.staff.device.AppearancePreference
 import com.aarogyam.staff.device.Dictation
 import com.aarogyam.staff.device.DictationLanguage
@@ -130,6 +131,7 @@ import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -140,6 +142,8 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDate
@@ -172,6 +176,7 @@ class AppGraph private constructor(
      */
     liveStream: Boolean = false,
 ) {
+    private val clientsLock = SyncLock()
     private val clients = mutableMapOf<BaseUrl, HttpClient>()
 
     /** The person's clinics and the open one. */
@@ -181,20 +186,28 @@ class AppGraph private constructor(
     /** Restoring, signed out or signed in. */
     val sessionState: StateFlow<SessionState> get() = sessions.state
 
+    private val sendersLock = SyncLock()
     private val senders = mutableMapOf<OutboxKind, OutboxSender>()
+
+    /** The staff photo kept on the server, with this device as its cache (BK-10). */
+    val avatars: AvatarSync = AvatarSync(preferences)
 
     /**
      * The one offline write queue: saved on the device, sent when online, never twice (the entry id
      * is the idempotency key). Exposes `pending` and `failed` for the "Saved, will send" badge.
-     * Started when the graph is built and again at every sign-in; on sign-out it is stopped and
-     * emptied, so unsent writes of the previous person never go out under the next person's session.
-     * That includes a session that ended by itself (refresh rejected): those writes are dropped too.
+     * Started at every sign-in (never while restoring or awaiting a second factor); on sign-out it is
+     * stopped and emptied, so unsent writes of the previous person never go out under the next
+     * person's session. That includes a session that ended by itself (refresh rejected): those
+     * writes are dropped too.
      */
     val outbox: OutboxRunner =
         OutboxRunner(
             store = outboxStore,
             // A kind nobody registered a sender for waits (it is not rejected), so no write is lost.
-            sender = { entry -> senders[entry.kind]?.send(entry) ?: SendResult.Retry("no_sender") },
+            sender = { entry ->
+                val handler = sendersLock.withLock { senders[entry.kind] }
+                handler?.send(entry) ?: SendResult.Retry("no_sender")
+            },
             connectivity = connectivity,
             now = { clock.now().toEpochMilliseconds() },
             files = outboxFiles,
@@ -210,6 +223,7 @@ class AppGraph private constructor(
      */
     val live: SseLiveUpdates = SseLiveUpdates(logger("aarogyam.live"))
 
+    private val outboxLifecycle = Mutex()
     private var outboxJob: Job? = null
 
     private val mutableLaunchSettled = MutableStateFlow(false)
@@ -243,12 +257,12 @@ class AppGraph private constructor(
             OutboxKind.Procedure,
             OutboxKind.VisitClose,
             OutboxKind.Photo,
-        ).forEach { senders[it] = visitWrites }
+        ).forEach { registerSender(it, visitWrites) }
+        registerDeskPayments(logger("aarogyam.deskoutbox"))
         // v10 kinds: stubs that keep their entries waiting until T3 and T5 fill the sender files.
-        senders[OutboxKind.PatientFile] = PatientFileSender(directory::opened, outboxFiles)
-        senders[OutboxKind.Audio] = AudioSender(directory::opened, outboxFiles)
+        registerSender(OutboxKind.PatientFile, PatientFileSender(directory::opened, outboxFiles))
+        registerSender(OutboxKind.Audio, AudioSender(directory::opened, outboxFiles))
         IntakeDeps.install(outbox, outboxFiles) { writes.online }
-        startOutbox()
         scope.launch {
             val first = sessions.state.first { it !is SessionState.Restoring }
             if (first is SessionState.SignedIn) {
@@ -274,6 +288,7 @@ class AppGraph private constructor(
                     is SessionState.SignedOut -> {
                         preferences.set(PreferenceKey.LastClinic, null)
                         directory.clear()
+                        avatars.clear()
                         endOutbox()
                     }
 
@@ -298,19 +313,28 @@ class AppGraph private constructor(
         kind: OutboxKind,
         sender: OutboxSender,
     ) {
-        senders[kind] = sender
+        sendersLock.withLock { senders[kind] = sender }
     }
 
-    private fun startOutbox() {
-        if (outboxJob?.isActive != true) outboxJob = outbox.start(scope)
+    internal fun hasSender(kind: OutboxKind): Boolean = sendersLock.withLock { kind in senders }
+
+    private suspend fun startOutbox() {
+        outboxLifecycle.withLock {
+            if (sessions.state.value is SessionState.SignedIn && outboxJob?.isActive != true) {
+                outboxJob = outbox.start(scope)
+            }
+        }
     }
 
     private suspend fun endOutbox() {
-        outboxJob?.cancel()
-        outboxJob = null
-        outbox.clear()
-        // Also photos no entry points to any more (a crash between save and queue).
-        runCatching { outboxFiles.clear() }
+        outboxLifecycle.withLock {
+            val job = outboxJob
+            outboxJob = null
+            job?.cancelAndJoin()
+            outbox.clear()
+            // Also photos no entry points to any more (a crash between save and queue).
+            runCatching { outboxFiles.clear() }
+        }
     }
 
     fun signIn(scope: CoroutineScope): SignInStateHolder = SignInStateHolder(sessions, scope)
@@ -532,9 +556,6 @@ class AppGraph private constructor(
     /** Light, dark or the phone's look (More, Appearance); kept on this device. */
     val appearance: AppearancePreference = AppearancePreference(preferences)
 
-    /** The staff photo kept on the server, with this device as its cache (BK-10). */
-    val avatars: AvatarSync = AvatarSync(preferences)
-
     private val signedInUser: String?
         get() = (sessions.state.value as? SessionState.SignedIn)?.userId?.toString()
 
@@ -708,6 +729,7 @@ class AppGraph private constructor(
     /** Revokes the session at Supabase and clears secure storage and the caches. Unsent writes are dropped: see [trySignOut]. */
     fun signOut() {
         scope.launch {
+            endOutbox()
             push.forget()
             // Best effort, like the DELETE above: the server ends this session and its push tokens.
             directory.appApi()?.let { app ->
@@ -717,22 +739,25 @@ class AppGraph private constructor(
             }
             sessions.signOut()
             directory.clear()
-            endOutbox()
+            avatars.clear()
         }
     }
 
     private fun signOutLocally() {
         scope.launch {
+            endOutbox()
             sessions.signOutLocally()
             directory.clear()
-            endOutbox()
+            avatars.clear()
         }
     }
 
     private fun clientFor(base: BaseUrl): HttpClient =
-        clients.getOrPut(base) {
-            factory.create(base, tokens = sessions).config {
-                install(SessionEndWatch) { onEnded = ::serverEndedSession }
+        clientsLock.withLock {
+            clients.getOrPut(base) {
+                factory.create(base, tokens = sessions).config {
+                    install(SessionEndWatch) { onEnded = ::serverEndedSession }
+                }
             }
         }
 

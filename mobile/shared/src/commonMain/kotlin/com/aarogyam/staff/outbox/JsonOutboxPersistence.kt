@@ -17,6 +17,9 @@ interface OutboxFile {
 
     /** Renames the current file out of the way (kept for support, never read again). */
     fun moveAside()
+
+    /** Unconditionally removes the outbox file, temp files, and corrupt backups (sign-out). */
+    fun clear()
 }
 
 @Serializable
@@ -110,5 +113,10 @@ class JsonOutboxPersistence(
                     },
             )
         file.writeAtomically(fileJson.encodeToString(dto))
+    }
+
+    override fun clear() {
+        readFailed = false
+        file.clear()
     }
 }

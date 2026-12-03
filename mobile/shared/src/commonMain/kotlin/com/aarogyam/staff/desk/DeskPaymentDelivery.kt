@@ -42,7 +42,10 @@ import kotlin.time.Clock
  * open until the person opens it, so the entry waits (and is retried the moment a clinic opens).
  */
 fun AppGraph.registerDeskPayments() {
-    val log = Logger("aarogyam.deskoutbox")
+    registerDeskPayments(Logger("aarogyam.deskoutbox"))
+}
+
+internal fun AppGraph.registerDeskPayments(log: Logger) {
     registerSender(OutboxKind.Payment, paymentSender(this, log))
 }
 

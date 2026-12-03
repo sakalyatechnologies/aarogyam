@@ -325,3 +325,33 @@ fn cost_prices_have_list_defaults_and_take_overrides() {
         Ok(())
     });
 }
+
+#[test]
+fn staff_mfa_cannot_be_disabled_in_production() {
+    Jail::expect_with(|jail| {
+        set_required(jail);
+        let default_config = load(NO_FILE);
+        assert!(default_config.auth.staff_mfa);
+        for environment in [
+            Environment::Local,
+            Environment::Staging,
+            Environment::Production,
+        ] {
+            default_config.auth.ensure_allowed(environment).unwrap();
+        }
+        jail.set_env("ARO_AUTH__STAFF_MFA", "false");
+        let disabled = load(NO_FILE);
+        assert!(!disabled.auth.staff_mfa);
+        disabled.auth.ensure_allowed(Environment::Local).unwrap();
+        disabled.auth.ensure_allowed(Environment::Staging).unwrap();
+        let error = disabled
+            .auth
+            .ensure_allowed(Environment::Production)
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("staff_mfa"),
+            "unexpected error: {error}"
+        );
+        Ok(())
+    });
+}

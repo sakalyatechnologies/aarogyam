@@ -66,7 +66,7 @@ pub fn verify(
         .trim()
         .parse()
         .map_err(|_| SvixError::Malformed)?;
-    if (now.unix_timestamp() - sent).abs() > TOLERANCE_SECONDS {
+    if now.unix_timestamp().abs_diff(sent) > TOLERANCE_SECONDS.unsigned_abs() {
         return Err(SvixError::Stale);
     }
     let key = hmac::Key::new(hmac::HMAC_SHA256, &key_bytes);
@@ -208,5 +208,24 @@ mod tests {
             verify(&secret, headers(&stamp, "v2,abc"), BODY, now),
             Err(SvixError::Signature)
         );
+    }
+
+    #[test]
+    fn extreme_timestamps_are_refused_as_stale_without_overflow() {
+        let secret = SecretString::from(SECRET);
+        let now = at(TIMESTAMP);
+        for extreme in [
+            i64::MIN,
+            now.unix_timestamp().wrapping_sub(i64::MIN),
+            i64::MAX,
+        ] {
+            let stamp = extreme.to_string();
+            let sig = sign(&secret, ID, extreme, BODY).unwrap();
+            assert_eq!(
+                verify(&secret, headers(&stamp, &sig), BODY, now),
+                Err(SvixError::Stale),
+                "timestamp {extreme} must be refused as stale"
+            );
+        }
     }
 }

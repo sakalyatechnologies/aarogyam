@@ -259,12 +259,14 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         "starting"
     );
     let local = config.environment == Environment::Local;
+    config.auth.ensure_allowed(config.environment)?;
     let storage = file_storage(&config, local)?;
     let tokens = token_check(&config, local).await?;
     let accounts = accounts(&config)?;
     let notifier = notifier(&config, local)?;
     let db = Db::connect_lazy(&config.db.api_config())
         .context("db.url is not a valid Postgres URL or the pool settings are invalid")?;
+    verify_db_lockdown(&db).await?;
     // Open the warm connections now, so the first requests don't each wait for one.
     let warming = db.clone();
     tokio::spawn(async move {
@@ -342,6 +344,25 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     )
     .await
     .context("the server stopped with an error")
+}
+
+/// Verifies at startup that the API login role still has no direct grants on clinic tables.
+/// Fails boot on a configuration violation; logs a warning if the database is transiently down.
+async fn verify_db_lockdown(db: &Db) -> anyhow::Result<()> {
+    match db.verify_lockdown("aarogyam.patients").await {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == sakalya_db::DbErrorKind::Configuration => {
+            Err(anyhow::Error::new(error)
+                .context("database role lockdown check failed for aarogyam.patients"))
+        }
+        Err(error) => {
+            tracing::warn!(
+                kind = %error.kind(),
+                "could not verify database role lockdown at startup"
+            );
+            Ok(())
+        }
+    }
 }
 
 /// The learn site's origin, checked: an http(s) origin with no path. Blank means none.
@@ -1019,14 +1040,14 @@ async fn platform(config: Config, action: Platform) -> anyhow::Result<()> {
                 role.as_str(),
             )
             .await?;
-            tracing::info!(%user_id, email = person.email.as_str(), role = role.as_str(), "platform access granted");
+            tracing::info!(%user_id, role = role.as_str(), "platform access granted");
         }
         Platform::Revoke { email } => {
             let email = Email::parse(&email)
                 .map_err(|_| anyhow::anyhow!("the email is not an email address"))?;
             let db = owner_db(&config)?;
             let user_id = aarogyam_dal::console::revoke_platform(db.pool(), email.as_str()).await?;
-            tracing::info!(%user_id, email = email.as_str(), "platform access revoked");
+            tracing::info!(%user_id, "platform access revoked");
         }
         Platform::List => {
             let db = owner_db(&config)?;

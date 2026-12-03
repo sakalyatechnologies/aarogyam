@@ -4819,7 +4819,7 @@
         "tags": [
           "patients"
         ],
-        "summary": "Issues a five-minute download link for the original file of an import session. Needs the\npermission that runs imports (`patients.write`).",
+        "summary": "Issues a five-minute download link for the original file of an import session. Needs\n`patients.write` and `patients.contact` because the original file carries raw contact details.",
         "operationId": "getImportFileDownloadLink",
         "parameters": [
           {
@@ -4846,7 +4846,7 @@
             "description": "Not signed in"
           },
           "403": {
-            "description": "The role lacks patients.write"
+            "description": "The role lacks patients.write or patients.contact"
           },
           "404": {
             "description": "No such file in this clinic (or it was deleted)"
@@ -5703,13 +5703,13 @@
             "description": "Not signed in"
           },
           "403": {
-            "description": "The role lacks billing.write and payments.collect, or `hold_elsewhere`"
+            "description": "The role lacks billing.write and payments.collect, or `hold_elsewhere` / `promo_needs_billing_write`"
           },
           "404": {
             "description": "No such bill or code in this clinic"
           },
           "409": {
-            "description": "`promo_expired`, `promo_used`, `promo_revoked`, `promo_not_this_patient`, `promo_not_new_patient`, `promo_needs_billing_write`, `promo_no_eligible_line`, `promo_not_for_this_visit`, `not_draft` or `bill_has_promo`"
+            "description": "`promo_expired`, `promo_used`, `promo_revoked`, `promo_not_this_patient`, `promo_not_new_patient`, `promo_no_eligible_line`, `promo_not_for_this_visit`, `not_draft` or `bill_has_promo`"
           },
           "429": {
             "description": "Too many unknown codes"

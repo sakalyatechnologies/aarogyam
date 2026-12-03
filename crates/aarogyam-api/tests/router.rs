@@ -227,3 +227,49 @@ async fn the_bypass_token_lets_local_test_suites_past_the_sign_in_limit() {
         StatusCode::TOO_MANY_REQUESTS
     );
 }
+
+#[tokio::test]
+async fn shared_links_and_prescription_verification_have_dedicated_per_ip_limits() {
+    let throttle = aarogyam_api::standard_throttle().unwrap();
+    let router = router(offline_state(HttpConfig::default()).with_throttle(throttle));
+    let get_from =
+        |path: &str, ip: [u8; 4]| {
+            let mut request = Request::builder()
+                .method(Method::GET)
+                .uri(path)
+                .header("host", "localhost")
+                .body(Body::empty())
+                .unwrap();
+            request.extensions_mut().insert(axum::extract::ConnectInfo(
+                std::net::SocketAddr::from((ip, 40_000)),
+            ));
+            let app = router.clone();
+            async move { app.oneshot(request).await.unwrap().status() }
+        };
+
+    // `/api/v1/shared/` is capped at 60/min per IP.
+    let shared_ip = [203, 0, 113, 10];
+    for _ in 0..60 {
+        assert_ne!(
+            get_from("/api/v1/shared/some-token", shared_ip).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+    assert_eq!(
+        get_from("/api/v1/shared/some-token", shared_ip).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+
+    // `/api/v1/verify/prescriptions/` is capped at 30/min per IP.
+    let verify_ip = [203, 0, 113, 11];
+    for _ in 0..30 {
+        assert_ne!(
+            get_from("/api/v1/verify/prescriptions/some-token", verify_ip).await,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+    }
+    assert_eq!(
+        get_from("/api/v1/verify/prescriptions/some-token", verify_ip).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}

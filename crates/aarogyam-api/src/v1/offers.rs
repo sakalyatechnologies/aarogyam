@@ -483,9 +483,9 @@ pub(crate) async fn patient_offers(
     responses(
         (status = 200, body = Invoice, description = "The bill with the code held"),
         (status = 401, description = "Not signed in"),
-        (status = 403, description = "The role lacks billing.write and payments.collect, or `hold_elsewhere`"),
+        (status = 403, description = "The role lacks billing.write and payments.collect, or `hold_elsewhere` / `promo_needs_billing_write`"),
         (status = 404, description = "No such bill or code in this clinic"),
-        (status = 409, description = "`promo_expired`, `promo_used`, `promo_revoked`, `promo_not_this_patient`, `promo_not_new_patient`, `promo_needs_billing_write`, `promo_no_eligible_line`, `promo_not_for_this_visit`, `not_draft` or `bill_has_promo`"),
+        (status = 409, description = "`promo_expired`, `promo_used`, `promo_revoked`, `promo_not_this_patient`, `promo_not_new_patient`, `promo_no_eligible_line`, `promo_not_for_this_visit`, `not_draft` or `bill_has_promo`"),
         (status = 429, description = "Too many unknown codes")
     )
 )]

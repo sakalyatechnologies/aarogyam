@@ -1039,6 +1039,11 @@ pub async fn edit(
             None => current.notes,
         };
         let encounter_id = changes.encounter_id.unwrap_or(current.encounter_id);
+        if encounter_id != current.encounter_id
+            && let Some((code, redemption)) = &hold
+        {
+            crate::promo::check_hold_visit(tx, code, redemption, encounter_id).await?;
+        }
         dal::update_draft(
             tx.conn(),
             id.uuid(),

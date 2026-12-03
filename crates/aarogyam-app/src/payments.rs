@@ -193,9 +193,16 @@ struct Checked {
     key: String,
     method: PaymentMethod,
     reference: Option<String>,
+    allocated: i64,
 }
 
-fn check(input: &RecordPayment) -> Result<Checked, AppError> {
+fn check(input: &RecordPayment, collect_only: bool) -> Result<Checked, AppError> {
+    if collect_only && input.allocations.is_empty() {
+        return Err(AppError::invalid(
+            "allocations",
+            "name the bill this payment is for",
+        ));
+    }
     let key = check_key(&input.idempotency_key)?;
     let method = PaymentMethod::parse(&input.method).map_err(|e| AppError::invalid("method", e))?;
     if input.amount_paise <= 0 {
@@ -236,7 +243,29 @@ fn check(input: &RecordPayment) -> Result<Checked, AppError> {
         key,
         method,
         reference,
+        allocated,
     })
+}
+
+fn check_balance(
+    amount_paise: i64,
+    allocated: i64,
+    balance_due: i64,
+    collect_only: bool,
+    has_allocations: bool,
+) -> Result<(), AppError> {
+    if has_allocations && amount_paise > balance_due {
+        return Err(AppError::Overpayment {
+            balance_paise: balance_due,
+        });
+    }
+    if collect_only && allocated != amount_paise {
+        return Err(AppError::invalid(
+            "allocations",
+            "must allocate the whole payment",
+        ));
+    }
+    Ok(())
 }
 
 /// Records a payment once. Returns the payment and whether this call created it (`false` when
@@ -263,18 +292,13 @@ pub async fn record(
     let collect_only = actor.require(Permission::BillingWrite).is_err();
     if collect_only {
         actor.require(Permission::PaymentsCollect)?;
-        if input.allocations.is_empty() {
-            return Err(AppError::invalid(
-                "allocations",
-                "name the bill this payment is for",
-            ));
-        }
     }
     let Checked {
         key,
         method,
         reference,
-    } = check(&input)?;
+        allocated,
+    } = check(&input, collect_only)?;
     let hash = request_hash(&input, method, reference.as_deref());
     let attempt = async || {
         db.scoped(&scope(actor, request_id), async |tx| {
@@ -343,13 +367,16 @@ pub async fn record(
                 }
                 balance_due = balance_due.saturating_add(bill.total_paise - bill.paid_paise);
             }
-            // The total payment must not exceed the balance due.
+            // The total payment must not exceed the balance due, and collect-only staff must
+            // allocate the whole payment (never leave an unallocated advance).
             // Bills are row-locked above, so a concurrent payment has already been counted.
-            if !input.allocations.is_empty() && input.amount_paise > balance_due {
-                return Err(AppError::Overpayment {
-                    balance_paise: balance_due,
-                });
-            }
+            check_balance(
+                input.amount_paise,
+                allocated,
+                balance_due,
+                collect_only,
+                !input.allocations.is_empty(),
+            )?;
             // Each allocation must not exceed its bill's remaining balance.
             for (invoice, amount) in &input.allocations {
                 let Some(bill) = bills.iter().find(|bill| {
@@ -577,5 +604,78 @@ mod tests {
         let first = request_hash(&input, PaymentMethod::Upi, None);
         assert_eq!(first, request_hash(&reordered, PaymentMethod::Upi, None));
         assert_ne!(first, request_hash(&input, PaymentMethod::Cash, None));
+    }
+
+    #[test]
+    fn collect_only_requires_full_allocation_to_prevent_unallocated_advances() {
+        let invoice = InvoiceId::new_v7();
+        let base = RecordPayment {
+            idempotency_key: "k".repeat(12),
+            patient_id: PatientId::new_v7(),
+            method: "cash".into(),
+            amount_paise: 100_000,
+            reference: None,
+            allocations: vec![(invoice, 100)],
+            attachment_id: None,
+        };
+        // Empty allocations by a payments.collect-only caller must be rejected up front.
+        let unallocated = RecordPayment {
+            allocations: Vec::new(),
+            ..base.clone()
+        };
+        let err = check(&unallocated, true).err();
+        assert!(
+            matches!(
+                err,
+                Some(AppError::Invalid {
+                    field: "allocations",
+                    ..
+                })
+            ),
+            "expected invalid allocations error, got {err:?}"
+        );
+        // Partial allocation within balance_due by a collect-only caller must be rejected.
+        let checked = check(&base, true).expect("syntactically valid");
+        let err = check_balance(base.amount_paise, checked.allocated, 100_000, true, true).err();
+        assert!(
+            matches!(
+                err,
+                Some(AppError::Invalid {
+                    field: "allocations",
+                    ..
+                })
+            ),
+            "expected invalid allocations error, got {err:?}"
+        );
+        // Overpayment still reports Overpayment (409) even when collect-only.
+        let over = check_balance(150_000, 100_000, 100_000, true, true).err();
+        assert!(
+            matches!(
+                over,
+                Some(AppError::Overpayment {
+                    balance_paise: 100_000
+                })
+            ),
+            "expected overpayment error, got {over:?}"
+        );
+        // Full allocation by a payments.collect-only caller is accepted.
+        let full = RecordPayment {
+            allocations: vec![(invoice, 100_000)],
+            ..base.clone()
+        };
+        let checked_full = check(&full, true).expect("full allocation valid");
+        assert!(
+            check_balance(
+                full.amount_paise,
+                checked_full.allocated,
+                100_000,
+                true,
+                true
+            )
+            .is_ok()
+        );
+        // billing.write callers may still record partial allocations / advances.
+        assert!(check_balance(base.amount_paise, checked.allocated, 100_000, false, true).is_ok());
+        assert!(check(&unallocated, false).is_ok());
     }
 }

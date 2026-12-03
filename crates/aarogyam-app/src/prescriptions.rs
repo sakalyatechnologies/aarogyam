@@ -893,35 +893,44 @@ impl<'a> From<&'a RxItemRow> for CheckLine<'a> {
     }
 }
 
-/// The allergy classes of each line that names no catalogue row (typed, or added from a
-/// medicine set), from the rows its name matches, so "Amoxycillin 500 mg cap" still meets a
-/// penicillin allergy. Lines with a `drug_id` get none here: their row's classes apply.
-async fn classes_by_name(
-    tx: &mut ScopedTx,
-    lines: &[CheckLine<'_>],
-) -> Result<Vec<Vec<String>>, AppError> {
-    if lines.iter().all(|line| line.drug_id.is_some()) {
-        return Ok(vec![Vec::new(); lines.len()]);
+/// Whether a line needs name-based class resolution: when it has no matched catalogue row
+/// (typed, from a medicine set, or a stale/unknown `drug_id`), or when its name differs from the
+/// matched row's generic name (e.g. edited after picking from the catalogue).
+fn needs_name_classes(line: &CheckLine<'_>, matched: Option<&dal::DrugRow>) -> bool {
+    match matched {
+        None => true,
+        Some(drug) => printed_name(line.name) != printed_name(&drug.generic_name),
     }
-    let rows = dal::drug_names(tx.conn()).await?;
-    let catalog: Vec<rules::CatalogNames<'_>> = rows
-        .iter()
-        .map(|row| rules::CatalogNames {
-            generic_name: &row.generic_name,
-            brand_name: row.brand_name.as_deref(),
-            allergy_classes: &row.allergy_classes,
-        })
-        .collect();
-    Ok(lines
+}
+
+/// Resolves the allergy classes for each line: the matched catalogue drug's classes (if found),
+/// merged with classes inferred from `line.name` whenever the drug is missing from `drugs` or
+/// `line.name` differs from the matched drug's generic name, so allergy alerts are never silently
+/// skipped.
+fn resolve_classes(
+    lines: &[CheckLine<'_>],
+    drugs: &[dal::DrugRow],
+    catalog: &[rules::CatalogNames<'_>],
+) -> Vec<Vec<String>> {
+    lines
         .iter()
         .map(|line| {
-            if line.drug_id.is_none() {
-                rules::classes_for_name(line.name, &catalog)
-            } else {
-                Vec::new()
+            let matched = line
+                .drug_id
+                .and_then(|drug| drugs.iter().find(|d| d.id == drug));
+            let mut classes = matched
+                .map(|drug| drug.allergy_classes.clone())
+                .unwrap_or_default();
+            if needs_name_classes(line, matched) {
+                for class in rules::classes_for_name(line.name, catalog) {
+                    if !classes.contains(&class) {
+                        classes.push(class);
+                    }
+                }
             }
+            classes
         })
-        .collect())
+        .collect()
 }
 
 /// The patient's recorded allergies that these medicine lines meet. Issue and the check as
@@ -934,17 +943,33 @@ async fn allergy_alerts_for(
 ) -> Result<Vec<rules::AllergyAlert>, AppError> {
     let ids: Vec<Uuid> = lines.iter().filter_map(|line| line.drug_id).collect();
     let drugs = dal::drugs(tx.conn(), &ids).await?;
-    let by_name = classes_by_name(tx, lines).await?;
+    let need_catalog = lines.iter().any(|line| {
+        let matched = line
+            .drug_id
+            .and_then(|drug| drugs.iter().find(|d| d.id == drug));
+        needs_name_classes(line, matched)
+    });
+    let rows = if need_catalog {
+        dal::drug_names(tx.conn()).await?
+    } else {
+        Vec::new()
+    };
+    let catalog: Vec<rules::CatalogNames<'_>> = rows
+        .iter()
+        .map(|row| rules::CatalogNames {
+            generic_name: &row.generic_name,
+            brand_name: row.brand_name.as_deref(),
+            allergy_classes: &row.allergy_classes,
+        })
+        .collect();
+    let resolved = resolve_classes(lines, &drugs, &catalog);
     let checked: Vec<CheckedDrug<'_>> = lines
         .iter()
-        .zip(&by_name)
-        .map(|(line, named)| CheckedDrug {
+        .zip(&resolved)
+        .map(|(line, classes)| CheckedDrug {
             line_no: u16::try_from(line.line_no).unwrap_or(0),
             name: line.name,
-            classes: line
-                .drug_id
-                .and_then(|drug| drugs.iter().find(|d| d.id == drug))
-                .map_or(named, |d| &d.allergy_classes),
+            classes,
         })
         .collect();
     let allergies = allergy_source.allergies(tx, patient).await?;
@@ -1283,4 +1308,97 @@ pub async fn for_patient(
         Ok(views)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn catalog_drug(id: Uuid, generic: &str, classes: &[&str]) -> dal::DrugRow {
+        dal::DrugRow {
+            id,
+            generic_name: generic.to_owned(),
+            brand_name: None,
+            strength: "500 mg".to_owned(),
+            form: "tablet".to_owned(),
+            default_dose: "1 tablet".to_owned(),
+            default_frequency: "1-0-1".to_owned(),
+            default_timing: None,
+            default_duration_days: Some(5),
+            allergy_classes: classes.iter().map(|c| (*c).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn allergy_classes_are_resolved_for_unknown_drug_id_and_overridden_name() {
+        let unknown_id = Uuid::now_v7();
+        let paracetamol_id = Uuid::now_v7();
+        let ibuprofen_id = Uuid::now_v7();
+        let drugs = vec![
+            catalog_drug(paracetamol_id, "Paracetamol", &[]),
+            catalog_drug(ibuprofen_id, "Ibuprofen", &["nsaid"]),
+        ];
+        let amox_classes = vec!["penicillin".to_owned(), "beta_lactam".to_owned()];
+        let catalog = vec![rules::CatalogNames {
+            generic_name: "Amoxicillin",
+            brand_name: Some("Mox 500"),
+            allergy_classes: &amox_classes,
+        }];
+        let lines = vec![
+            // Case 1: drug_id is Some(id) but not found in drugs.
+            CheckLine {
+                line_no: 1,
+                drug_id: Some(unknown_id),
+                name: "AMOXICILLIN 500 MG",
+            },
+            // Case 2: drug_id matches Paracetamol, but drug_name was overridden to Amoxicillin.
+            CheckLine {
+                line_no: 2,
+                drug_id: Some(paracetamol_id),
+                name: "AMOXICILLIN 500 MG",
+            },
+            // Case 3: drug_id matches Ibuprofen (nsaid), name overridden to Amoxicillin -> merged.
+            CheckLine {
+                line_no: 3,
+                drug_id: Some(ibuprofen_id),
+                name: "MOX 500",
+            },
+        ];
+
+        let resolved = resolve_classes(&lines, &drugs, &catalog);
+        let checked: Vec<CheckedDrug<'_>> = lines
+            .iter()
+            .zip(&resolved)
+            .map(|(line, classes)| CheckedDrug {
+                line_no: u16::try_from(line.line_no).unwrap_or(0),
+                name: line.name,
+                classes,
+            })
+            .collect();
+        let allergies = vec![
+            RecordedAllergy {
+                substance: "Penicillin".to_owned(),
+                severe: true,
+            },
+            RecordedAllergy {
+                substance: "NSAID".to_owned(),
+                severe: false,
+            },
+        ];
+
+        let alerts = rules::allergy_alerts(&checked, &allergies);
+        assert!(
+            alerts.iter().any(|a| a.line_no == 1),
+            "unknown drug_id must still trigger penicillin allergy alert: {alerts:?}"
+        );
+        assert!(
+            alerts.iter().any(|a| a.line_no == 2),
+            "overridden drug_name must still trigger penicillin allergy alert: {alerts:?}"
+        );
+        assert_eq!(
+            alerts.iter().filter(|a| a.line_no == 3).count(),
+            2,
+            "merged classes must trigger both catalogue (NSAID) and name (penicillin) alerts: {alerts:?}"
+        );
+    }
 }

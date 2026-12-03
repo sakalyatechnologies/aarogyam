@@ -453,9 +453,9 @@ pub struct FileLink {
 /// Issues a five-minute link to the original file of an import session.
 ///
 /// # Errors
-/// [`AppError::Denied`] without `patients.write` (the permission that runs imports);
-/// [`AppError::NotFound`] when the clinic has no such file (or it was deleted);
-/// [`AppError::Forbidden`] for Sakalya staff under a support grant.
+/// [`AppError::Denied`] without `patients.write` and `patients.contact` (the original file holds
+/// raw contact details); [`AppError::NotFound`] when the clinic has no such file (or it was
+/// deleted); [`AppError::Forbidden`] for Sakalya staff under a support grant.
 pub async fn file_link(
     db: &Db,
     files: &Files,
@@ -465,6 +465,7 @@ pub async fn file_link(
     now: OffsetDateTime,
 ) -> Result<FileLink, AppError> {
     actor.require(Permission::PatientsWrite)?;
+    actor.require(Permission::PatientsContact)?;
     if actor.support_grant.is_some() {
         return Err(AppError::Forbidden(
             "Support access doesn't download files.",

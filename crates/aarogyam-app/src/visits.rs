@@ -407,9 +407,13 @@ pub async fn start(
         )
         .await
         .map_err(|error| match error.kind() {
-            sakalya_db::DbErrorKind::Conflict => {
-                AppError::Conflict("that appointment already has a visit")
-            }
+            sakalya_db::DbErrorKind::Conflict => match error.constraint() {
+                Some("encounters_pkey") => AppError::IdConflict,
+                Some("encounters_appointment") => {
+                    AppError::Conflict("that appointment already has a visit")
+                }
+                _ => AppError::Db(error),
+            },
             _ => AppError::Db(error),
         })?;
         let names = Names::load(tx, [row.clinician_id]).await?;
@@ -866,6 +870,7 @@ pub async fn add_addendum(
             }
         }
         state.check_addendum().map_err(refused)?;
+        ensure_not_corrected(tx, row.id).await?;
         visits::insert_addendum(
             tx.conn(),
             id.unwrap_or_else(NoteAddendumId::new_v7).uuid(),
@@ -990,6 +995,7 @@ pub async fn mark_note_in_error(
         state
             .check_entered_in_error(actor.membership_id)
             .map_err(refused)?;
+        ensure_not_corrected(tx, row.id).await?;
         let row =
             visits::mark_note_in_error(tx.conn(), row.id, actor.membership_id.uuid(), &reason, now)
                 .await?;

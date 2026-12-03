@@ -2773,6 +2773,33 @@ async fn corrections_keep_the_original_and_work_in_closed_visits() {
         StatusCode::OK,
         "signing again is a repeat"
     );
+    // A superseded note cannot accept addenda or be marked entered-in-error.
+    assert_eq!(
+        status_of(
+            &app,
+            Method::POST,
+            ALPHA,
+            &format!("/api/v1/notes/{note_id}/addenda"),
+            &owner,
+            Some(json!({ "body": "late addendum on superseded note" }))
+        )
+        .await,
+        StatusCode::CONFLICT,
+        "superseded note must refuse addenda"
+    );
+    assert_eq!(
+        status_of(
+            &app,
+            Method::POST,
+            ALPHA,
+            &format!("/api/v1/notes/{note_id}/entered-in-error"),
+            &owner,
+            Some(json!({ "reason": "trying to void superseded original" }))
+        )
+        .await,
+        StatusCode::CONFLICT,
+        "superseded note must refuse mark-in-error"
+    );
 
     // A note is corrected once; the next correction is of the new version, which chains.
     assert_eq!(

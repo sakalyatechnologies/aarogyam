@@ -6,6 +6,18 @@ import type { AuthClient } from "./auth-client.js";
 
 /** Set while signing out so the signed-out redirect doesn't race the trip back to the site's front page. */
 let leaving = false;
+let stopWatching: (() => void) | undefined;
+
+function resetLeavingOnSignIn(auth: AuthClient): void {
+  stopWatching?.();
+  stopWatching = auth.subscribe(() => {
+    if (auth.getState().status === "signed_in") {
+      leaving = false;
+      stopWatching?.();
+      stopWatching = undefined;
+    }
+  });
+}
 
 /** Leaves for the public site's sign-in (told where to return to) and shows the shared loader meanwhile. */
 export function CentralSignInRedirect({ signInUrl, next }: { signInUrl: string; next: string }) {
@@ -28,6 +40,7 @@ export async function signOutToSite(auth: AuthClient, signInUrl: string, delayMs
   }
   await auth.signOut();
   if (signInUrl !== "") {
+    resetLeavingOnSignIn(auth);
     if (delayMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }

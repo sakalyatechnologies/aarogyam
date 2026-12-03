@@ -239,11 +239,11 @@ const STAND_IN = /(https?:\/\/\S*\/shared\/x{43}|XXXXXX)/;
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 
-/** The preview text with the stand-in link and PIN greyed out. */
+/** The preview text with the stand-in link greyed out. */
 function PreviewText({ text }: { text: string }) {
   const parts: ReactNode[] = text.split(STAND_IN).map((part, i) =>
     i % 2 === 1 ? (
-      <span key={i} style={{ color: "var(--ink-3, #8a8a8a)" }} title="The real link and PIN are made when you send">
+      <span key={i} style={{ color: "var(--ink-3, #8a8a8a)" }} title="The real link is made when you send">
         {part}
       </span>
     ) : (
@@ -420,7 +420,7 @@ export function WhatsAppSummary({ visitId, compact = false, patientName, patient
         <>
           {compact ? null : (
             <p className="mk-hint" style={{ margin: "4px 0 8px" }}>
-              What you did, what you found, their plan, care at home and medicines, with a link that needs a PIN.
+              What you did, what you found, their plan, care at home and medicines, with a private link.
             </p>
           )}
           {compact ? (

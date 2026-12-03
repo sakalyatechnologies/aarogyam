@@ -27,6 +27,7 @@ export function BookPage() {
   const services = useServices();
   const [params] = useSearchParams();
   const host = params.get("clinic") ?? window.location.hostname;
+  const requestedPractitioner = params.get("practitioner") ?? undefined;
   const api = services.clinic(host);
   const options = useQuery({ queryKey: ["book-options", host], queryFn: ({ signal }) => unwrap(api.getBookingOptions({ signal })) });
   const [booked, setBooked] = useState<Booked>();
@@ -46,7 +47,7 @@ export function BookPage() {
   } else if (booked !== undefined) {
     body = <Done booked={booked} asked={asked} timeZone={options.data.timezone} />;
   } else {
-    body = <Flow host={host} options={options.data} onBooked={(result, wasRequest) => { setAsked(wasRequest); setBooked(result); }} />;
+    body = <Flow host={host} options={options.data} initialDoctorId={requestedPractitioner} onBooked={(result, wasRequest) => { setAsked(wasRequest); setBooked(result); }} />;
   }
 
   return (
@@ -89,11 +90,15 @@ function Done({ booked, asked, timeZone }: { booked: Booked; asked: boolean; tim
   );
 }
 
-function Flow({ host, options, onBooked }: { host: string; options: BookingOptions; onBooked: (booked: Booked, wasRequest: boolean) => void }) {
+function Flow({ host, options, initialDoctorId, onBooked }: { host: string; options: BookingOptions; initialDoctorId?: string | undefined; onBooked: (booked: Booked, wasRequest: boolean) => void }) {
   const services = useServices();
   const api = services.clinic(host);
   const authState = useAuthState();
-  const [doctorId, setDoctorId] = useState(options.doctors[0]?.id ?? "");
+  const [doctorId, setDoctorId] = useState(() =>
+    initialDoctorId !== undefined && options.doctors.some((d) => d.id === initialDoctorId)
+      ? initialDoctorId
+      : (options.doctors[0]?.id ?? ""),
+  );
   const [date, setDate] = useState(options.today);
   const [choice, setChoice] = useState<Choice>();
   const [notice, setNotice] = useState<string>();
@@ -281,6 +286,7 @@ function Details({
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy) return;
     if (fullName.trim() === "" || phone.trim() === "") {
       setError("Enter your name and a phone number the clinic can reach you on.");
       return;

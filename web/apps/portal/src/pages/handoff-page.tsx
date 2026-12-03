@@ -30,7 +30,13 @@ export function HandoffPage() {
     void completeHandoff(auth, hash, async (code) => {
       // Redeemed on this very host: the API refuses a code made for any other.
       const result = await services.clinic(window.location.hostname).redeemHandoff({ code });
-      return result.ok ? result.value : null;
+      if (result.ok) {
+        return result.value;
+      }
+      if (result.error.status === 0 || result.error.status >= 500) {
+        throw new Error(result.error.message);
+      }
+      return null;
     }).then((outcome) => {
       if (outcome.ok) {
         void navigate("/today", { replace: true });

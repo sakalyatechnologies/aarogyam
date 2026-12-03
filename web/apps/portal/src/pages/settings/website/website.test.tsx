@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { fakeTokenFor } from "@aarogyam/api-client/fake";
-import { TEMPLATES } from "@aarogyam/site-kit";
+import { TEMPLATES, sampleSite } from "@aarogyam/site-kit";
 
 import { PEOPLE, fakeApi, renderPortal } from "../../../test/render.js";
+import { applyText } from "./edit-paths.js";
 
 const SUNRISE = "sunrise.localtest.me";
 
@@ -167,5 +168,18 @@ describe("Settings, Website", () => {
     await user.click(screen.getByRole("button", { name: "Show me the records" }));
     expect((await screen.findAllByText(/domain name/i)).length).toBeGreaterThan(0);
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("ignores invalid negative or non-integer highlight and review indices in applyText", async () => {
+    const backend = fakeApi();
+    const res = await owner(backend).getWebsiteSettings();
+    if (!res.ok) throw new Error("expected settings");
+    const site = sampleSite();
+    expect(applyText(res.value.content, site, "about.highlights.-1", "")).toBeNull();
+    expect(applyText(res.value.content, site, "about.highlights.NaN", "")).toBeNull();
+    expect(applyText(res.value.content, site, "about.highlights.1.5", "x")).toBeNull();
+    expect(applyText(res.value.content, site, "about.highlights.99", "")).toBeNull();
+    expect(applyText(res.value.content, site, "reviews.-1.text", "x")).toBeNull();
+    expect(applyText(res.value.content, site, "reviews.NaN.name", "x")).toBeNull();
   });
 });

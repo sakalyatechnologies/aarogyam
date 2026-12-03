@@ -19,11 +19,16 @@ const METHODS = [
 ] as const;
 type Method = Extract<PaymentMethod, "cash" | "upi" | "card">;
 
-/** What a typed rupee amount stands for in paise, or `undefined` when it is blank, zero or not a number. */
+const RUPEES_PATTERN = /^\d+(\.\d{1,2})?$/;
+
+/** What a typed rupee amount stands for in paise, or `undefined` when it is blank, zero or not a valid rupee amount. */
 export function paiseFromText(text: string): number | undefined {
-  const rupees = Number.parseFloat(text.replaceAll(",", "").trim());
-  if (!Number.isFinite(rupees) || rupees <= 0) return undefined;
-  return Math.round(rupees * 100);
+  const cleaned = text.replaceAll(",", "").trim();
+  if (!RUPEES_PATTERN.test(cleaned)) return undefined;
+  const [whole = "0", frac = ""] = cleaned.split(".");
+  const paise = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+  if (!Number.isSafeInteger(paise) || paise <= 0) return undefined;
+  return paise;
 }
 
 /** A `upi://pay` link for an amount across several bills, in the same shape the API builds for one bill. */
@@ -69,6 +74,7 @@ export function CollectForm({ patientId, bills, onRecorded }: { patientId: Invoi
   // One key per attempt: the same while retrying the same payment, a new one once it went through or its details changed.
   const attempt = useRef<{ signature: string; key: string } | undefined>(undefined);
   const submit = () => {
+    if (record.isPending) return;
     setError(undefined);
     if (amountPaise === undefined) {
       setError("Enter an amount more than zero.");

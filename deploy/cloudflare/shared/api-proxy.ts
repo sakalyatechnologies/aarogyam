@@ -28,6 +28,9 @@ export async function proxyApi(request: Request, env: Env, options: { publicCont
   if (!env.API_ORIGIN) {
     return new Response("API_ORIGIN is not configured", { status: 502 });
   }
+  if (!env.EDGE_SECRET) {
+    return new Response("EDGE_SECRET is not configured", { status: 502 });
+  }
   const incoming = new URL(request.url);
   // Capture Cloudflare's own values before stripping anything the client may have sent.
   const trustedHost = incoming.host;

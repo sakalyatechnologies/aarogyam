@@ -8,7 +8,15 @@ import { AuthHeading, AuthShell, CentralSignInRedirect, CONSOLE_NEXT, SignInPane
 import { centralSignInSetting } from "../env.js";
 
 function returnPath(state: unknown): string | undefined {
-  if (typeof state === "object" && state !== null && "from" in state && typeof state.from === "string" && state.from.startsWith("/")) {
+  if (
+    typeof state === "object" &&
+    state !== null &&
+    "from" in state &&
+    typeof state.from === "string" &&
+    state.from.startsWith("/") &&
+    !state.from.startsWith("//") &&
+    !state.from.startsWith("/\\")
+  ) {
     return state.from;
   }
   return undefined;

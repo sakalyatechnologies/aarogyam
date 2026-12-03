@@ -48,12 +48,16 @@ export default function DemoSection() {
   const cmd = (m) => {
     try {
       const fr = tabRef.current === 'mobile' ? mobileRef.current : webRef.current
-      fr?.contentWindow.postMessage(m, '*')
+      fr?.contentWindow.postMessage(m, window.location.origin)
     } catch { /* noop */ }
   }
 
   useEffect(() => {
     const onMsg = (e) => {
+      if (e.origin !== window.location.origin) return
+      const mobileWin = mobileRef.current?.contentWindow
+      const webWin = webRef.current?.contentWindow
+      if (e.source == null || (e.source !== mobileWin && e.source !== webWin)) return
       if (e.data && e.data.tourUser) {
         pausedRef.current = true
         setPaused(true)
@@ -66,10 +70,11 @@ export default function DemoSection() {
         return
       }
       const h = e.data && e.data.tourHeight
-      if (h) {
+      if (h && typeof h.h === 'number' && Number.isFinite(h.h)) {
         if (h.demo === 'web' && isMobileRef.current) return // scaled preview controls its own height
         const fr = h.demo === 'mobile' ? mobileRef.current : webRef.current
-        if (fr && h.h > 400) fr.style.height = h.h + 'px'
+        const clamped = Math.min(1600, Math.max(400, h.h))
+        if (fr) fr.style.height = clamped + 'px'
       }
     }
     window.addEventListener('message', onMsg)
@@ -85,8 +90,8 @@ export default function DemoSection() {
     setTimeout(() => {
       try {
         const fr = t === 'mobile' ? mobileRef.current : webRef.current
-        fr.contentWindow.postMessage({ tourGo: 0 }, '*')
-        if (!pausedRef.current) fr.contentWindow.postMessage('tour-play', '*')
+        fr.contentWindow.postMessage({ tourGo: 0 }, window.location.origin)
+        if (!pausedRef.current) fr.contentWindow.postMessage('tour-play', window.location.origin)
       } catch { /* noop */ }
     }, 60)
   }

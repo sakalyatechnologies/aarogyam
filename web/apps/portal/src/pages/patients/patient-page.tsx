@@ -315,10 +315,10 @@ function Overview({ patient, canSeeClinical, revealable }: { patient: Patient; c
             {patient.phone == null ? (
               <p className="mk-hint">No phone recorded</p>
             ) : (
-              <Contact icon={<Phone size={15} />} label="Phone" value={formatPhone(patient.phone)} masked={maskPhone(patient.phone)} revealable={revealable} />
+              <Contact key={`${patient.id}-phone`} icon={<Phone size={15} />} label="Phone" value={formatPhone(patient.phone)} masked={maskPhone(patient.phone)} revealable={revealable} />
             )}
             {patient.email == null ? null : (
-              <Contact icon={<Mail size={15} />} label="Email" value={patient.email} masked={maskEmail(patient.email)} revealable={revealable} />
+              <Contact key={`${patient.id}-email`} icon={<Mail size={15} />} label="Email" value={patient.email} masked={maskEmail(patient.email)} revealable={revealable} />
             )}
             {addressLine(patient) === undefined ? null : <p className="mk-hint">{addressLine(patient)}</p>}
           </div>

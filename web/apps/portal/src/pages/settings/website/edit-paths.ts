@@ -6,20 +6,30 @@ import { defaultCopy } from "@aarogyam/site-kit";
 /** The content after the owner edits the text at `path`, or `null` for a path that isn't editable. */
 export function applyText(content: WebsiteContent, site: SitePage, path: string, value: string): WebsiteContent | null {
   const next = structuredClone(content);
-  const [section, a, b] = path.split(".");
-  if (section === "hero" && (a === "headline" || a === "subheadline" || a === "cta_label")) {
+  const parts = path.split(".");
+  const [section, a, b] = parts;
+  if (section === "hero" && parts.length === 2 && (a === "headline" || a === "subheadline" || a === "cta_label")) {
     next.hero[a] = value;
     return next;
   }
-  if (section === "about" && (a === "title" || a === "body")) {
+  if (section === "about" && parts.length === 2 && (a === "title" || a === "body")) {
     next.about[a] = value;
     return next;
   }
-  if (section === "about" && a === "highlights" && b !== undefined) {
+  if (section === "about" && a === "highlights" && parts.length === 3 && b !== undefined) {
+    if (!/^\d+$/.test(b)) {
+      return null;
+    }
     const index = Number(b);
+    if (!Number.isSafeInteger(index)) {
+      return null;
+    }
     const base = next.about.highlights.length > 0 ? next.about.highlights : defaultCopy(site).highlights;
     const list = [...base];
     if (value === "") {
+      if (index >= list.length) {
+        return null;
+      }
       list.splice(index, 1);
     } else {
       list[index] = value;
@@ -27,15 +37,15 @@ export function applyText(content: WebsiteContent, site: SitePage, path: string,
     next.about.highlights = list;
     return next;
   }
-  if (section === "services" && a === "intro") {
+  if (section === "services" && parts.length === 2 && a === "intro") {
     next.services.intro = value;
     return next;
   }
-  if (section === "hours_note") {
+  if (section === "hours_note" && parts.length === 1) {
     next.contact.hours_note = value;
     return next;
   }
-  if (section === "doctors" && a !== undefined && (b === "bio" || b === "qualifications")) {
+  if (section === "doctors" && parts.length === 3 && a !== undefined && (b === "bio" || b === "qualifications")) {
     let profile = next.doctors.find((d) => d.practitioner_id === a);
     if (profile === undefined) {
       profile = { practitioner_id: a, qualifications: "", bio: "", photo_id: null, hidden: false };
@@ -44,8 +54,15 @@ export function applyText(content: WebsiteContent, site: SitePage, path: string,
     profile[b] = value;
     return next;
   }
-  if (section === "reviews" && a !== undefined && (b === "text" || b === "name")) {
-    const review = next.reviews[Number(a)];
+  if (section === "reviews" && parts.length === 3 && a !== undefined && (b === "text" || b === "name")) {
+    if (!/^\d+$/.test(a)) {
+      return null;
+    }
+    const index = Number(a);
+    if (!Number.isSafeInteger(index)) {
+      return null;
+    }
+    const review = next.reviews[index];
     if (review === undefined) {
       return null;
     }

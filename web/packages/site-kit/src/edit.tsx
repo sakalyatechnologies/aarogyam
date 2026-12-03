@@ -1,6 +1,6 @@
 /** Inline editing: text that becomes editable on click in the portal's preview, and picture slots. */
 
-import { createContext, useContext, type ElementType, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useRef, type ElementType, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import type { EditApi, PhotoKind, SitePhoto } from "./types.js";
 
@@ -35,6 +35,7 @@ function paragraphsOf(text: string): string[] {
 /** Text that the owner can click and type over; plain text on the live site. */
 export function Txt({ path, value, fallback, as, className, multiline = false, label }: TxtProps) {
   const edit = useEdit();
+  const cancelled = useRef(false);
   const Tag: ElementType = as ?? "span";
   const shown = value.trim() === "" ? fallback : value;
   if (edit === null) {
@@ -50,6 +51,10 @@ export function Txt({ path, value, fallback, as, className, multiline = false, l
     return <Tag className={className}>{shown}</Tag>;
   }
   const commit = (element: HTMLElement) => {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
     const next = (element.innerText || element.textContent || "").replaceAll(String.fromCharCode(160), " ").trim();
     const next2 = multiline ? next.replace(/\n{3,}/g, "\n\n") : next.replace(/\s+/g, " ");
     // Typing nothing, or the default wording back, keeps the default.
@@ -64,6 +69,9 @@ export function Txt({ path, value, fallback, as, className, multiline = false, l
       event.currentTarget.blur();
     }
     if (event.key === "Escape") {
+      event.preventDefault();
+      cancelled.current = true;
+      event.currentTarget.textContent = shown;
       event.currentTarget.blur();
     }
   };
@@ -78,6 +86,9 @@ export function Txt({ path, value, fallback, as, className, multiline = false, l
       aria-label={label}
       aria-multiline={multiline}
       spellCheck
+      onFocus={() => {
+        cancelled.current = false;
+      }}
       onBlur={(event: FocusEvent<HTMLElement>) => {
         commit(event.currentTarget);
       }}

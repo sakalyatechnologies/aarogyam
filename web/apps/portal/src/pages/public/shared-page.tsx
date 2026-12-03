@@ -60,6 +60,10 @@ export function SharedPage() {
   useDocumentTitle("Your prescription", "Aarogyam");
   const params = useParams();
   const token = params.token ?? "";
+  return <SharedPageView key={token} token={token} />;
+}
+
+function SharedPageView({ token }: { token: string }) {
   const services = useServices();
   const preview = useQuery({
     queryKey: ["shared-preview", token],

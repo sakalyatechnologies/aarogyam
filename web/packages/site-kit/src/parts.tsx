@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { CalendarIcon, FacebookIcon, InstagramIcon, MailIcon, PhoneIcon, PinIcon, StarIcon, WhatsAppIcon, YoutubeIcon } from "./icons.js";
-import { directionsHref, hoursRows, initialsOf, prettyPhone, telHref, whatsappHref } from "./format.js";
+import { directionsHref, hoursRows, initialsOf, prettyPhone, safeHttpUrl, telHref, whatsappHref } from "./format.js";
 import type { SitePage, SiteContext, SitePhoto } from "./types.js";
 
 export function Stars({ rating }: { rating: number }) {
@@ -88,12 +88,18 @@ export function ContactActions({ site }: { site: SitePage }) {
 }
 
 export function SocialLinks({ site }: { site: SitePage }) {
-  const links: [string, string, ReactNode][] = [
+  const candidates: [string, string, ReactNode][] = [
     ["Instagram", site.social.instagram, <InstagramIcon key="i" />],
     ["Facebook", site.social.facebook, <FacebookIcon key="f" />],
     ["YouTube", site.social.youtube, <YoutubeIcon key="y" />],
   ];
-  const shown = links.filter(([, href]) => href !== "");
+  const shown: [string, string, ReactNode][] = [];
+  for (const [name, raw, icon] of candidates) {
+    const href = safeHttpUrl(raw);
+    if (href !== null) {
+      shown.push([name, href, icon]);
+    }
+  }
   if (shown.length === 0) {
     return null;
   }

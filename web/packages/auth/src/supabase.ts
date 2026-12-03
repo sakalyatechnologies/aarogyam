@@ -129,6 +129,7 @@ export function createSupabaseAuth(api: SupabaseAuthApi, options: SupabaseAuthOp
         headers: { apikey: settings.anonKey },
       });
       if (!response.ok) {
+        providers = undefined;
         return [];
       }
       const body: unknown = await response.json();
@@ -138,6 +139,7 @@ export function createSupabaseAuth(api: SupabaseAuthApi, options: SupabaseAuthOp
       }
       return OAUTH_PROVIDERS.filter((name) => name in external && Reflect.get(external, name) === true);
     } catch {
+      providers = undefined;
       return [];
     }
   };
@@ -165,8 +167,12 @@ export function createSupabaseAuth(api: SupabaseAuthApi, options: SupabaseAuthOp
     },
     subscribe: store.subscribe,
     getAccessToken: async () => {
-      const { data } = await api.getSession();
-      return data.session?.access_token ?? null;
+      try {
+        const { data } = await api.getSession();
+        return data.session?.access_token ?? null;
+      } catch {
+        return null;
+      }
     },
     requestCode: async (email) => {
       try {

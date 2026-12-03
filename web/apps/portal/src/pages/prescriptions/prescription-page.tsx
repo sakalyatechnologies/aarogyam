@@ -253,7 +253,7 @@ export function SentNotice({ message }: { message: PatientMessage }) {
 
 /** What a parent needs to keep a draft safe: save what is on screen, and know whether anything is unsaved. */
 export interface RxDraftHandle {
-  save: () => Promise<void>;
+  save: () => Promise<Prescription | undefined>;
   isDirty: () => boolean;
 }
 
@@ -315,16 +315,17 @@ export function DraftEditor({ rx, onIssued, handle }: { rx: Prescription; onIssu
   const saved = useRef(snapshot);
   const current = useRef(snapshot);
 
-  const save = async () => {
+  const save = async (): Promise<Prescription> => {
     setError(undefined);
     const sent = snapshot;
-    await edit.mutateAsync({
+    const updated = await edit.mutateAsync({
       items,
       diagnosis_text: diagnosis.trim() === "" ? null : diagnosis.trim(),
       advice: advice.trim() === "" ? null : advice.trim(),
       follow_up_on: followUp === "" ? null : followUp,
     });
     saved.current = sent;
+    return updated;
   };
   const latestSave = useRef(save);
   useEffect(() => {
@@ -334,13 +335,14 @@ export function DraftEditor({ rx, onIssued, handle }: { rx: Prescription; onIssu
   useImperativeHandle(handle, () => ({
     save: async () => {
       if (current.current !== saved.current) {
-        await latestSave.current();
+        return await latestSave.current();
       }
+      return undefined;
     },
     isDirty: () => current.current !== saved.current,
   }));
 
-  const onIssue = async (withOverride?: string) => {
+  const onIssue = async (withOverride?: string): Promise<boolean> => {
     setError(undefined);
     try {
       await save();
@@ -348,6 +350,7 @@ export function DraftEditor({ rx, onIssued, handle }: { rx: Prescription; onIssu
       onIssued(issued.patient_message);
       setBlockedAlerts(undefined);
       toast.show({ title: "Prescription issued", tone: "success" });
+      return true;
     } catch (thrown) {
       const apiError = apiErrorOf(thrown);
       if (apiError?.alerts !== undefined && apiError.alerts.length > 0) {
@@ -355,6 +358,7 @@ export function DraftEditor({ rx, onIssued, handle }: { rx: Prescription; onIssu
       } else {
         setError(apiError?.message ?? "Couldn't issue this prescription. Please try again.");
       }
+      return false;
     }
   };
 
@@ -496,9 +500,14 @@ export function DraftEditor({ rx, onIssued, handle }: { rx: Prescription; onIssu
           variant="secondary"
           disabled={edit.isPending}
           onClick={() => {
-            void save().then(() => {
-              toast.show({ title: "Draft saved", tone: "success" });
-            });
+            void save().then(
+              () => {
+                toast.show({ title: "Draft saved", tone: "success" });
+              },
+              (thrown: unknown) => {
+                setError(apiErrorOf(thrown)?.message ?? "Couldn't save this draft. Please try again.");
+              },
+            );
           }}
         >
           Save draft
@@ -518,8 +527,10 @@ export function DraftEditor({ rx, onIssued, handle }: { rx: Prescription; onIssu
           setOverrideReason("");
         }}
         onConfirm={() => {
-          void onIssue(overrideReason).then(() => {
-            setOverrideReason("");
+          void onIssue(overrideReason).then((issued) => {
+            if (issued) {
+              setOverrideReason("");
+            }
           });
         }}
       />

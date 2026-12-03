@@ -54,4 +54,18 @@ describe("Central sign-in handoff", () => {
     const refused = await site.createHandoff({ host: "sunrise.localtest.me" });
     expect(refused.ok).toBe(false);
   });
+
+  it("reports a connection error instead of an expired link when redeem fails with 5xx or network error", async () => {
+    window.history.replaceState(null, "", "/auth/handoff#code=valid-code");
+    renderPortal("/auth/handoff", {
+      backend: sunriseHere(),
+      wrap: (client) => ({
+        ...client,
+        redeemHandoff: () => Promise.resolve({ ok: false, error: { status: 503, code: "unavailable", message: "Service unavailable" } }),
+      }),
+    });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Can't reach the sign-in service");
+    expect(alert.textContent).not.toContain("expired");
+  });
 });

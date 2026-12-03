@@ -99,6 +99,7 @@ export function CodeStep({ onSubmit, onDone, label, action }: { onSubmit: (code:
       className="mt-4 flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
+        if (busy || code.length !== 6) return;
         setBusy(true);
         setProblem(undefined);
         void onSubmit(code).then((outcome) => {

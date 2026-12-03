@@ -35,7 +35,13 @@ export function HandoffPage() {
     window.history.replaceState(null, "", window.location.pathname);
     void completeHandoff(auth, hash, async (code) => {
       const result = await api.redeemHandoff({ code });
-      return result.ok ? result.value : null;
+      if (result.ok) {
+        return result.value;
+      }
+      if (result.error.status === 0 || result.error.status >= 500) {
+        throw new Error(result.error.message);
+      }
+      return null;
     }).then((outcome) => {
       if (!outcome.ok) {
         setProblem(outcome.message);

@@ -1607,8 +1607,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Issues a five-minute download link for the original file of an import session. Needs the
-         *     permission that runs imports (`patients.write`).
+         * Issues a five-minute download link for the original file of an import session. Needs
+         *     `patients.write` and `patients.contact` because the original file carries raw contact details.
          */
         get: operations["getImportFileDownloadLink"];
         put?: never;
@@ -24056,7 +24056,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The role lacks patients.write */
+            /** @description The role lacks patients.write or patients.contact */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24886,7 +24886,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The role lacks billing.write and payments.collect, or `hold_elsewhere` */
+            /** @description The role lacks billing.write and payments.collect, or `hold_elsewhere` / `promo_needs_billing_write` */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -24900,7 +24900,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `promo_expired`, `promo_used`, `promo_revoked`, `promo_not_this_patient`, `promo_not_new_patient`, `promo_needs_billing_write`, `promo_no_eligible_line`, `promo_not_for_this_visit`, `not_draft` or `bill_has_promo` */
+            /** @description `promo_expired`, `promo_used`, `promo_revoked`, `promo_not_this_patient`, `promo_not_new_patient`, `promo_no_eligible_line`, `promo_not_for_this_visit`, `not_draft` or `bill_has_promo` */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -75,6 +75,18 @@ describe("social sign-in", () => {
     expect(await refused.oauthProviders?.()).toEqual([]);
   });
 
+  it("retries reading OAuth providers after a transient error instead of caching an empty list", async () => {
+    const { api } = stubApi();
+    const fetchSpy = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ external: { google: true } }), { status: 200 }));
+    const auth = createSupabaseAuth(api, { settings: { url: "https://x.supabase.co", anonKey: "anon", fetch: fetchSpy } });
+    expect(await auth.oauthProviders?.()).toEqual([]);
+    expect(await auth.oauthProviders?.()).toEqual(["google"]);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("sends the same return address as the email link", async () => {
     const signInWithOAuth = vi.fn(() => Promise.resolve({ error: null }));
     const { api } = stubApi({ signInWithOAuth });
@@ -150,6 +162,12 @@ describe("createSupabaseAuth", () => {
     expect(auth.getState()).toEqual({ status: "signed_out" });
     // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(api.signOut).toHaveBeenCalledWith({ scope: "global" });
+  });
+
+  it("returns null from getAccessToken when getSession rejects", async () => {
+    const { api } = stubApi({ getSession: vi.fn(() => Promise.reject(new Error("storage unavailable"))) });
+    const auth = createSupabaseAuth(api);
+    expect(await auth.getAccessToken()).toBeNull();
   });
 
   it("still clears this browser when the global sign-out fails", async () => {

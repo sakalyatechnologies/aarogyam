@@ -111,6 +111,7 @@ function Builder({ settings }: { settings: WebsiteSettings }) {
   );
 
   const changeContent = useCallback((next: WebsiteContent) => {
+    version.current += 1;
     contentRef.current = next;
     setContent(next);
   }, []);
@@ -133,9 +134,11 @@ function Builder({ settings }: { settings: WebsiteSettings }) {
   const site = useMemo(() => ({ ...overlay(settings.preview, content), design: { ...settings.preview.design, ...design } }), [settings.preview, content, design]);
 
   const uploadFiles = async (files: readonly File[], kind: SitePhoto["kind"], doctorId?: string) => {
+    let uploaded = 0;
     for (const file of kind === "gallery" ? files : files.slice(0, 1)) {
       try {
         const photo = await upload.mutateAsync({ file, kind });
+        uploaded += 1;
         if (doctorId !== undefined) {
           const next = structuredClone(contentRef.current);
           const profile = next.doctors.find((d) => d.practitioner_id === doctorId);
@@ -150,8 +153,8 @@ function Builder({ settings }: { settings: WebsiteSettings }) {
         fail(thrown, "Couldn't upload that picture. Use a JPEG, PNG or WebP under 5 MB.");
       }
     }
-    if (files.length > 0) {
-      toast.show({ title: kind === "gallery" && files.length > 1 ? "Pictures added" : "Picture added", tone: "success" });
+    if (uploaded > 0) {
+      toast.show({ title: kind === "gallery" && uploaded > 1 ? "Pictures added" : "Picture added", tone: "success" });
     }
   };
 

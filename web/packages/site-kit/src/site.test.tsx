@@ -236,4 +236,17 @@ describe("search and sharing", () => {
     expect(script?.textContent).not.toContain("</script>");
     expect(JSON.parse(script?.textContent ?? "{}")).toMatchObject({ "@type": "Dentist" });
   });
+
+  it("drops javascript: and non-http social and map URLs", () => {
+    const base = sampleSite();
+    const site = sampleSite({
+      clinic: { ...base.clinic, map_url: "javascript:alert(1)" },
+      social: { instagram: "javascript:alert(2)", facebook: "data:text/html,hi", youtube: "https://youtube.com/@sunrise" },
+    });
+    const { container } = render(<ClinicSite site={site} />);
+    const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.some((h) => h.startsWith("javascript:"))).toBe(false);
+    expect(hrefs.some((h) => h.startsWith("data:"))).toBe(false);
+    expect(hrefs).toContain("https://youtube.com/@sunrise");
+  });
 });

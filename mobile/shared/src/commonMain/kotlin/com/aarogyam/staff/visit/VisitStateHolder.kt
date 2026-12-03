@@ -35,6 +35,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Instant
 
 /**
@@ -67,6 +69,8 @@ class VisitStateHolder(
     private var nextBullet = 1
     private var saveJob: Job? = null
     private var listenJob: Job? = null
+    private val noteMutex = Mutex()
+    private var signing = false
 
     // Once any note write went through the outbox, the rest do too: its row version is the sender's to know.
     private var noteViaQueue = false
@@ -173,29 +177,41 @@ class VisitStateHolder(
         open()?.liveText?.let { addBullet(BulletKind.Dictated, it) }
     }
 
-    /** Saves now, then signs the note. */
+    /** Saves now, then signs the note. Serialized with [save] and ignores concurrent double-taps. */
     fun sign() {
         val view = open() ?: return
-        if (view.bullets.isEmpty() || view.save == NoteSave.Signed) return
+        if (view.bullets.isEmpty() || view.save == NoteSave.Signed || signing) return
+        signing = true
         saveJob?.cancel()
         scope.launch {
-            if (!save()) return@launch
-            val id = noteId ?: return@launch
-            if (mustQueue(view.visitId)) return@launch queueSign(view.visitId, id)
-            when (val answer = clinic.api.signNote(id)) {
-                is Outcome.Success -> {
-                    update { it.copy(save = NoteSave.Signed) }
-                }
+            try {
+                noteMutex.withLock {
+                    val current = open() ?: return@withLock
+                    if (current.bullets.isEmpty() || current.save == NoteSave.Signed) return@withLock
+                    if (!saveLocked()) return@withLock
+                    val id = noteId ?: return@withLock
+                    if (mustQueue(current.visitId)) {
+                        queueSign(current.visitId, id)
+                        return@withLock
+                    }
+                    when (val answer = clinic.api.signNote(id)) {
+                        is Outcome.Success -> {
+                            update { it.copy(save = NoteSave.Signed) }
+                        }
 
-                is Outcome.Failure -> {
-                    if (answer.error.shouldQueue() &&
-                        writes != null
-                    ) {
-                        queueSign(view.visitId, id)
-                    } else {
-                        failed("visit.sign_failed", answer.error)
+                        is Outcome.Failure -> {
+                            if (answer.error.shouldQueue() &&
+                                writes != null
+                            ) {
+                                queueSign(current.visitId, id)
+                            } else {
+                                failed("visit.sign_failed", answer.error)
+                            }
+                        }
                     }
                 }
+            } finally {
+                signing = false
             }
         }
     }
@@ -222,24 +238,26 @@ class VisitStateHolder(
     ) {
         val view = open() ?: return
         if (view.closing || view.closed) return
+        stopListening()
         saveJob?.cancel()
         update { it.copy(closing = true, error = null, pendingFeePaise = feePaise ?: it.pendingFeePaise) }
         scope.launch {
-            if (!view.closed) {
-                if (view.save == NoteSave.Unsaved && !save()) return@launch update { it.copy(closing = false) }
+            val current = open() ?: return@launch
+            if (!current.closed) {
+                if (current.save == NoteSave.Unsaved && !save()) return@launch update { it.copy(closing = false) }
                 val queued = {
                     items: List<InvoiceLineInput>,
                     fee: Long?,
                     ->
-                    queueClose(view, followUpOn, reason, fee, items)
+                    queueClose(current, followUpOn, reason, fee, items)
                 }
-                if (mustQueue(view.visitId)) {
+                if (mustQueue(current.visitId)) {
                     return@launch if (withBill) queued(bill.items(), bill.totalPaise) else queued(emptyList(), feePaise)
                 }
                 // The server plans the follow-up and starts the draft bill with the close (BE5), line by line.
                 val fee = if (withBill) bill.totalPaise else feePaise
                 val items = if (withBill) bill.items() else emptyList()
-                val answer = clinic.api.finishVisit(view.visitId, finishBody(followUpOn, reason, fee, items))
+                val answer = clinic.api.finishVisit(current.visitId, finishBody(followUpOn, reason, fee, items))
                 if (answer is Outcome.Failure && writes != null && answer.error.shouldQueue()) {
                     return@launch queued(items, fee)
                 }
@@ -247,7 +265,7 @@ class VisitStateHolder(
                     failed("visit.close_failed", answer.error)
                     return@launch update { it.copy(closing = false) }
                 }
-                log.info("visit.closed") { id("visit", view.visitId) }
+                log.info("visit.closed") { id("visit", current.visitId) }
                 update { it.copy(closed = true) }
             }
             update { it.copy(closing = false) }
@@ -332,7 +350,9 @@ class VisitStateHolder(
     }
 
     /** Creates or edits the note with the bullets on screen; false when it failed. */
-    private suspend fun save(): Boolean {
+    private suspend fun save(): Boolean = noteMutex.withLock { saveLocked() }
+
+    private suspend fun saveLocked(): Boolean {
         val view = open() ?: return false
         update { it.copy(save = NoteSave.Saving) }
         val sections = sectionsOf(view.bullets)

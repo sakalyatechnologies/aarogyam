@@ -11,6 +11,7 @@ import com.aarogyam.staff.testGraph
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -292,4 +293,54 @@ class VisitStateHolderTest {
         assertEquals(null, s.objective)
         assertEquals(null, s.plan)
     }
+
+    @Test
+    fun closeWith_stops_dictation_and_saves_flushed_words_before_finishing() =
+        runTest {
+            val backend = FakeBackend().apply { serveNotes() }
+            backend.on("$SUNRISE/api/v1/patients/p1/visits", { json(visit, HttpStatusCode.Created) })
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("clinical.write"))
+            val dictation = FakeDictation()
+            val holder = VisitStateHolder(clinic, "p1", null, null, dictation, backgroundScope)
+            holder.state.first { it is VisitState.Open }
+            holder.listen(DictationLanguage.English)
+            runCurrent()
+            dictation.say("mild tenderness on 36")
+            runCurrent()
+            holder.closeWith(null, null, null)
+            holder.state.first { (it as? VisitState.Open)?.view?.closed == true }
+            assertEquals(null, dictation.listening)
+            assertEquals(1, backend.count("$SUNRISE/api/v1/visits/v1/notes"))
+            assertEquals(1, backend.count("$SUNRISE/api/v1/visits/v1/finish"))
+        }
+
+    @Test
+    fun sign_guards_concurrent_double_tap_and_sends_once() =
+        runTest {
+            val backend = FakeBackend().apply { serveNotes() }
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            backend.on("$SUNRISE/api/v1/patients/p1/visits", { json(visit, HttpStatusCode.Created) })
+            backend.onSuspend(
+                "$SUNRISE/api/v1/notes/n1/sign",
+                {
+                    started.complete(Unit)
+                    release.await()
+                    json(note(3).replace("\"draft\"", "\"signed\""))
+                },
+            )
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("clinical.write"))
+            val holder = VisitStateHolder(clinic, "p1", null, null, FakeDictation(), backgroundScope)
+            holder.state.first { it is VisitState.Open }
+            holder.addBullet(BulletKind.Complaint, "Pain")
+            holder.sign()
+            started.await()
+            holder.sign() // second tap while in flight is ignored
+            release.complete(Unit)
+            holder.state.first { (it as? VisitState.Open)?.view?.save == NoteSave.Signed }
+            assertEquals(1, backend.count("$SUNRISE/api/v1/visits/v1/notes"))
+            assertEquals(1, backend.count("$SUNRISE/api/v1/notes/n1/sign"))
+        }
 }

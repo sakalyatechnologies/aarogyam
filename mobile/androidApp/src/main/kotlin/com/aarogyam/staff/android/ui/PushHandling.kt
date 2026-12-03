@@ -60,7 +60,10 @@ fun PushTapEffect(
                 PushInbox.setTap(null)
                 return@LaunchedEffect
             }
-            graph.directory.open(target)
+            if (graph.directory.open(target) !is Outcome.Success) {
+                PushInbox.setTap(null)
+                return@LaunchedEffect
+            }
             // `current` changes, which runs this effect again with the right clinic open.
             return@LaunchedEffect
         }

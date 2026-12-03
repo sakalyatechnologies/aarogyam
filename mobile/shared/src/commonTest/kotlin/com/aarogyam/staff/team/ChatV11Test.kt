@@ -9,7 +9,9 @@ import com.aarogyam.staff.testGraph
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -299,5 +301,73 @@ class ChatV11Test {
                     .toByteArray()
                     .decodeToString()
             assertFalse("name=body" in body.replace("\"", ""))
+        }
+
+    @Test
+    fun deleting_the_pinned_message_clears_pinned_and_ignores_duplicate_delete_taps() =
+        runTest {
+            val myNotice = notice.replace(""""author_membership_id":"m2"""", """"author_membership_id":"m1"""")
+            val backend = FakeBackend()
+            backend.on("$SUNRISE/api/v1/conversations/c1", {
+                json("""{"id":"c1","kind":"group","created_at":"x","members":[],"pinned_notice":$myNotice}""")
+            })
+            backend.on("$SUNRISE/api/v1/conversations/c1/messages", { json("""{"items":[$myNotice]}""") })
+            backend.on("$SUNRISE/api/v1/conversations/c1/read", { json("{}", HttpStatusCode.NoContent) })
+            val started = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val deleteRoute = "$SUNRISE/api/v1/conversations/c1/messages/9"
+            backend.onSuspend(
+                deleteRoute,
+                {
+                    started.complete(Unit)
+                    release.await()
+                    json("""{"deleted":true}""")
+                },
+            )
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("chat.use"))
+            val thread = graph.chatThread(clinic, "c1", this)
+            thread.state.first { !it.loading && it.pinned != null }
+            thread.delete("9")
+            started.await()
+            thread.delete("9") // concurrent duplicate tap for same message id is ignored
+            release.complete(Unit)
+            val after = thread.state.first { s -> s.messages.any { it.id == "9" && it.deleted } }
+            assertNull(after.pinned, "deleting the pinned notice must clear the pinned banner")
+            assertEquals(1, backend.count(deleteRoute))
+        }
+
+    @Test
+    fun polling_a_photo_message_evicts_pending_photo_bytes_from_memory() =
+        runTest {
+            val backend = FakeBackend().apply { thread(items = "") }
+            backend.on(
+                "$SUNRISE/api/v1/conversations/c1/attachments",
+                { apiError(HttpStatusCode.InternalServerError, "internal") },
+            )
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("chat.use"))
+            val thread = graph.chatThread(clinic, "c1", this)
+            thread.state.first { !it.loading }
+            thread.sendPhoto(ByteArray(16) { 7 })
+            val failed =
+                thread.state
+                    .first { s -> s.messages.any { it.failed } }
+                    .messages
+                    .single()
+            assertTrue(thread.hasPendingPhoto(failed.clientId))
+            // Server actually persisted it and returns it on poll.
+            val echoed = photo.replace("\"p1\"", "\"${failed.clientId}\"")
+            backend.on("$SUNRISE/api/v1/conversations/c1/messages", { json("""{"items":[$echoed]}""") })
+            thread.poll()
+            val merged =
+                thread.state
+                    .first { s -> s.messages.singleOrNull()?.id == "8" }
+                    .messages
+                    .single()
+            assertFalse(merged.failed)
+            assertFalse(merged.pending)
+            assertFalse(thread.hasPendingPhoto(failed.clientId))
+            runCurrent()
         }
 }

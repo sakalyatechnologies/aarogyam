@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatMs, formatNumber, formatPercent, formatRelative, formatRupees, formatTime, tidyNameCase } from "./index.js";
+import { formatBytes, formatDateTime, formatMs, formatNumber, formatPercent, formatRelative, formatRupees, formatTime, tidyNameCase } from "./index.js";
 
 describe("format", () => {
   it("groups digits the Indian way and shows rupees from paise", () => {
@@ -23,6 +23,8 @@ describe("format", () => {
     expect(formatRelative("2026-10-03T02:30:00Z", now)).toBe("3 hr ago");
     expect(formatRelative(now, now)).toBe("just now");
     expect(formatTime(now, "Asia/Kolkata")).toBe("11:00 am");
+    expect(formatTime("2026-10-03T10:15:00Z", "Asia/Kolkata")).toBe("3:45 pm");
+    expect(formatDateTime(now, "Asia/Kolkata")).toBe("3 Oct 2026, 11:00 am");
   });
 });
 

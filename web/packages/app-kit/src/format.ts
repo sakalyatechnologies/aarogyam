@@ -54,21 +54,28 @@ export function formatDate(iso: string, timeZone = DEFAULT_TIME_ZONE): string {
   return new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(iso));
 }
 
+/** Normalise ICU 12-hour day periods across Node/CLDR versions (`11:00\u202fAM` → `11:00 am`). */
+function normalizeDayPeriod(text: string): string {
+  return text.replaceAll("\u202f", " ").replace(/\b(AM|PM)\b/g, (period) => period.toLowerCase());
+}
+
 /** `3 Oct 2026, 11:30 am` */
 export function formatDateTime(iso: string, timeZone = DEFAULT_TIME_ZONE): string {
-  return new Intl.DateTimeFormat(LOCALE, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(iso));
+  return normalizeDayPeriod(
+    new Intl.DateTimeFormat(LOCALE, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+    }).format(new Date(iso)),
+  );
 }
 
 /** `11:30 am` */
 export function formatTime(iso: string, timeZone = DEFAULT_TIME_ZONE): string {
-  return new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso));
+  return normalizeDayPeriod(new Intl.DateTimeFormat(LOCALE, { hour: "numeric", minute: "2-digit", timeZone }).format(new Date(iso)));
 }
 
 const RELATIVE_STEPS: readonly [Intl.RelativeTimeFormatUnit, number][] = [

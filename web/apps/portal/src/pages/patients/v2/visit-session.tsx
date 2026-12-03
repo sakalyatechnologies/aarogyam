@@ -314,7 +314,7 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
         }
         // What is typed in the open editor is saved first, then the set is added on the server and the editor reloads.
         const saved = await rxHandle.current?.save();
-        const fresh = saved ?? (await unwrap(api.getPrescription(draftRx.id)).catch(() => undefined)) ?? draftRx;
+        const fresh = saved ?? draftRx;
         await editRx.mutateAsync({ id: draftRx.id, items: [...fresh.items, ...items] });
         setRxVersion((n) => n + 1);
       } catch (thrown) {
@@ -322,7 +322,7 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, draftRx, createRx, editRx, visit?.id],
+    [draftRx, createRx, editRx, visit?.id],
   );
 
   // Writes to the draft go one at a time, each built from what the one before saved, so a voice save landing while a

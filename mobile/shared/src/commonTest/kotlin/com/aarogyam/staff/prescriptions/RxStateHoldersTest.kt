@@ -11,6 +11,7 @@ import com.aarogyam.staff.patients.Severity
 import com.aarogyam.staff.testGraph
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -365,5 +366,81 @@ class RxSheetStateHolderTest {
             val sheet = holder(backend)
             sheet.quickRx()
             assertEquals(ScreenError.NotFound, sheet.state.first { it.error != null }.error)
+        }
+
+    @Test
+    fun after_an_allergy_alert_the_doctor_can_swap_the_drug_and_issue_the_updated_draft() =
+        runTest {
+            val edit = "$SUNRISE/api/v1/prescriptions/r1"
+            val backend = FakeBackend().also { it.serve() }
+            backend.on(edit, { json(rx("r1", "draft")) })
+            backend.on(
+                issue,
+                {
+                    json(
+                        """{"code":"allergy_alerts","alerts":[{"kind":"allergy","severity":"serious","message":"AMOXICILLIN allergy"}]}""",
+                        HttpStatusCode.Conflict,
+                    )
+                },
+                { json(rx("r1", "issued", "RX-413")) },
+            )
+            val sheet = holder(backend)
+            sheet.search("amox")
+            val results = sheet.state.first { it.results.size == 2 }.results
+            val amox = results[0]
+            val para = results[1]
+            sheet.add(amox)
+            sheet.issue()
+            val blocked = sheet.state.first { it.serverAlert }
+            assertEquals(RxPhase.Composing, blocked.phase)
+            // Swap the allergic drug for Paracetamol without discarding the prescription.
+            val key = blocked.lines.single().key
+            sheet.swapDrug(key, para)
+            assertEquals(
+                "Paracetamol",
+                sheet.state.value.lines
+                    .single()
+                    .name,
+            )
+            assertFalse(sheet.state.value.serverAlert)
+            assertTrue(sheet.state.value.canIssue)
+            sheet.issue()
+            sheet.state.first { it.phase == RxPhase.Issued }
+            assertEquals(1, backend.count(patient), "the draft is created once")
+            val patch = backend.requests.last { it.method == HttpMethod.Patch }
+            assertTrue(""""drug_id":"d2"""" in (patch.body as TextContent).text)
+        }
+
+    @Test
+    fun after_an_issue_failure_lines_stay_editable_and_retry_updates_the_draft() =
+        runTest {
+            val edit = "$SUNRISE/api/v1/prescriptions/r1"
+            val backend = FakeBackend().also { it.serve() }
+            backend.on(edit, { json(rx("r1", "draft")) })
+            backend.on(
+                issue,
+                { apiError(HttpStatusCode.ServiceUnavailable, "unavailable") },
+                { json(rx("r1", "issued", "RX-414")) },
+            )
+            val sheet = holder(backend)
+            sheet.add(sheet.pick())
+            val key =
+                sheet.state.value.lines
+                    .single()
+                    .key
+            sheet.issue()
+            sheet.state.first { it.error != null }
+            assertEquals(RxPhase.Composing, sheet.state.value.phase)
+            sheet.setDuration(key, 10)
+            assertEquals(
+                10,
+                sheet.state.value.lines
+                    .single()
+                    .durationDays,
+            )
+            sheet.issue()
+            sheet.state.first { it.phase == RxPhase.Issued }
+            val patch = backend.requests.last { it.method == HttpMethod.Patch }
+            assertTrue(""""duration_days":10""" in (patch.body as TextContent).text)
         }
 }

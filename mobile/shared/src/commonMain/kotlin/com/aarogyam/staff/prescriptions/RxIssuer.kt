@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The Rx sheet's server steps (draft, issue, share), on the sheet's own state. For issue and share,
- * [RxSheetStateHolder] checks that the step may start and freezes the lines, then calls in here.
+ * The Rx sheet's server steps (draft, issue, share), on the sheet's own state. [RxSheetStateHolder]
+ * checks that the step may start, then calls in here; lines stay locked only while `Issuing` or `Issued`.
  */
 internal class RxIssuer(
     private val clinic: ClinicContext,
@@ -58,12 +58,12 @@ internal class RxIssuer(
         }
     }
 
-    /** Drafts (once), issues and then creates the share link. Shows what went wrong; a retry resumes. */
+    /** Drafts (or updates the draft when edited), issues and then creates the share link. */
     fun issue() {
         val current = mutableState.value
         mutableState.update { it.copy(phase = RxPhase.Issuing, error = null) }
         scope.launch {
-            val id = sync.id ?: createDraft() ?: return@launch
+            val id = (if (sync.isSynced(current.lines)) sync.id else createDraft()) ?: return@launch
             val reason = current.overrideReason.trim().takeIf { current.needsOverride }
             when (val result = clinic.api.issuePrescription(id, reason)) {
                 is Outcome.Success -> {

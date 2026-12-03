@@ -43,7 +43,6 @@ class RxSheetStateHolder(
     private val issuer = RxIssuer(clinic, patientId, mutableState, sync, scope, log)
     private val allergyCheck = RxAllergyCheck(clinic, patientId, mutableState, scope, log)
     private val alternatives = RxAlternatives(clinic, mutableState, scope, log)
-    private var frozen = false
     private var sets: List<QuickMedicineSet> = emptyList()
 
     init {
@@ -256,7 +255,6 @@ class RxSheetStateHolder(
     /** Drafts (once), issues and then creates the share link. Shows what went wrong; a retry resumes. */
     fun issue() {
         if (!mutableState.value.canIssue) return
-        frozen = true
         issuer.issue()
     }
 
@@ -270,17 +268,16 @@ class RxSheetStateHolder(
     ) {
         val current = mutableState.value
         if (current.issued != null || current.phase != RxPhase.Composing || current.lines.isNotEmpty()) return
-        frozen = true
         issuer.shareIssued(id, number)
     }
 
     /** Creates the patient's link and PIN for the issued prescription; call again after a failure. */
     fun share() = issuer.share()
 
-    /** Lines are frozen once a draft exists on the server; a retry only resumes. */
+    /** Lines stay editable whenever the prescription is still being composed. */
     private fun editable(): Boolean {
         val state = mutableState.value
-        return state.allowed && state.phase == RxPhase.Composing && !frozen
+        return state.allowed && state.phase == RxPhase.Composing
     }
 
     private fun change(
@@ -309,7 +306,11 @@ class RxSheetStateHolder(
     private fun dirty(state: RxSheetState) = if (state.draft == DraftSave.Saved) DraftSave.None else state.draft
 
     private fun recompute(state: RxSheetState): RxSheetState =
-        state.copy(warnings = warningsFor(state.lines, allergies))
+        state.copy(
+            warnings = warningsFor(state.lines, allergies),
+            serverAlert = false,
+            serverAlerts = emptyList(),
+        )
 
     private companion object {
         const val SEARCH_DEBOUNCE_MS = 250L

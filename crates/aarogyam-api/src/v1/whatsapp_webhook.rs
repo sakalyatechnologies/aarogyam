@@ -327,7 +327,8 @@ pub(crate) async fn receive(
                     let context = inbound.context.as_ref().and_then(|c| c.id.as_deref());
                     let context = context.filter(|id| !id.is_empty() && id.len() <= 180);
                     if inbound.asks_to_stop() {
-                        stops += app::whatsapp_stop(state.db(), &inbound.from, context).await?;
+                        stops += app::whatsapp_stop(state.db(), &inbound.from, context, number_id)
+                            .await?;
                     }
                     if keep_in_thread(&state, &value, inbound, number_id, context, now).await? {
                         received += 1;

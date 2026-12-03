@@ -197,18 +197,54 @@ impl Meta {
         })
     }
 
-    /// Sends a template; Meta's message id on success.
-    pub(crate) async fn send(&self, send: &TemplateSend<'_>) -> Result<String, MetaFailure> {
-        self.post(&request(send)).await
+    /// Resolves the phone number id to send from: the clinic's dedicated numeric id when set,
+    /// else the shared platform number id. Rejects non-numeric overrides so a stored value can
+    /// never alter the Graph API URL path.
+    fn resolve_number_id<'a>(
+        &'a self,
+        override_id: Option<&'a str>,
+    ) -> Result<&'a str, MetaFailure> {
+        let Some(raw) = override_id else {
+            return Ok(&self.phone_number_id);
+        };
+        let trimmed = raw.trim();
+        if trimmed.is_empty() || !trimmed.chars().all(|c| c.is_ascii_digit()) {
+            return Err(MetaFailure {
+                outcome: MetaOutcome::Fail,
+                reason: "clinic whatsapp phone number id is invalid".to_owned(),
+            });
+        }
+        Ok(trimmed)
     }
 
-    /// Sends a free-text reply; Meta's message id on success.
-    pub(crate) async fn send_text(&self, to: &str, body: &str) -> Result<String, MetaFailure> {
-        self.post(&text_request(to, body)).await
+    /// Sends a template from the clinic's dedicated number (or the shared number when `None`);
+    /// Meta's message id on success.
+    pub(crate) async fn send(
+        &self,
+        send: &TemplateSend<'_>,
+        phone_number_id: Option<&str>,
+    ) -> Result<String, MetaFailure> {
+        self.post(&request(send), phone_number_id).await
     }
 
-    async fn post(&self, request: &Value) -> Result<String, MetaFailure> {
-        let url = format!("{}/{}/messages", self.graph, self.phone_number_id);
+    /// Sends a free-text reply from the clinic's dedicated number (or the shared number when
+    /// `None`); Meta's message id on success.
+    pub(crate) async fn send_text(
+        &self,
+        to: &str,
+        body: &str,
+        phone_number_id: Option<&str>,
+    ) -> Result<String, MetaFailure> {
+        self.post(&text_request(to, body), phone_number_id).await
+    }
+
+    async fn post(
+        &self,
+        request: &Value,
+        phone_number_id: Option<&str>,
+    ) -> Result<String, MetaFailure> {
+        let number_id = self.resolve_number_id(phone_number_id)?;
+        let url = format!("{}/{number_id}/messages", self.graph);
         let response = self
             .client
             .post(url)
@@ -282,5 +318,27 @@ mod tests {
             MetaOutcome::Fail
         );
         assert_eq!(Costs::default().of(TemplateCategory::Marketing), 88);
+    }
+
+    #[test]
+    fn clinic_number_override_is_validated_and_falls_back_to_platform_number() {
+        let meta = Meta::new(
+            SecretString::from("token"),
+            "123456",
+            "https://graph.example",
+        )
+        .unwrap();
+        assert_eq!(meta.resolve_number_id(None).unwrap(), "123456");
+        assert_eq!(meta.resolve_number_id(Some(" 999888 ")).unwrap(), "999888");
+        assert_eq!(
+            meta.resolve_number_id(Some("")).unwrap_err().outcome,
+            MetaOutcome::Fail
+        );
+        assert_eq!(
+            meta.resolve_number_id(Some("999/../../evil"))
+                .unwrap_err()
+                .outcome,
+            MetaOutcome::Fail
+        );
     }
 }

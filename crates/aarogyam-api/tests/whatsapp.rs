@@ -679,3 +679,189 @@ async fn templates_are_the_clinics_own_and_take_allow_listed_variables_only() {
     assert_eq!(status, StatusCode::CONFLICT);
     app.finish().await;
 }
+
+/// Fake Graph API accepting any numeric phone number id: records `(number_id, body)` per send.
+async fn fake_meta_multi(answers: Vec<(u16, &str)>) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
+    let queue: Answers = Arc::new(Mutex::new(
+        answers
+            .into_iter()
+            .map(|(s, b)| (s, b.to_owned()))
+            .collect(),
+    ));
+    let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+    let (q, s) = (Arc::clone(&queue), Arc::clone(&seen));
+    let router = axum::Router::new().route(
+        "/{number_id}/messages",
+        axum::routing::post(
+            move |axum::extract::Path(number_id): axum::extract::Path<String>,
+                  axum::Json(body): axum::Json<Value>| {
+                let (q, s) = (Arc::clone(&q), Arc::clone(&s));
+                async move {
+                    s.lock().unwrap().push((number_id, body));
+                    let (status, text) = q
+                        .lock()
+                        .unwrap()
+                        .pop_front()
+                        .unwrap_or((500, String::new()));
+                    (StatusCode::from_u16(status).unwrap(), text)
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (format!("http://{address}"), seen)
+}
+
+fn inbound_to_number(phone_number_id: &str, from: &str, text: &str, wamid: &str) -> Value {
+    let now_ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        .to_string();
+    json!({
+        "object": "whatsapp_business_account",
+        "entry": [{
+            "id": "1",
+            "changes": [{
+                "field": "messages",
+                "value": {
+                    "messaging_product": "whatsapp",
+                    "metadata": { "phone_number_id": phone_number_id },
+                    "contacts": [{ "profile": { "name": "Asha" }, "wa_id": from }],
+                    "messages": [{
+                        "from": from,
+                        "id": wamid,
+                        "timestamp": now_ts,
+                        "type": "text",
+                        "text": { "body": text }
+                    }]
+                }
+            }]
+        }]
+    })
+}
+
+async fn assign_clinic_number(app: &TestApp, slug: &str, number: &str, by: Uuid) {
+    let org: Uuid = sqlx::query_scalar("select id from aarogyam.organizations where slug = $1")
+        .bind(slug)
+        .fetch_one(&app.owner)
+        .await
+        .unwrap();
+    let assigned: String = sqlx::query_scalar("select app.set_clinic_whatsapp_number($1, $2, $3)")
+        .bind(org)
+        .bind(number)
+        .bind(by)
+        .fetch_one(&app.owner)
+        .await
+        .unwrap();
+    assert_eq!(assigned, "ok");
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn a_clinic_with_its_own_number_sends_from_it_and_scopes_stop_to_itself() {
+    let ok1 = r#"{"messaging_product":"whatsapp","messages":[{"id":"wamid.ALPHA_OUT"}]}"#;
+    let ok2 = r#"{"messaging_product":"whatsapp","messages":[{"id":"wamid.BETA_OUT"}]}"#;
+    let ok3 = r#"{"messaging_product":"whatsapp","messages":[{"id":"wamid.BETA_REPLY"}]}"#;
+    let (graph, seen) = fake_meta_multi(vec![(200, ok1), (200, ok2), (200, ok3)]).await;
+    let app = start(Some(&graph)).await;
+    approve_whatsapp_templates(&app).await;
+    assign_clinic_number(&app, "beta", "999888", BETA_OWNER).await;
+
+    let asha_alpha = patient(&app, ALPHA, ALPHA_OWNER, "98765 43210").await;
+    let asha_beta = patient(&app, BETA, BETA_OWNER, "98765 43210").await;
+
+    // 1. Alpha sends on the shared platform number (123456).
+    let (status, queued) = send_note(&app, &asha_alpha).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+    drain(&app).await;
+
+    // 2. Beta sends a template message on its dedicated number (999888).
+    let beta_note = json!({
+        "patient_ids": [&asha_beta],
+        "channel": "whatsapp",
+        "template_key": "care.note",
+        "variables": { "subject": "Beta appointment note" }
+    });
+    let (status, queued) = call(
+        &app,
+        BETA,
+        BETA_OWNER,
+        Method::POST,
+        "/api/v1/messages",
+        Some(beta_note),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+    drain(&app).await;
+
+    // 3. Patient writes to Beta's dedicated number -> opens 24h thread -> Beta replies -> sent via 999888.
+    let hello = inbound_to_number("999888", "919876543210", "Hello Beta", "wamid.in.beta1");
+    assert_eq!(webhook(&app, &hello, None).await, StatusCode::OK);
+    let (status, threads) = call(
+        &app,
+        BETA,
+        BETA_OWNER,
+        Method::GET,
+        "/api/v1/patient-threads",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{threads}");
+    let thread_id = threads["items"][0]["id"].as_str().unwrap();
+    let reply = json!({ "body": "See you at 5pm", "client_id": Uuid::now_v7().to_string() });
+    let (status, replied) = call(
+        &app,
+        BETA,
+        BETA_OWNER,
+        Method::POST,
+        &format!("/api/v1/patient-threads/{thread_id}/replies"),
+        Some(reply),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{replied}");
+    drain(&app).await;
+
+    let sent = seen.lock().unwrap().clone();
+    assert_eq!(sent.len(), 3, "{sent:?}");
+    assert_eq!(sent[0].0, "123456", "Alpha uses shared platform number");
+    assert_eq!(sent[0].1["type"], "template");
+    assert_eq!(
+        sent[1].0, "999888",
+        "Beta template uses dedicated clinic number"
+    );
+    assert_eq!(sent[1].1["type"], "template");
+    assert_eq!(
+        sent[2].0, "999888",
+        "Beta 24h reply uses dedicated clinic number"
+    );
+    assert_eq!(sent[2].1["type"], "text");
+
+    // 4. Make Alpha the most recent sender (even after Beta), then send STOP to Beta's number (999888).
+    // STOP must opt the patient out of Beta ONLY and leave Alpha untouched.
+    sqlx::query(
+        "update aarogyam.messages set sent_at = now() + interval '1 minute'
+         where provider_message_id = 'wamid.ALPHA_OUT'",
+    )
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    let stop_beta = inbound_to_number("999888", "919876543210", "STOP", "wamid.in.stop1");
+    assert_eq!(webhook(&app, &stop_beta, None).await, StatusCode::OK);
+
+    let opted: Vec<(String, bool, String)> = sqlx::query_as(
+        "select patient_id::text, opted_out, source from aarogyam.contact_preferences
+         where channel = 'whatsapp' and opted_out order by patient_id",
+    )
+    .fetch_all(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        opted,
+        vec![(asha_beta, true, "stop_keyword".into())],
+        "STOP to Beta's dedicated number must opt out Beta only, not Alpha"
+    );
+    app.finish().await;
+}

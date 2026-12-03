@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select app.whatsapp_stop($1, $2) as \"clinics!\"",
+  "query": "select app.whatsapp_stop($1, $2, $3) as \"clinics!\"",
   "describe": {
     "columns": [
       {
@@ -13,6 +13,7 @@
     "parameters": {
       "Left": [
         "Text",
+        "Text",
         "Text"
       ]
     },
@@ -20,5 +21,5 @@
       null
     ]
   },
-  "hash": "0868bb59ab4bc078864827c2ecd385db842438de674a51c9115cc82bda973f82"
+  "hash": "7a041c52a354faeae157eb91c416d3d97793165ceebb1d0ed6f2c0ca03742ced"
 }

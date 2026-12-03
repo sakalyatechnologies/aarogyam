@@ -153,7 +153,10 @@ impl Notifier {
                 return self.skip(db, claimed, "unsupported", report).await;
             };
             // Replies inside the customer-service window are free.
-            let outcome = match meta.send_text(to, body).await {
+            let outcome = match meta
+                .send_text(to, body, message.whatsapp_phone_number_id.as_deref())
+                .await
+            {
                 Ok(wamid) => Ok(("meta", Some(wamid), Some(0))),
                 Err(failure) => match failure.outcome {
                     MetaOutcome::Skip(reason) => {
@@ -183,7 +186,10 @@ impl Notifier {
                     language,
                     parameters,
                 };
-                match meta.send(&send).await {
+                match meta
+                    .send(&send, message.whatsapp_phone_number_id.as_deref())
+                    .await
+                {
                     Ok(wamid) => {
                         let cost = message
                             .template_category

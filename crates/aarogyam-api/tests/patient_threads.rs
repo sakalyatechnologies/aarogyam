@@ -28,24 +28,27 @@ use uuid::Uuid;
 const APP_SECRET: &str = "test-app-secret";
 const PATH: &str = "/api/v1/patient-threads";
 
-type Seen = Arc<Mutex<Vec<Value>>>;
+type Seen = Arc<Mutex<Vec<(String, Value)>>>;
 
-/// A fake Graph API that accepts every send and keeps the requests.
+/// A fake Graph API that accepts every send on any phone number id and keeps `(number_id, body)`.
 async fn fake_meta() -> (String, Seen) {
     let seen: Seen = Arc::new(Mutex::new(Vec::new()));
     let s = Arc::clone(&seen);
     let router = axum::Router::new().route(
-        "/123456/messages",
-        axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
-            let s = Arc::clone(&s);
-            async move {
-                s.lock().unwrap().push(body);
-                (
-                    StatusCode::OK,
-                    r#"{"messaging_product":"whatsapp","messages":[{"id":"wamid.OUT1"}]}"#,
-                )
-            }
-        }),
+        "/{number_id}/messages",
+        axum::routing::post(
+            move |axum::extract::Path(number_id): axum::extract::Path<String>,
+                  axum::Json(body): axum::Json<Value>| {
+                let s = Arc::clone(&s);
+                async move {
+                    s.lock().unwrap().push((number_id, body));
+                    (
+                        StatusCode::OK,
+                        r#"{"messaging_product":"whatsapp","messages":[{"id":"wamid.OUT1"}]}"#,
+                    )
+                }
+            },
+        ),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -248,9 +251,10 @@ async fn a_patients_message_opens_a_thread_and_the_desk_replies_in_the_window() 
     drain(&app).await;
     let sent = seen.lock().unwrap().clone();
     assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(sent[0]["type"], "text");
-    assert_eq!(sent[0]["text"]["body"], "See you at 5 pm");
-    assert_eq!(sent[0]["to"], "919876543210");
+    assert_eq!(sent[0].0, "777001");
+    assert_eq!(sent[0].1["type"], "text");
+    assert_eq!(sent[0].1["text"]["body"], "See you at 5 pm");
+    assert_eq!(sent[0].1["to"], "919876543210");
     let (_, detail) = call(
         &app,
         ALPHA,

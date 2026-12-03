@@ -345,8 +345,9 @@ pub async fn whatsapp_status(
 }
 
 /// A STOP reply from `wa_id` (Meta's digits-only number): every patient with that phone at the
-/// clinic the reply is for opts out of `WhatsApp` (migration 0377). The reply's text is never
-/// passed on. Returns how many clinics.
+/// clinic the reply is for opts out of `WhatsApp` (migrations 0377 and 0776). When Meta delivered
+/// the reply to a clinic's dedicated `phone_number_id`, only that clinic opts out. The reply's
+/// text is never passed on. Returns how many clinics.
 ///
 /// # Errors
 /// [`AppError::Db`] on database failures.
@@ -354,6 +355,7 @@ pub async fn whatsapp_stop(
     db: &Db,
     wa_id: &str,
     context_wamid: Option<&str>,
+    phone_number_id: Option<&str>,
 ) -> Result<i32, AppError> {
     let digits = wa_id.trim().trim_start_matches('+');
     if !(8..=15).contains(&digits.len()) || !digits.chars().all(|c| c.is_ascii_digit()) {
@@ -361,7 +363,10 @@ pub async fn whatsapp_stop(
     }
     let phone = format!("+{digits}");
     let context = context_wamid.filter(|id| !id.is_empty() && id.len() <= 180);
-    Ok(message_worker::whatsapp_stop(db.pool(), &phone, context).await?)
+    let number_id = phone_number_id
+        .map(str::trim)
+        .filter(|id| !id.is_empty() && id.len() <= 30 && id.chars().all(|c| c.is_ascii_digit()));
+    Ok(message_worker::whatsapp_stop(db.pool(), &phone, context, number_id).await?)
 }
 
 /// Applies Meta's review of a template (name and language) to the clinic copies submitted for

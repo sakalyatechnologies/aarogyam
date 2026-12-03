@@ -2,6 +2,12 @@
 
 Newest first. Change a decision by adding an entry that supersedes it.
 
+## 2026-12-03: Dedicated clinic WhatsApp number outbound sending and STOP routing (BK-8)
+
+**Decision.** When a clinic has its own `org_settings.whatsapp_phone_number_id` (0773), outbound WhatsApp template messages and 24-hour patient-thread replies post to Meta's `/{whatsapp_phone_number_id}/messages` endpoint instead of the shared Sakalya platform number, and an inbound `STOP` sent to that dedicated `phone_number_id` opts the patient out of that clinic only (migration 0776).
+- **Dispatch.** `app.message_dispatch` adds trailing `whatsapp_phone_number_id text` (`org_settings.whatsapp_phone_number_id`); `aarogyam-notify::whatsapp::Meta` validates numeric digits before building the URL and falls back to the platform number when `None`.
+- **STOP isolation.** `app.whatsapp_stop(p_phone, p_context_wamid, p_phone_number_id default null)` checks `org_settings.whatsapp_phone_number_id = p_phone_number_id` first, falling back to the shared-number three-tier lookup (quoted `wamid`, last sender in 30 days, ever queued) only when the message arrived on the shared number. The default `null` keeps rolling deploys backward-compatible.
+
 ## 2026-12-01: Treatment stages are seeded procedures grouped by a `stages` map
 
 **Decision.** Root canal and crown work happens over several sittings, so each stage (RCT access opening, working length, BMP, dressing, obturation, POR; post and core, crown preparation, impression, trial, cementation) is a seeded procedure in `specialties/dental/vocabulary.json`, and a top-level `stages` map there lists a parent's stage ids in order. Recording a stage records that procedure on the tooth in place of the parent; nothing new is stored. A unit test checks every stage id is a seeded procedure.

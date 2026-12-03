@@ -105,6 +105,8 @@ pub struct Dispatch {
     pub template_category: Option<String>,
     /// ...and text, with `{{variables}}`.
     pub template_body: Option<String>,
+    /// The clinic's dedicated `WhatsApp` phone number id when set; `None` uses the shared number.
+    pub whatsapp_phone_number_id: Option<String>,
 }
 
 impl std::fmt::Debug for Dispatch {
@@ -130,7 +132,8 @@ pub async fn dispatch(pool: &PgPool, org_id: Uuid, id: Uuid) -> Result<Option<Di
                   patient_state as "patient_state!", quiet_until, clinic_name as "clinic_name!",
                   timezone as "timezone!", portal_host, appointment_status, appointment_starts_at,
                   doctor_name, whatsapp_opted_in as "whatsapp_opted_in!", template_status,
-                  template_ref, template_language, template_category, template_body
+                  template_ref, template_language, template_category, template_body,
+                  whatsapp_phone_number_id
            from app.message_dispatch($1, $2)"#,
         org_id,
         id
@@ -327,7 +330,7 @@ pub async fn whatsapp_status(
 }
 
 /// Opts a phone (E.164) out of `WhatsApp` after a STOP reply, at the clinic the reply is for
-/// (see migration 0377); returns how many clinics.
+/// (see migrations 0377 and 0776); returns how many clinics.
 ///
 /// # Errors
 /// [`DbError`] on a database failure.
@@ -335,11 +338,13 @@ pub async fn whatsapp_stop(
     pool: &PgPool,
     phone_e164: &str,
     context_wamid: Option<&str>,
+    phone_number_id: Option<&str>,
 ) -> Result<i32, DbError> {
     let clinics = sqlx::query_scalar!(
-        r#"select app.whatsapp_stop($1, $2) as "clinics!""#,
+        r#"select app.whatsapp_stop($1, $2, $3) as "clinics!""#,
         phone_e164,
-        context_wamid
+        context_wamid,
+        phone_number_id
     )
     .fetch_one(pool)
     .await?;

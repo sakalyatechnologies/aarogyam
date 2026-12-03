@@ -103,4 +103,4 @@ steps:
       - --region=$_REGION
       - --project=$PROJECT_ID
 
-timeout: 1200s
+timeout: 2400s

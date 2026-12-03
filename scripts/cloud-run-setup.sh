@@ -202,7 +202,10 @@ grant_secret() { # secret member role
       --member "serviceAccount:$2" --role "$3" --quiet >/dev/null
   fi
 }
-for s in "$SECRET_DB_URL" "$SECRET_SUPABASE_KEY" "$SECRET_EDGE" "$SECRET_FILES_KEY" "$SECRET_RESEND" "$SECRET_CLOUDFLARE" "$SECRET_APNS" "$SECRET_FCM"; do
+for s in "$SECRET_DB_URL" "$SECRET_SUPABASE_KEY" "$SECRET_EDGE" "$SECRET_FILES_KEY" \
+  "$SECRET_RESEND" "$SECRET_RESEND_WEBHOOK" \
+  "$SECRET_WHATSAPP_ACCESS_TOKEN" "$SECRET_WHATSAPP_APP_SECRET" "$SECRET_WHATSAPP_VERIFY_TOKEN" \
+  "$SECRET_CLOUDFLARE" "$SECRET_APNS" "$SECRET_FCM"; do
   grant_secret "$s" "$RUN_SA" roles/secretmanager.secretAccessor
 done
 # The owner URL can change the schema: only the migrate account may read it, never $RUN_SA_NAME.

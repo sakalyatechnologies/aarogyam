@@ -63,6 +63,8 @@ export interface FakeCampaign {
   scheduled_at: string | null;
   scheduled_count: number | null;
   cancelled_at: string | null;
+  /** True once `scheduleCampaign` has moved it out of draft. */
+  scheduled?: boolean;
   /** Patients matched when it was scheduled, as `[patient id, skip reason or null]`. */
   recipients: [string, string | null][];
 }
@@ -343,13 +345,15 @@ export function wireTemplate(row: FakeTemplate): C.MessageTemplate {
 export function createCampaign(state: MessagingStore, who: Who, input: C.NewCampaign, now: Date): C.Campaign | Refusal {
   const name = input.name.trim();
   const offer = input.offer_text.trim();
-  if (name === "" || name.length > 80) return bad("name", "1 to 80 characters");
-  if (offer === "" || offer.length > 1000) return bad("offer_text", "1 to 1000 characters");
-  if (input.channel !== "email") return bad("channel", "only email for now");
+  if (name === "" || name.length > 120) return bad("name", "1 to 120 characters");
+  if (offer === "" || offer.length > 300 || /[\r\n]/.test(offer)) return bad("offer_text", "one line of 1 to 300 characters");
+  if (input.channel !== "email" && input.channel !== "whatsapp") return bad("channel", "must be email or whatsapp");
   if (!(state.audiences ?? []).some((a) => a.id === input.audience_id && a.clinic_id === who.clinic_id)) return missing;
   const template = templatesOf(state, who.clinic_id, now).find((t) => t.id === input.template_id);
   if (template === undefined) return missing;
-  if (template.key !== "promo.offer" || template.status !== "approved") return bad("template_id", "a campaign sends the approved promo.offer template");
+  if (template.key !== "promo.offer" || template.status !== "approved" || template.channel !== input.channel) {
+    return bad("template_id", "a campaign sends the approved promo.offer template for its channel");
+  }
   state.campaigns ??= [];
   const row: FakeCampaign = {
     id: sortableId(state, "00000004"),
@@ -361,9 +365,10 @@ export function createCampaign(state: MessagingStore, who: Who, input: C.NewCamp
     offer_text: offer,
     created_at: now.toISOString(),
     created_by: who.membership_id,
-    scheduled_at: null,
+    scheduled_at: input.scheduled_at ?? null,
     scheduled_count: null,
     cancelled_at: null,
+    scheduled: false,
     recipients: [],
   };
   state.campaigns.push(row);
@@ -371,11 +376,12 @@ export function createCampaign(state: MessagingStore, who: Who, input: C.NewCamp
 }
 
 export function wireCampaign(row: FakeCampaign, now: Date): C.Campaign {
-  const elapsed = row.scheduled_at === null ? 0 : now.getTime() - Date.parse(row.scheduled_at);
-  const done = row.scheduled_at !== null && row.cancelled_at === null && elapsed >= SEND_AFTER_MS;
-  const status = row.cancelled_at !== null ? "cancelled" : row.scheduled_at === null ? "draft" : done ? "sent" : "scheduled";
+  const isScheduled = row.scheduled === true || (row.scheduled === undefined && row.scheduled_at !== null);
+  const elapsed = !isScheduled || row.scheduled_at === null ? 0 : now.getTime() - Date.parse(row.scheduled_at);
+  const done = isScheduled && row.cancelled_at === null && elapsed >= SEND_AFTER_MS;
+  const status = row.cancelled_at !== null ? "cancelled" : !isScheduled ? "draft" : done ? "sent" : "scheduled";
   const counts: C.Campaign["counts"] = [];
-  if (row.scheduled_at !== null && row.cancelled_at === null) {
+  if (isScheduled && row.cancelled_at === null) {
     const tally = new Map<string, number>();
     for (const [, skip] of row.recipients) {
       const key = skip === null ? (done ? "sent" : "queued") : `skipped:${skip}`;
@@ -423,7 +429,8 @@ export function scheduleCampaign(state: MessagingStore, who: Who, id: string, in
   if (isRefusal(row)) return row;
   const token = typeof input.count_token === "string" ? input.count_token.trim() : "";
   if (token === "") return bad("count_token", "preview the audience first");
-  if (row.scheduled_at !== null || row.cancelled_at !== null) return new Refusal(409, "conflict", "this campaign is already scheduled or cancelled");
+  const alreadyScheduled = row.scheduled === true || (row.scheduled === undefined && row.scheduled_at !== null);
+  if (alreadyScheduled || row.cancelled_at !== null) return new Refusal(409, "conflict", "this campaign is already scheduled or cancelled");
   const audience = (state.audiences ?? []).find((a) => a.id === row.audience_id);
   const proof = state.previewTokens?.[token];
   if (audience === undefined || proof?.clinic_id !== who.clinic_id || proof.membership_id !== who.membership_id) {
@@ -434,13 +441,28 @@ export function scheduleCampaign(state: MessagingStore, who: Who, id: string, in
   if (proof.expires_at < now_ms || proof.filter_key !== filterKey(audience.filter) || proof.count !== people.length) {
     return new Refusal(409, "conflict", "count_token: the audience changed or the preview expired, preview it again");
   }
-  row.scheduled_at = now.toISOString();
+  row.scheduled = true;
+  row.scheduled_at ??= now.toISOString();
   row.scheduled_count = people.length;
   row.recipients = people.map((p): [string, string | null] => [
     p.id,
-    !hasPromotionalConsent(state, p) ? "no_consent" : (p.email ?? "") === "" ? "no_address" : null,
+    !hasPromotionalConsent(state, p)
+      ? "no_consent"
+      : row.channel === "whatsapp"
+        ? (p.phone ?? "") === ""
+          ? "no_address"
+          : null
+        : (p.email ?? "") === ""
+          ? "no_address"
+          : null,
   ]);
   return wireCampaign(row, now);
+}
+
+export function testSendCampaign(state: MessagingStore, who: Who, id: string): null | Refusal {
+  const row = campaignOf(state, who, id);
+  if (isRefusal(row)) return row;
+  return null;
 }
 
 export function cancelCampaign(state: MessagingStore, who: Who, id: string, now: Date): C.Campaign | Refusal {

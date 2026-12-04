@@ -820,6 +820,8 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
     createCampaign: (input, opts) => call({ method: "POST", path: "/api/v1/campaigns", schema: campaign, body: input, signal: opts?.signal }),
     scheduleCampaign: (id, input, opts) =>
       call({ method: "POST", path: `/api/v1/campaigns/${encodeURIComponent(id)}/schedule`, schema: campaign, body: input, signal: opts?.signal }),
+    testSendCampaign: (id, opts) =>
+      call({ method: "POST", path: `/api/v1/campaigns/${encodeURIComponent(id)}/test-send`, schema: voidResponse, signal: opts?.signal }),
     cancelCampaign: (id, opts) =>
       call({ method: "POST", path: `/api/v1/campaigns/${encodeURIComponent(id)}/cancel`, schema: campaign, signal: opts?.signal }),
     listConversations: (limit, opts, query) =>

@@ -6600,6 +6600,8 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
         respond(S.campaign, opts?.signal, async () => withWho("campaigns.manage", (who) => M.createCampaign(state, who, input, clock()))),
       scheduleCampaign: (id, input, opts) =>
         respond(S.campaign, opts?.signal, async () => withWho("campaigns.manage", (who) => M.scheduleCampaign(state, who, id, input, clock()))),
+      testSendCampaign: (id, opts) =>
+        respond(S.voidResponse, opts?.signal, async () => withWho("campaigns.manage", (who) => M.testSendCampaign(state, who, id))),
       cancelCampaign: (id, opts) =>
         respond(S.campaign, opts?.signal, async () => withWho("campaigns.manage", (who) => M.cancelCampaign(state, who, id, clock()))),
       listConversations: (limit, opts, query) =>

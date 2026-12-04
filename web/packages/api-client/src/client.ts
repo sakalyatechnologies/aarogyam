@@ -658,6 +658,8 @@ export interface ApiClient {
   createCampaign(input: NewCampaign, options?: RequestOptions): Promise<ApiResult<Campaign>>;
   /** Clinic host: schedules a campaign; it sends only with the `count_token` from a fresh preview of its audience. Needs `campaigns.manage`. */
   scheduleCampaign(id: string, input: ScheduleCampaign, options?: RequestOptions): Promise<ApiResult<Campaign>>;
+  /** Clinic host: emails a test copy of the campaign to the caller's own verified email. Needs `campaigns.manage`. */
+  testSendCampaign(id: string, options?: RequestOptions): Promise<ApiResult<void>>;
   /** Clinic host: cancels a campaign that has not finished sending. Needs `campaigns.manage`. */
   cancelCampaign(id: string, options?: RequestOptions): Promise<ApiResult<Campaign>>;
   /** Clinic host: this month's message numbers (sent, delivered and its share, failed, skipped, opt-outs), per channel too. Needs `messages.send`. */

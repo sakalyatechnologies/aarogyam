@@ -139,6 +139,77 @@ describe("Messages to patients", () => {
     expect(scheduled[0]).toMatch(/^\d+\./);
     await screen.findByText("Autumn");
   });
+
+  it("shows estimated cost before sending, sends scheduled_at, and supports WhatsApp channel & test-send", async () => {
+    const created: { channel: string; scheduled_at: string | null | undefined; offer_text: string }[] = [];
+    const testSent: string[] = [];
+    const backend = fakeApi((fixtures) => {
+      const clinic = fixtures.clinics.find((c) => c.host === SUNRISE) ?? fixtures.clinics[0];
+      if (clinic === undefined) return;
+      fixtures.messageTemplates = [
+        ...(fixtures.messageTemplates ?? []),
+        {
+          id: "01940000-0000-7000-8000-000000000901",
+          clinic_id: clinic.id,
+          channel: "email",
+          key: "promo.offer",
+          language: "en-IN",
+          category: "marketing",
+          status: "approved",
+          body: "{{offer}}",
+          updated_at: NOW.toISOString(),
+        },
+        {
+          id: "01940000-0000-7000-8000-000000000902",
+          clinic_id: clinic.id,
+          channel: "whatsapp",
+          key: "promo.offer",
+          language: "en-IN",
+          category: "marketing",
+          status: "approved",
+          body: "{{offer}}",
+          updated_at: NOW.toISOString(),
+        },
+      ];
+    });
+    const wrap = (client: ApiClient): ApiClient => ({
+      ...client,
+      createCampaign: (input, options) => {
+        created.push({ channel: input.channel, scheduled_at: input.scheduled_at, offer_text: input.offer_text });
+        return client.createCampaign(input, options);
+      },
+      testSendCampaign: (id, options) => {
+        testSent.push(id);
+        return client.testSendCampaign(id, options);
+      },
+    });
+
+    const user = userEvent.setup();
+    renderPortal("/messages", { as: PEOPLE.asha, backend, wrap });
+    await user.click(await screen.findByRole("button", { name: "Offer" }));
+
+    // Email cost estimate is ₹0.
+    await screen.findByText(/Estimated cost: ₹0/);
+    // Switching to WhatsApp shows per-message cost estimate.
+    await user.click(await screen.findByRole("button", { name: "WhatsApp (₹0.88/msg)" }));
+    await screen.findByText(/₹0\.88 per message/);
+
+    await user.type(screen.getByLabelText("Offer name"), "Festive Scaling");
+    await user.type(screen.getByLabelText("Offer text"), "20% off scaling{enter}this week");
+
+    // Test-send emails the caller without scheduling to patients.
+    await user.click(screen.getByRole("button", { name: /Send test to myself/ }));
+    await waitFor(() => { expect(testSent).toHaveLength(1); });
+
+    // Scheduling passes scheduled_at and normalizes offer_text to one line.
+    const scheduleBtn = await screen.findByRole("button", { name: /Schedule offer to \d+ patients/ });
+    await user.click(scheduleBtn);
+    await waitFor(() => { expect(created).toHaveLength(2); });
+    expect(created[1]?.channel).toBe("whatsapp");
+    expect(created[1]?.offer_text).toBe("20% off scaling this week");
+    expect(created[1]?.scheduled_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(problems(await axe.run(document.body, AXE))).toEqual([]);
+  });
 });
 
 describe("Staff chat", () => {

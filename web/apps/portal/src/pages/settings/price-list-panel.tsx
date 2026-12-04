@@ -1,7 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import { apiErrorOf, type PriceItem } from "@aarogyam/api-client";
+import { apiErrorOf, unwrap, type OwnDentalTerm, type PriceItem } from "@aarogyam/api-client";
 import { ApiErrorNotice, formatRupees } from "@aarogyam/app-kit";
 import {
   Button,
@@ -14,11 +15,14 @@ import {
   TextInput,
   useToast,
   type DataTableColumn,
+  type SelectOption,
 } from "@sakalya/ui";
 
+import vocabulary from "../../../../../../specialties/dental/vocabulary.json" with { type: "json" };
 import { useClinic } from "../../clinic.js";
-import { useAddPriceItem, useChangePriceItem, usePriceItems } from "../billing/queries.js";
 import { SkeletonRows } from "../../components/skeleton-rows.js";
+import { REFERENCE } from "../../lib/cache-policy.js";
+import { useAddPriceItem, useChangePriceItem, usePriceItems } from "../billing/queries.js";
 
 const GST_RATES = [
   { value: "0", label: "0% (exempt)" },
@@ -38,10 +42,14 @@ const CATEGORIES = [
   { value: "other", label: "Other" },
 ];
 
+const SEEDED_PROCEDURES: readonly { id: string; label: string }[] = vocabulary.procedures;
+const SEEDED_LABELS = new Map<string, string>(SEEDED_PROCEDURES.map((p) => [p.id, p.label]));
+
 interface Values {
   name: string;
   code: string;
   category: string;
+  treatmentCode: string;
   rupees: string;
   taxable: boolean;
   gstRate: string;
@@ -49,13 +57,24 @@ interface Values {
   active: boolean;
 }
 
-const EMPTY: Values = { name: "", code: "", category: "", rupees: "", taxable: false, gstRate: "0", sacHsn: "9993", active: true };
+const EMPTY: Values = {
+  name: "",
+  code: "",
+  category: "",
+  treatmentCode: "",
+  rupees: "",
+  taxable: false,
+  gstRate: "0",
+  sacHsn: "9993",
+  active: true,
+};
 
 function toValues(item: PriceItem): Values {
   return {
     name: item.name,
     code: item.code ?? "",
     category: item.category ?? "",
+    treatmentCode: item.treatment_code ?? "",
     rupees: (item.price_paise / 100).toString(),
     taxable: item.taxable,
     gstRate: String(item.gst_rate),
@@ -64,12 +83,37 @@ function toValues(item: PriceItem): Values {
   };
 }
 
+function useOwnProcedures(enabled: boolean) {
+  const { api, access } = useClinic();
+  return useQuery({
+    queryKey: ["dental-terms", access.org_id],
+    queryFn: ({ signal }) => unwrap(api.listOwnDentalTerms({ signal })),
+    enabled,
+    ...REFERENCE,
+  });
+}
+
+function treatmentLabelOf(code: string | null | undefined, ownProcedures: readonly OwnDentalTerm[]): string {
+  if (code == null || code === "") return "—";
+  const seeded = SEEDED_LABELS.get(code);
+  if (seeded !== undefined) return seeded;
+  const own = ownProcedures.find((t) => t.id === code);
+  return own === undefined ? code : own.label;
+}
+
 /** Settings -> Price list: the clinic's billable items, their GST treatment, for billing. Needs `settings.manage`. */
 export function PriceListPanel() {
   const { can } = useClinic();
   const canManage = can("settings.manage");
+  const canReadTerms = canManage || can("clinical.read");
   const items = usePriceItems();
+  const ownTerms = useOwnProcedures(canReadTerms);
   const [dialog, setDialog] = useState<{ item?: PriceItem } | undefined>(undefined);
+
+  const ownProcedures = useMemo(
+    () => (ownTerms.data?.items ?? []).filter((t) => t.kind === "procedure"),
+    [ownTerms.data?.items],
+  );
 
   if (items.isPending) {
     return <SkeletonRows count={6} label="Loading the price list" />;
@@ -99,6 +143,7 @@ export function PriceListPanel() {
       sortValue: (p) => p.name,
     },
     { id: "code", header: "Code", cell: (p) => <span className="font-mono text-xs">{p.code ?? "—"}</span> },
+    { id: "bills_as", header: "Bills as", cell: (p) => treatmentLabelOf(p.treatment_code, ownProcedures) },
     { id: "category", header: "Category", cell: (p) => CATEGORIES.find((c) => c.value === p.category)?.label ?? (p.category ?? "—") },
     { id: "price", header: "Price", align: "end", cell: (p) => formatRupees(p.price_paise), sortValue: (p) => p.price_paise },
     { id: "gst", header: "GST", align: "end", cell: (p) => (p.taxable ? `${String(p.gst_rate)}%` : "Exempt") },
@@ -128,6 +173,8 @@ export function PriceListPanel() {
       />
       <PriceItemDialog
         dialog={dialog}
+        allItems={items.data.items}
+        ownProcedures={ownProcedures}
         onClose={() => {
           setDialog(undefined);
         }}
@@ -136,7 +183,17 @@ export function PriceListPanel() {
   );
 }
 
-function PriceItemDialog({ dialog, onClose }: { dialog: { item?: PriceItem } | undefined; onClose: () => void }) {
+function PriceItemDialog({
+  dialog,
+  allItems,
+  ownProcedures,
+  onClose,
+}: {
+  dialog: { item?: PriceItem } | undefined;
+  allItems: readonly PriceItem[];
+  ownProcedures: readonly OwnDentalTerm[];
+  onClose: () => void;
+}) {
   const add = useAddPriceItem();
   const change = useChangePriceItem();
   const toast = useToast();
@@ -155,6 +212,24 @@ function PriceItemDialog({ dialog, onClose }: { dialog: { item?: PriceItem } | u
     setLoadedFor(key);
   }
 
+  const treatmentOptions = useMemo<readonly SelectOption<string>[]>(() => {
+    const activeOwn = ownProcedures.filter((t) => !t.retired || t.id === values.treatmentCode);
+    const options: SelectOption<string>[] = [
+      { value: "", label: "None (match by code or name)" },
+      ...SEEDED_PROCEDURES.map((p) => ({ value: p.id, label: p.label })),
+      ...activeOwn.map((t) => ({ value: t.id, label: `${t.label} (clinic term)` })),
+    ];
+    if (values.treatmentCode !== "" && !options.some((o) => o.value === values.treatmentCode)) {
+      options.push({ value: values.treatmentCode, label: values.treatmentCode });
+    }
+    return options;
+  }, [ownProcedures, values.treatmentCode]);
+
+  const duplicateBillingTarget = useMemo(() => {
+    if (values.treatmentCode === "" || !values.active) return undefined;
+    return allItems.find((other) => other.id !== item?.id && other.active && other.treatment_code === values.treatmentCode);
+  }, [allItems, item?.id, values.active, values.treatmentCode]);
+
   const close = () => {
     onClose();
     setError(undefined);
@@ -170,20 +245,25 @@ function PriceItemDialog({ dialog, onClose }: { dialog: { item?: PriceItem } | u
       setFieldErrors({ rupees: "Enter a price of 0 or more." });
       return;
     }
+    const isEdit = item !== undefined;
+    const clearable = (text: string): string | null => (text === "" ? (isEdit ? "" : null) : text);
     const input = {
       name: values.name.trim(),
-      code: values.code.trim() === "" ? null : values.code.trim(),
-      category: values.category === "" ? null : values.category,
+      code: clearable(values.code.trim()),
+      category: clearable(values.category),
+      treatment_code: clearable(values.treatmentCode),
       price_paise: Math.round(rupees * 100),
       taxable: values.taxable,
       gst_rate: values.taxable ? Number.parseInt(values.gstRate, 10) : 0,
-      sac_hsn: values.sacHsn.trim() === "" ? null : values.sacHsn.trim(),
+      sac_hsn: clearable(values.sacHsn.trim()),
       active: values.active,
     };
     const onError = (thrown: unknown) => {
       const apiError = apiErrorOf(thrown);
       if (apiError?.field === "code") {
         setFieldErrors({ code: apiError.message });
+      } else if (apiError?.field === "treatment_code") {
+        setFieldErrors({ treatmentCode: apiError.message });
       } else if (apiError?.status === 409) {
         setFieldErrors({ code: "Another entry already uses this code." });
       } else {
@@ -262,6 +342,23 @@ function PriceItemDialog({ dialog, onClose }: { dialog: { item?: PriceItem } | u
             />
           </Field>
         </div>
+        <Field
+          label="Bills as"
+          hint={
+            duplicateBillingTarget === undefined
+              ? "Chart treatment or stage this price fills automatically on visit bills"
+              : `"${duplicateBillingTarget.name}" already bills as this treatment — only the first active entry alphabetically is auto-picked.`
+          }
+          error={fieldErrors.treatmentCode}
+        >
+          <Select
+            options={treatmentOptions}
+            value={values.treatmentCode}
+            onValueChange={(treatmentCode) => {
+              setValues((prev) => ({ ...prev, treatmentCode }));
+            }}
+          />
+        </Field>
         <Field label="Price (₹)" error={fieldErrors.rupees} required>
           <TextInput
             inputMode="decimal"

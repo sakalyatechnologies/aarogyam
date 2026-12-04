@@ -98,6 +98,8 @@ pub struct PriceItemView {
     pub name: String,
     /// Revenue-mix category.
     pub category: Option<String>,
+    /// Dental procedure or stage id this entry bills.
+    pub treatment_code: Option<String>,
     /// SAC or HSN.
     pub sac_hsn: Option<String>,
     /// Default price.
@@ -117,6 +119,7 @@ impl From<dal::PriceItemRow> for PriceItemView {
             code: row.code,
             name: row.name,
             category: row.category,
+            treatment_code: row.treatment_code,
             sac_hsn: row.sac_hsn,
             price: Paise::new(row.price_paise),
             taxable: row.taxable,
@@ -136,6 +139,8 @@ pub struct PriceItemInput {
     pub name: Option<String>,
     /// Revenue-mix category.
     pub category: Option<String>,
+    /// Dental procedure or stage id this entry bills.
+    pub treatment_code: Option<String>,
     /// SAC or HSN.
     pub sac_hsn: Option<String>,
     /// Default price.
@@ -152,6 +157,7 @@ struct PriceItemFields {
     code: Option<String>,
     name: String,
     category: Option<String>,
+    treatment_code: Option<String>,
     sac_hsn: Option<String>,
     price_paise: i64,
     taxable: bool,
@@ -180,6 +186,13 @@ fn merge_price_item(
     )?
     .map(|text| text.to_lowercase());
     let category = pattern(category, "category", is_category)?;
+    let treatment_code = trimmed(
+        keep(input.treatment_code, current.map(|c| &c.treatment_code)).as_deref(),
+        "treatment_code",
+        80,
+    )?
+    .map(|text| text.to_lowercase());
+    let treatment_code = pattern(treatment_code, "treatment_code", is_treatment_code)?;
     let sac_hsn = trimmed(
         keep(input.sac_hsn, current.map(|c| &c.sac_hsn)).as_deref(),
         "sac_hsn",
@@ -221,6 +234,7 @@ fn merge_price_item(
         code,
         name,
         category,
+        treatment_code,
         sac_hsn,
         price_paise,
         taxable,
@@ -235,6 +249,7 @@ impl PriceItemFields {
             code: self.code.as_deref(),
             name: &self.name,
             category: self.category.as_deref(),
+            treatment_code: self.treatment_code.as_deref(),
             sac_hsn: self.sac_hsn.as_deref(),
             price_paise: self.price_paise,
             taxable: self.taxable,

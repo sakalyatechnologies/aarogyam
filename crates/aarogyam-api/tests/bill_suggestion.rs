@@ -167,3 +167,96 @@ async fn a_root_canal_over_three_visits_bills_each_stage_then_the_balance() {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn price_items_with_custom_codes_and_bills_as_treatment_code_price_stages_and_veneer() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+
+    let veneer_item = made(
+        &app,
+        &owner,
+        "/api/v1/price-items",
+        json!({
+            "code": "VEN-01",
+            "name": "Ceramic Smile Laminate",
+            "treatment_code": "veneer",
+            "price_paise": 950_000
+        }),
+    )
+    .await;
+    assert_eq!(veneer_item["treatment_code"], "veneer");
+    let stage_item = made(
+        &app,
+        &owner,
+        "/api/v1/price-items",
+        json!({
+            "code": "RCT-S1",
+            "name": "Endo Sitting 1",
+            "treatment_code": "rct_access_opening",
+            "price_paise": 175_000
+        }),
+    )
+    .await;
+    assert_eq!(stage_item["treatment_code"], "rct_access_opening");
+
+    let patient = made(
+        &app,
+        &owner,
+        "/api/v1/patients",
+        json!({ "full_name": "Kiran Rao", "sex": "male", "age_years": 29 }),
+    )
+    .await;
+    let patient_id = patient["id"].as_str().unwrap();
+    let visit = made(
+        &app,
+        &owner,
+        &format!("/api/v1/patients/{patient_id}/visits"),
+        json!({ "chief_complaint": "Aesthetic + toothache" }),
+    )
+    .await;
+    let visit_id = visit["id"].as_str().unwrap();
+    made(
+        &app,
+        &owner,
+        &format!("/api/v1/patients/{patient_id}/dental-chart"),
+        json!({
+            "visit_id": visit_id,
+            "entries": [
+                { "tooth": 11, "finding": "filled", "procedure": "veneer" },
+                { "tooth": 36, "finding": "root_canal", "procedure": "rct_access_opening", "in_progress": true }
+            ]
+        }),
+    )
+    .await;
+
+    let lines = suggestion(&app, &owner, visit_id).await;
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert_eq!(lines[1]["treatment_code"], "veneer");
+    assert_eq!(lines[1]["unit_price_paise"], 950_000);
+    assert_eq!(lines[1]["price_item_id"], veneer_item["id"]);
+    assert_eq!(lines[2]["treatment_code"], "rct_access_opening");
+    assert_eq!(lines[2]["unit_price_paise"], 175_000);
+    assert_eq!(lines[2]["price_item_id"], stage_item["id"]);
+
+    // Clearing treatment_code via PATCH with empty string unmaps the entry cleanly.
+    let veneer_id = veneer_item["id"].as_str().unwrap();
+    let (status, cleared) = send(
+        &app,
+        Method::PATCH,
+        ALPHA,
+        &owner,
+        &format!("/api/v1/price-items/{veneer_id}"),
+        Some(json!({ "treatment_code": "" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert!(cleared["treatment_code"].is_null(), "{cleared}");
+
+    let lines_after = suggestion(&app, &owner, visit_id).await;
+    assert!(
+        lines_after[1]["unit_price_paise"].is_null(),
+        "clearing treatment_code should stop matching custom-named veneer: {lines_after:?}"
+    );
+}

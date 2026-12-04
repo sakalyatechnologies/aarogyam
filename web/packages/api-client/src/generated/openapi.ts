@@ -15401,6 +15401,11 @@ export interface components {
             sac_hsn?: string | null;
             /** @description Whether GST applies. Health care by a clinical establishment is exempt. */
             taxable: boolean;
+            /**
+             * @description Dental procedure or stage id this entry bills (such as `root_canal`, `rct_access_opening`,
+             *     `veneer`, or a clinic-added dental term UUID).
+             */
+            treatment_code?: string | null;
         };
         /** @description The price list. */
         PriceItemList: {
@@ -15437,6 +15442,8 @@ export interface components {
              *     is given.
              */
             taxable?: boolean | null;
+            /** @description Dental procedure or stage id this entry bills: seeded id or clinic term UUID. */
+            treatment_code?: string | null;
         };
         /** @description What the paper shows besides the medicines. */
         PrintData: {

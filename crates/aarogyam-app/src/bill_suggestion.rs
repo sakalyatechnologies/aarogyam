@@ -88,7 +88,8 @@ struct Work {
     recorded_price: Option<Paise>,
 }
 
-/// Words that find a price list entry for a treatment by name, when no code or exact name does.
+/// Words that find a price list entry for a treatment by name, when no explicit mapping, code or
+/// exact name does.
 const WORDS: &[(&str, &[&str])] = &[
     ("root_canal", &["root canal", "rct"]),
     ("crown", &["crown", "cap"]),
@@ -97,6 +98,7 @@ const WORDS: &[(&str, &[&str])] = &[
     ("implant", &["implant"]),
     ("bridge", &["bridge"]),
     ("extraction", &["extraction"]),
+    ("veneer", &["veneer"]),
 ];
 
 fn is_stage_code(code: Option<&str>) -> bool {
@@ -107,23 +109,34 @@ fn is_stage_code(code: Option<&str>) -> bool {
     })
 }
 
-/// The active price list entry for a code: by code, then a unique exact name, then (for a few
-/// treatments) a name holding a known word, never a stage's entry.
+/// The active price list entry for a code: by explicit `treatment_code` ("Bills as"), then by
+/// `code`, then a unique exact name, then (for a few treatments) a name holding a known word,
+/// never a stage's entry or one explicitly mapped to another treatment.
 fn price_for<'a>(prices: &'a [PriceItemRow], code: &str, label: &str) -> Option<&'a PriceItemRow> {
     let active = || prices.iter().filter(|p| p.active);
+    if let Some(item) = active().find(|p| p.treatment_code.as_deref() == Some(code)) {
+        return Some(item);
+    }
     if let Some(item) = active().find(|p| p.code.as_deref() == Some(code)) {
         return Some(item);
     }
+    let unmapped_or_same = |p: &&PriceItemRow| {
+        p.treatment_code
+            .as_deref()
+            .is_none_or(|mapped| mapped == code)
+    };
     let named: Vec<_> = active()
+        .filter(unmapped_or_same)
         .filter(|p| p.name.trim().eq_ignore_ascii_case(label.trim()))
         .collect();
     if let [one] = named.as_slice() {
         return Some(one);
     }
     let words = WORDS.iter().find(|(c, _)| *c == code)?.1;
-    active().find(|p| {
+    active().filter(unmapped_or_same).find(|p| {
         let name = p.name.to_lowercase();
-        !is_stage_code(p.code.as_deref()) && words.iter().any(|w| name.contains(w))
+        !is_stage_code(p.treatment_code.as_deref().or(p.code.as_deref()))
+            && words.iter().any(|w| name.contains(w))
     })
 }
 
@@ -421,11 +434,19 @@ mod tests {
             code: code.map(str::to_owned),
             name: name.to_owned(),
             category: None,
+            treatment_code: None,
             sac_hsn: None,
             price_paise: paise,
             taxable: false,
             tax_rate_bps: 0,
             active: true,
+        }
+    }
+
+    fn mapped(code: Option<&str>, treatment_code: &str, name: &str, paise: i64) -> PriceItemRow {
+        PriceItemRow {
+            treatment_code: Some(treatment_code.to_owned()),
+            ..item(code, name, paise)
         }
     }
 
@@ -573,5 +594,57 @@ mod tests {
         let lines = suggest(&[work(15, "implant", true)], &prices, &billed);
         assert_eq!(lines[1].kind, SuggestionKind::Treatment);
         assert_eq!(lines[1].unit_price, Some(Paise::new(3_000_000)));
+    }
+
+    #[test]
+    fn explicit_bills_as_mapping_prices_custom_codes_and_never_hijacks_word_fallback() {
+        let custom_prices = vec![
+            item(Some("CONS"), "Consultation", 30_000),
+            mapped(
+                Some("RCT-AO"),
+                "rct_access_opening",
+                "RCT Sitting 1 (Opening)",
+                150_000,
+            ),
+            mapped(Some("RCT-FULL"), "root_canal", "Endo Package", 650_000),
+            mapped(Some("VEN"), "veneer", "Smile Laminate", 900_000),
+        ];
+
+        // Stage and veneer match via treatment_code even with custom codes and custom names.
+        let lines = suggest(
+            &[
+                work(11, "veneer", true),
+                work(36, "rct_access_opening", false),
+            ],
+            &custom_prices,
+            &BTreeMap::new(),
+        );
+        assert_eq!(lines[1].description, "Veneer");
+        assert_eq!(lines[1].unit_price, Some(Paise::new(900_000)));
+        assert_eq!(lines[2].kind, SuggestionKind::Stage);
+        assert_eq!(lines[2].unit_price, Some(Paise::new(150_000)));
+
+        // Completing visit resolves parent root_canal via explicit mapping and computes balance.
+        let mut billed = BTreeMap::new();
+        billed.insert((36, "rct_access_opening".to_owned()), 150_000);
+        let lines = suggest(&[work(36, "rct_obturation", true)], &custom_prices, &billed);
+        assert_eq!(lines[1].kind, SuggestionKind::Balance);
+        assert_eq!(lines[1].unit_price, Some(Paise::new(500_000)));
+
+        // If only the mapped stage item exists (whose name contains "RCT"), word fallback for
+        // parent `root_canal` must NOT hijack it.
+        let stage_only = vec![mapped(
+            Some("RCT-AO"),
+            "rct_access_opening",
+            "RCT Sitting 1",
+            150_000,
+        )];
+        let lines = suggest(
+            &[work(36, "rct_obturation", true)],
+            &stage_only,
+            &BTreeMap::new(),
+        );
+        assert_eq!(lines[1].kind, SuggestionKind::Stage);
+        assert_eq!(lines[1].unit_price, None);
     }
 }

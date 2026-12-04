@@ -2783,6 +2783,7 @@ export const priceItem = z.object({
   name: z.string(),
   code: optionalText,
   category: optionalText,
+  treatment_code: optionalText,
   price_paise: paise,
   taxable: z.boolean(),
   gst_rate: z.number().int(),

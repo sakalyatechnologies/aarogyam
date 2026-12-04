@@ -7983,11 +7983,12 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
             clinic_id: caller.clinic.id,
             name,
             code,
-            category: input.category ?? null,
+            category: input.category == null || input.category === "" ? null : input.category,
+            treatment_code: input.treatment_code == null || input.treatment_code === "" ? null : input.treatment_code.trim().toLowerCase(),
             price_paise: price,
             taxable,
             gst_rate: gstRate,
-            sac_hsn: input.sac_hsn ?? null,
+            sac_hsn: input.sac_hsn == null || input.sac_hsn === "" ? null : input.sac_hsn,
             active: input.active ?? true,
           };
           state.priceItems.push(item);
@@ -8013,6 +8014,10 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
           }
           if (input.name != null) item.name = input.name;
           if (input.category !== undefined) item.category = input.category === "" ? null : input.category;
+          if (input.treatment_code !== undefined) {
+            item.treatment_code =
+              input.treatment_code === "" || input.treatment_code === null ? null : input.treatment_code.trim().toLowerCase();
+          }
           if (input.price_paise != null) item.price_paise = input.price_paise;
           if (input.taxable != null) item.taxable = input.taxable;
           if (input.gst_rate != null) item.gst_rate = input.gst_rate;
@@ -13227,6 +13232,7 @@ function wirePriceItem(p: FakePriceItem): C.PriceItem {
     name: p.name,
     code: p.code ?? null,
     category: p.category ?? null,
+    treatment_code: p.treatment_code ?? null,
     price_paise: p.price_paise,
     taxable: p.taxable,
     gst_rate: p.gst_rate,

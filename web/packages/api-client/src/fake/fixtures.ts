@@ -576,6 +576,7 @@ export interface FakePriceItem {
   name: string;
   code?: string | null;
   category?: string | null;
+  treatment_code?: string | null;
   price_paise: number;
   taxable: boolean;
   gst_rate: number;

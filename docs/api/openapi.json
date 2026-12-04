@@ -42686,6 +42686,13 @@
           "taxable": {
             "type": "boolean",
             "description": "Whether GST applies. Health care by a clinical establishment is exempt."
+          },
+          "treatment_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dental procedure or stage id this entry bills (such as `root_canal`, `rct_access_opening`,\n`veneer`, or a clinic-added dental term UUID)."
           }
         }
       },
@@ -42767,6 +42774,13 @@
               "null"
             ],
             "description": "Whether GST applies (medicines and products); false (exempt) by default unless a rate\nis given."
+          },
+          "treatment_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dental procedure or stage id this entry bills: seeded id or clinic term UUID."
           }
         }
       },

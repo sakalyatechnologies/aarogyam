@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select id, code, name, category, sac_hsn, price_paise, taxable, tax_rate_bps, active\n           from aarogyam.price_items where deleted_at is null order by name, id",
+  "query": "update aarogyam.price_items\n           set code = $2, name = $3, category = $4, treatment_code = $5, sac_hsn = $6,\n               price_paise = $7, taxable = $8, tax_rate_bps = $9, active = $10\n           where id = $1 and deleted_at is null\n           returning id, code, name, category, treatment_code, sac_hsn, price_paise, taxable, tax_rate_bps, active",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "treatment_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "aarogyam.price_items",
+            "name": "treatment_code"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "sac_hsn",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "price_paise",
         "type_info": "Int8",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "taxable",
         "type_info": "Bool",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "tax_rate_bps",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "active",
         "type_info": "Bool",
         "origin": {
@@ -104,12 +115,24 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Bool",
+        "Int4",
+        "Bool"
+      ]
     },
     "nullable": [
       false,
       true,
       false,
+      true,
       true,
       true,
       false,
@@ -118,5 +141,5 @@
       false
     ]
   },
-  "hash": "cb56874b9d81fe192ecffa6fe36fd56cccc8198c0dd799ce392dcfbce57a471a"
+  "hash": "dda15bd478ee9868bb2433e009b4f0ce0071dae59702433c1472eec73e11c123"
 }

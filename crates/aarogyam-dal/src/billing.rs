@@ -18,6 +18,8 @@ pub struct PriceItemRow {
     pub name: String,
     /// Revenue-mix category.
     pub category: Option<String>,
+    /// Dental procedure or stage id this entry bills (seeded id or clinic term UUID).
+    pub treatment_code: Option<String>,
     /// SAC or HSN code.
     pub sac_hsn: Option<String>,
     /// Default price.
@@ -39,6 +41,8 @@ pub struct PriceItemValues<'a> {
     pub name: &'a str,
     /// Category.
     pub category: Option<&'a str>,
+    /// Dental procedure or stage id this entry bills.
+    pub treatment_code: Option<&'a str>,
     /// SAC or HSN.
     pub sac_hsn: Option<&'a str>,
     /// Default price.
@@ -58,7 +62,7 @@ pub struct PriceItemValues<'a> {
 pub async fn price_items(conn: &mut PgConnection) -> Result<Vec<PriceItemRow>, DbError> {
     let rows = sqlx::query_as!(
         PriceItemRow,
-        r#"select id, code, name, category, sac_hsn, price_paise, taxable, tax_rate_bps, active
+        r#"select id, code, name, category, treatment_code, sac_hsn, price_paise, taxable, tax_rate_bps, active
            from aarogyam.price_items where deleted_at is null order by name, id"#
     )
     .fetch_all(conn)
@@ -76,7 +80,7 @@ pub async fn price_item(
 ) -> Result<Option<PriceItemRow>, DbError> {
     let row = sqlx::query_as!(
         PriceItemRow,
-        r#"select id, code, name, category, sac_hsn, price_paise, taxable, tax_rate_bps, active
+        r#"select id, code, name, category, treatment_code, sac_hsn, price_paise, taxable, tax_rate_bps, active
            from aarogyam.price_items where id = $1 and deleted_at is null"#,
         id
     )
@@ -97,13 +101,14 @@ pub async fn insert_price_item(
     let row = sqlx::query_as!(
         PriceItemRow,
         r#"insert into aarogyam.price_items
-             (id, code, name, category, sac_hsn, price_paise, taxable, tax_rate_bps, active)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           returning id, code, name, category, sac_hsn, price_paise, taxable, tax_rate_bps, active"#,
+             (id, code, name, category, treatment_code, sac_hsn, price_paise, taxable, tax_rate_bps, active)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           returning id, code, name, category, treatment_code, sac_hsn, price_paise, taxable, tax_rate_bps, active"#,
         id,
         values.code,
         values.name,
         values.category,
+        values.treatment_code,
         values.sac_hsn,
         values.price_paise,
         values.taxable,
@@ -127,14 +132,15 @@ pub async fn update_price_item(
     let row = sqlx::query_as!(
         PriceItemRow,
         r#"update aarogyam.price_items
-           set code = $2, name = $3, category = $4, sac_hsn = $5, price_paise = $6, taxable = $7,
-               tax_rate_bps = $8, active = $9
+           set code = $2, name = $3, category = $4, treatment_code = $5, sac_hsn = $6,
+               price_paise = $7, taxable = $8, tax_rate_bps = $9, active = $10
            where id = $1 and deleted_at is null
-           returning id, code, name, category, sac_hsn, price_paise, taxable, tax_rate_bps, active"#,
+           returning id, code, name, category, treatment_code, sac_hsn, price_paise, taxable, tax_rate_bps, active"#,
         id,
         values.code,
         values.name,
         values.category,
+        values.treatment_code,
         values.sac_hsn,
         values.price_paise,
         values.taxable,

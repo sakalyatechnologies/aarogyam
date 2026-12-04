@@ -38,6 +38,9 @@ pub struct PriceItem {
     pub name: String,
     /// Revenue-mix category, such as `endodontics` or `medicines`.
     pub category: Option<String>,
+    /// Dental procedure or stage id this entry bills (such as `root_canal`, `rct_access_opening`,
+    /// `veneer`, or a clinic-added dental term UUID).
+    pub treatment_code: Option<String>,
     /// SAC (9993 for health care) or HSN code.
     pub sac_hsn: Option<String>,
     /// Default price in paise.
@@ -57,6 +60,7 @@ impl From<PriceItemView> for PriceItem {
             code: view.code,
             name: view.name,
             category: view.category,
+            treatment_code: view.treatment_code,
             sac_hsn: view.sac_hsn,
             price_paise: view.price.get(),
             taxable: view.taxable,
@@ -83,6 +87,8 @@ pub struct PriceItemValues {
     pub name: Option<String>,
     /// Revenue-mix category: lower case, digits and `_`.
     pub category: Option<String>,
+    /// Dental procedure or stage id this entry bills: seeded id or clinic term UUID.
+    pub treatment_code: Option<String>,
     /// SAC or HSN: 4 to 8 digits.
     pub sac_hsn: Option<String>,
     /// Default price in paise; required for a new entry.
@@ -102,6 +108,7 @@ impl From<PriceItemValues> for PriceItemInput {
             code: body.code,
             name: body.name,
             category: body.category,
+            treatment_code: body.treatment_code,
             sac_hsn: body.sac_hsn,
             price_paise: body.price_paise,
             taxable: body.taxable,

@@ -5,15 +5,23 @@ import SwiftUI
 /// Draws stored clinical text (the Markdown subset) with the app's own styles; nothing is interpreted as HTML.
 struct RichTextView: View {
     let text: String
+    var color: Color? = nil
+    var expandWidth: Bool = true
     @Environment(\.skTheme) private var theme
 
+    private var foreground: Color { color ?? theme.palette.text.color }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: SkSpacing.xs) {
+        let content = VStack(alignment: .leading, spacing: SkSpacing.xs) {
             ForEach(Array(RichText.shared.parse(source: text).enumerated()), id: \.offset) { _, block in
                 blockView(block)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        if expandWidth {
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            content
+        }
     }
 
     @ViewBuilder private func blockView(_ block: Block) -> some View {
@@ -21,9 +29,9 @@ struct RichTextView: View {
         case .heading(let heading):
             Text(Self.attributed(heading.children))
                 .skTextStyle(heading.level == 1 ? SkTypeScale.title : SkTypeScale.headline)
-                .foregroundStyle(theme.palette.text.color)
+                .foregroundStyle(foreground)
         case .paragraph(let paragraph):
-            Text(Self.attributed(paragraph.children)).skTextStyle(SkTypeScale.body).foregroundStyle(theme.palette.text.color)
+            Text(Self.attributed(paragraph.children)).skTextStyle(SkTypeScale.body).foregroundStyle(foreground)
         case .bullets(let bullets):
             ForEach(Array(bullets.items.enumerated()), id: \.offset) { _, item in row("•", item) }
         case .numbers(let numbers):
@@ -33,8 +41,8 @@ struct RichTextView: View {
 
     private func row(_ marker: String, _ inlines: [Inline]) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: SkSpacing.sm) {
-            Text(marker).skTextStyle(SkTypeScale.body).foregroundStyle(theme.palette.text.color)
-            Text(Self.attributed(inlines)).skTextStyle(SkTypeScale.body).foregroundStyle(theme.palette.text.color)
+            Text(marker).skTextStyle(SkTypeScale.body).foregroundStyle(foreground)
+            Text(Self.attributed(inlines)).skTextStyle(SkTypeScale.body).foregroundStyle(foreground)
         }
     }
 

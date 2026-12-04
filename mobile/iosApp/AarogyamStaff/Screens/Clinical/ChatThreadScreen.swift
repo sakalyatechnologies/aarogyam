@@ -40,8 +40,20 @@ struct ChatThreadPage: View {
                                 onThumbFailed: { holder.thumbFailed(attachmentId: $0) }
                             )
                             .contextMenu {
-                                if message.mine && !message.deleted && !message.pending && !message.failed {
-                                    Button(role: .destructive) { deleting = message.id } label: { Label(c11("c12.delete"), systemImage: "trash") }
+                                if !state.archived && !message.deleted && !message.pending && !message.failed {
+                                    Button { holder.startReply(messageId: message.id) } label: {
+                                        Label(c11("c13.reply"), systemImage: "arrowshape.turn.up.left")
+                                    }
+                                    if message.mine && !(message.body ?? "").isEmpty {
+                                        Button { holder.startEdit(messageId: message.id) } label: {
+                                            Label(c11("c13.edit"), systemImage: "pencil")
+                                        }
+                                    }
+                                    if message.mine {
+                                        Button(role: .destructive) { deleting = message.id } label: {
+                                            Label(c11("c12.delete"), systemImage: "trash")
+                                        }
+                                    }
                                 }
                             }
                             .id(message.clientId)

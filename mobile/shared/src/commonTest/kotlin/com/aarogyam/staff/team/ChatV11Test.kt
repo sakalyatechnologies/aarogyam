@@ -5,6 +5,7 @@ import com.aarogyam.staff.SUNRISE
 import com.aarogyam.staff.apiError
 import com.aarogyam.staff.json
 import com.aarogyam.staff.openClinic
+import com.aarogyam.staff.richtext.RichTextProblem
 import com.aarogyam.staff.testGraph
 import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpStatusCode
@@ -369,5 +370,129 @@ class ChatV11Test {
             assertFalse(merged.pending)
             assertFalse(thread.hasPendingPhoto(failed.clientId))
             runCurrent()
+        }
+
+    @Test
+    fun replying_sends_reply_to_id_maps_preview_and_clears_reply_state() =
+        runTest {
+            val backend = FakeBackend().apply { thread(pinned = false, items = notice) }
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("chat.use"))
+            val thread = graph.chatThread(clinic, "c1", this)
+            thread.state.first { !it.loading }
+
+            var postedBody = ""
+            backend.on("$SUNRISE/api/v1/conversations/c1/messages", { req ->
+                postedBody = (req.body as? TextContent)?.text.orEmpty()
+                val clientId =
+                    Regex(""""client_id":"([^"]+)"""")
+                        .find(postedBody)
+                        ?.groupValues
+                        ?.get(1)
+                        .orEmpty()
+                json(
+                    """{"id":"10","conversation_id":"c1","author_membership_id":"m1","author_name":"Me","client_id":"$clientId",
+                       "body":"**Got it**","deleted":false,"created_at":"2026-10-09T04:10:00Z","reply_to_id":"9",
+                       "reply_to":{"id":"9","author_name":"Asha","snippet":"Closed Friday","deleted":false}}""",
+                    HttpStatusCode.Created,
+                )
+            })
+
+            thread.startReply("9")
+            assertEquals(
+                "9",
+                thread.state.value.replyingTo
+                    ?.id,
+            )
+            thread.setDraft("**Got it**")
+            thread.send()
+            assertNull(thread.state.value.replyingTo)
+
+            val saved =
+                thread.state
+                    .first { s -> s.messages.any { it.id == "10" && !it.pending } }
+                    .messages
+                    .first { it.id == "10" }
+            assertTrue(""""reply_to_id":"9"""" in postedBody)
+            assertEquals(ReplyPreviewView("9", "Asha", "Closed Friday", deleted = false), saved.replyTo)
+        }
+
+    @Test
+    fun editing_own_message_patches_body_updates_pinned_and_rejects_unsafe_markdown() =
+        runTest {
+            val myNotice = notice.replace(""""author_membership_id":"m2"""", """"author_membership_id":"m1"""")
+            val backend = FakeBackend().apply { thread(pinned = true, items = "$photo,$myNotice") }
+            var patchBody = ""
+            backend.on("$SUNRISE/api/v1/conversations/c1/messages/9", { req ->
+                patchBody = (req.body as? TextContent)?.text.orEmpty()
+                json(
+                    """{"id":"9","conversation_id":"c1","author_membership_id":"m1","author_name":"Asha","client_id":"n1",
+                       "body":"**Closed Saturday**","deleted":false,"is_notice":true,
+                       "created_at":"2026-10-09T04:09:00Z","edited_at":"2026-10-09T04:11:00Z"}""",
+                )
+            })
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("chat.use"))
+            val thread = graph.chatThread(clinic, "c1", this)
+            thread.state.first { !it.loading && it.pinned != null }
+
+            // Cannot edit another member's photo-only message
+            thread.startEdit("8")
+            assertNull(thread.state.value.editing)
+
+            // Unsafe Markdown in draft blocks send
+            thread.setDraft("<script>alert(1)</script>")
+            assertEquals(RichTextProblem.Html, thread.state.value.draftProblem)
+            thread.send()
+            assertEquals(2, thread.state.value.messages.size)
+            thread.setDraft("")
+
+            // Edit own message
+            thread.startEdit("9")
+            assertEquals(
+                "9",
+                thread.state.value.editing
+                    ?.id,
+            )
+            assertEquals("Closed Friday", thread.state.value.editDraft)
+            thread.setEditDraft("`code`")
+            assertEquals(RichTextProblem.Code, thread.state.value.draftProblem)
+            thread.saveEdit()
+            assertEquals("", patchBody)
+
+            thread.setEditDraft("**Closed Saturday**")
+            assertNull(thread.state.value.draftProblem)
+            thread.saveEdit()
+            val updated =
+                thread.state
+                    .first { s -> s.editing == null && s.messages.first { it.id == "9" }.edited }
+            assertTrue(""""body":"**Closed Saturday**"""" in patchBody)
+            assertEquals("**Closed Saturday**", updated.messages.first { it.id == "9" }.body)
+            assertEquals("**Closed Saturday**", updated.pinned?.body)
+        }
+
+    @Test
+    fun deleting_a_parent_marks_existing_reply_previews_deleted() =
+        runTest {
+            val myMsg =
+                """{"id":"9","conversation_id":"c1","author_membership_id":"m1","author_name":"Me","client_id":"m9",
+                   "body":"Original","deleted":false,"created_at":"2026-10-09T04:09:00Z"}"""
+            val reply =
+                """{"id":"10","conversation_id":"c1","author_membership_id":"m2","author_name":"Asha","client_id":"m10",
+                   "body":"Sounds good","deleted":false,"created_at":"2026-10-09T04:10:00Z","reply_to_id":"9",
+                   "reply_to":{"id":"9","author_name":"Me","snippet":"Original","deleted":false}}"""
+            val backend = FakeBackend().apply { thread(pinned = false, items = "$myMsg,$reply") }
+            backend.on("$SUNRISE/api/v1/conversations/c1/messages/9", { json("{}", HttpStatusCode.NoContent) })
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("chat.use"))
+            val thread = graph.chatThread(clinic, "c1", this)
+            thread.state.first { !it.loading }
+
+            thread.delete("9")
+            val after = thread.state.first { s -> s.messages.first { it.id == "9" }.deleted }
+            val replyPreview = after.messages.first { it.id == "10" }.replyTo
+            assertNotNull(replyPreview)
+            assertTrue(replyPreview.deleted)
+            assertNull(replyPreview.snippet)
         }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -27,6 +28,7 @@ import com.sakalya.mobile.designcompose.color
 fun RichTextView(
     text: String,
     modifier: Modifier = Modifier,
+    color: Color = SkTheme.colors.text.color,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.XS.dp)) {
         RichText.parse(text).forEach { block ->
@@ -35,20 +37,20 @@ fun RichTextView(
                     Text(
                         block.children.styled(),
                         style = if (block.level == 1) SkTypography.title else SkTypography.headline,
-                        color = SkTheme.colors.text.color,
+                        color = color,
                     )
                 }
 
                 is Block.Paragraph -> {
-                    Body(block.children.styled())
+                    Body(block.children.styled(), color)
                 }
 
                 is Block.Bullets -> {
-                    block.items.forEach { Item("•", it) }
+                    block.items.forEach { Item("•", it, color) }
                 }
 
                 is Block.Numbers -> {
-                    block.items.forEachIndexed { index, item -> Item("${index + 1}.", item) }
+                    block.items.forEachIndexed { index, item -> Item("${index + 1}.", item, color) }
                 }
             }
         }
@@ -59,20 +61,24 @@ fun RichTextView(
 private fun Item(
     marker: String,
     inlines: List<Inline>,
+    color: Color,
 ) {
     Row {
         Text(
             marker,
             style = SkTypography.bodyText,
-            color = SkTheme.colors.text.color,
+            color = color,
             modifier = Modifier.padding(end = Spacing.SM.dp),
         )
-        Body(inlines.styled())
+        Body(inlines.styled(), color)
     }
 }
 
 @Composable
-private fun Body(text: AnnotatedString) = Text(text, style = SkTypography.bodyText, color = SkTheme.colors.text.color)
+private fun Body(
+    text: AnnotatedString,
+    color: Color,
+) = Text(text, style = SkTypography.bodyText, color = color)
 
 private fun List<Inline>.styled(): AnnotatedString = buildAnnotatedString { forEach { append(it) } }
 

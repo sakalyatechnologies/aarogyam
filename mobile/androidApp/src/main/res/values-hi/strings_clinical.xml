@@ -232,4 +232,15 @@
     <string name="cn_c11_group_archived">आर्काइव</string>
     <string name="cn_c11_group_show_archived_short">आर्काइव</string>
     <string name="cn_c11_group_hide_archived">आर्काइव छिपाएँ</string>
+    <string name="cn_c13_reply">जवाब दें</string>
+    <string name="cn_c13_replying_to">%1$s को जवाब</string>
+    <string name="cn_c13_reply_deleted">मूल संदेश हटाया गया</string>
+    <string name="cn_c13_edit">संदेश बदलें</string>
+    <string name="cn_c13_editing">संदेश बदल रहे हैं</string>
+    <string name="cn_c13_edited">बदला गया</string>
+    <string name="cn_c13_message_actions">संदेश विकल्प</string>
+    <string name="cn_c13_problem_html">HTML नहीं चलेगा। शीर्षक, सूची, **बोल्ड**, या *इटैलिक* इस्तेमाल करें।</string>
+    <string name="cn_c13_problem_link">लिंक और तस्वीरें नहीं चलेंगी।</string>
+    <string name="cn_c13_problem_code">कोड फ़ॉर्मैटिंग नहीं चलेगी।</string>
+    <string name="cn_c13_problem_heading">शीर्षक तीन स्तर तक होते हैं (###)।</string>
 </resources>

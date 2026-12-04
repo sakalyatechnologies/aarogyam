@@ -28,7 +28,9 @@ struct Bubble: View {
                 } else if message.pending {
                     Text("c.chat.sending", tableName: "ClinicalV7").font(.system(size: 11)).foregroundStyle(r.onSurfaceVariant.color)
                 } else if !message.at.isEmpty {
-                    Text(ClinicalFormat.chatTime(message.at)).font(.system(size: 10.5)).foregroundStyle(r.onSurfaceVariant.color)
+                    let time = ClinicalFormat.chatTime(message.at)
+                    let stamp = (message.edited && !message.deleted) ? "\(time) · \(c11("c13.edited"))" : time
+                    Text(stamp).font(.system(size: 10.5)).foregroundStyle(r.onSurfaceVariant.color)
                 }
             }
             if !message.mine { Spacer(minLength: 56) }
@@ -39,12 +41,21 @@ struct Bubble: View {
     @ViewBuilder private var content: some View {
         let r = theme.roles
         if message.deleted {
-            textCard(CL("c.chat.deleted"), italic: true)
+            deletedCard(CL("c.chat.deleted"))
         } else {
             VStack(alignment: message.mine ? .trailing : .leading, spacing: 4) {
-                if let file = message.attachment { attachment(file) }
+                if let file = message.attachment {
+                    if let reply = message.replyTo, (message.body ?? "").isEmpty {
+                        replyQuoteCard(reply)
+                    }
+                    attachment(file)
+                }
                 if let body = message.body, !body.isEmpty {
-                    if message.notice { noticeCard(body) } else { textCard(body, italic: false) }
+                    if message.notice {
+                        noticeCard(body, reply: message.replyTo)
+                    } else {
+                        textCard(body, reply: message.replyTo)
+                    }
                 }
             }
             .background(Color.clear)
@@ -52,27 +63,66 @@ struct Bubble: View {
         }
     }
 
-    private func textCard(_ text: String, italic: Bool) -> some View {
+    private func deletedCard(_ text: String) -> some View {
         let r = theme.roles
-        return Text(text).font(.system(size: 15)).italic(italic)
+        return Text(text).font(.system(size: 15)).italic()
             .foregroundStyle((message.mine ? r.onPrimary : r.onSurface).color)
             .padding(.horizontal, 13).padding(.vertical, 9)
             .background((message.mine ? r.primary : r.card).color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private func noticeCard(_ text: String) -> some View {
+    private func textCard(_ text: String, reply: ReplyPreviewView?) -> some View {
         let r = theme.roles
-        return VStack(alignment: .leading, spacing: 3) {
+        let fg = (message.mine ? r.onPrimary : r.onSurface).color
+        return VStack(alignment: .leading, spacing: 6) {
+            if let reply { replyQuote(reply, accent: fg, text: fg) }
+            RichTextView(text: text, color: fg, expandWidth: false)
+        }
+        .padding(.horizontal, 13).padding(.vertical, 9)
+        .background((message.mine ? r.primary : r.card).color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func replyQuoteCard(_ reply: ReplyPreviewView) -> some View {
+        let r = theme.roles
+        let fg = (message.mine ? r.onPrimary : r.onSurface).color
+        return replyQuote(reply, accent: fg, text: fg)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background((message.mine ? r.primary : r.card).color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func replyQuote(_ reply: ReplyPreviewView, accent: Color, text: Color) -> some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(accent.opacity(0.7))
+                .frame(width: 3)
+            VStack(alignment: .leading, spacing: 1) {
+                if !reply.deleted, let author = reply.author, !author.isEmpty {
+                    Text(author).font(.system(size: 11, weight: .bold)).foregroundStyle(text.opacity(0.85)).lineLimit(1)
+                }
+                let line = reply.deleted ? c11("c13.reply_deleted") : (reply.snippet ?? c11("c11.file.a11y"))
+                Text(line).font(.system(size: 12)).italic(reply.deleted).foregroundStyle(text.opacity(0.75)).lineLimit(2)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    private func noticeCard(_ text: String, reply: ReplyPreviewView?) -> some View {
+        let r = theme.roles
+        let fg = r.onTertiaryContainer.color
+        return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: "megaphone.fill").font(.system(size: 12, weight: .bold))
                 Text(c11("c11.notice")).font(.system(size: 11, weight: .heavy))
             }
-            Text(text).font(.system(size: 15))
+            if let reply { replyQuote(reply, accent: fg, text: fg) }
+            RichTextView(text: text, color: fg, expandWidth: false)
         }
-        .foregroundStyle(r.onTertiaryContainer.color)
+        .foregroundStyle(fg)
         .padding(.horizontal, 13).padding(.vertical, 9)
         .background(r.tertiaryContainer.color, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(r.onTertiaryContainer.color.opacity(0.25), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(fg.opacity(0.25), lineWidth: 1))
     }
 
     @ViewBuilder private func attachment(_ file: AttachmentView) -> some View {

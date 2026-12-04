@@ -38,10 +38,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aarogyam.staff.android.R
+import com.aarogyam.staff.android.ui.message
 import com.aarogyam.staff.android.ui.newCameraTarget
 import com.aarogyam.staff.android.ui.resizeToJpeg
+import com.aarogyam.staff.richtext.RichTextProblem
 import com.aarogyam.staff.team.ChatThreadStateHolder
 import com.aarogyam.staff.team.ThreadState
 import com.sakalya.mobile.design.Spacing
@@ -89,8 +92,46 @@ fun ChatComposer(
             .navigationBarsPadding()
             .imePadding()
             .padding(horizontal = Spacing.L.dp, vertical = Spacing.SM.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.XS.dp),
     ) {
-        if (state.canNotice) {
+        val editing = state.editing
+        val replyingTo = state.replyingTo
+        if (editing != null) {
+            ComposerBanner(
+                label = stringResource(R.string.cn_c13_editing),
+                preview = editing.body,
+                onCancel = holder::cancelEdit,
+            )
+        } else if (replyingTo != null) {
+            val author =
+                if (replyingTo.mine) {
+                    stringResource(R.string.cn_c12_you)
+                } else {
+                    replyingTo.author ?: stringResource(R.string.cn_c11_file_a11y)
+                }
+            ComposerBanner(
+                label = stringResource(R.string.cn_c13_replying_to, author),
+                preview = replyingTo.body ?: stringResource(R.string.cn_c11_file_a11y),
+                onCancel = holder::cancelReply,
+            )
+        }
+        val problem = state.draftProblem
+        if (problem != null) {
+            Text(
+                stringResource(problem.messageRes()),
+                style = SkTypography.caption,
+                color = colors.dangerText.color,
+            )
+        }
+        val editErr = state.editMessageError
+        if (editErr != null) {
+            Text(
+                stringResource(editErr.message()),
+                style = SkTypography.caption,
+                color = colors.dangerText.color,
+            )
+        }
+        if (editing == null && state.canNotice) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = Spacing.MIN_TOUCH_TARGET.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -104,10 +145,14 @@ fun ChatComposer(
                 Switch(checked = state.notice, onCheckedChange = holder::setNotice)
             }
         }
+        val activeText = if (editing != null) state.editDraft else state.draft
+        val onTextChange: (String) -> Unit = if (editing != null) holder::setEditDraft else holder::setDraft
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.SM.dp)) {
-            RoundButton("+", stringResource(R.string.cn_c11_attach), colors.inset.color, colors.textMuted.color) {
-                choosing =
-                    true
+            if (editing == null) {
+                RoundButton("+", stringResource(R.string.cn_c11_attach), colors.inset.color, colors.textMuted.color) {
+                    choosing =
+                        true
+                }
             }
             Box(
                 Modifier
@@ -119,24 +164,24 @@ fun ChatComposer(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 val hint = stringResource(R.string.cn_c_chat_compose)
-                if (state.draft.isEmpty()) Text(hint, style = SkTypography.bodyText, color = colors.textMuted.color)
+                if (activeText.isEmpty()) Text(hint, style = SkTypography.bodyText, color = colors.textMuted.color)
                 BasicTextField(
-                    value = state.draft,
-                    onValueChange = holder::setDraft,
+                    value = activeText,
+                    onValueChange = onTextChange,
                     textStyle = SkTypography.bodyText.copy(color = colors.text.color),
                     cursorBrush = SolidColor(colors.primary.color),
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
                 )
             }
-            val empty = state.draft.isBlank()
+            val disabled = activeText.isBlank() || problem != null || (editing != null && state.editSaving)
             RoundButton(
-                "↑",
-                stringResource(R.string.cn_c_chat_send),
-                if (empty) colors.inset.color else colors.primary.color,
-                if (empty) colors.textMuted.color else colors.onPrimary.color,
-                enabled = !empty,
-                onClick = holder::send,
+                if (editing != null) "✓" else "↑",
+                stringResource(if (editing != null) R.string.cn_c11_group_save else R.string.cn_c_chat_send),
+                if (disabled) colors.inset.color else colors.primary.color,
+                if (disabled) colors.textMuted.color else colors.onPrimary.color,
+                enabled = !disabled,
+                onClick = if (editing != null) holder::saveEdit else holder::send,
             )
         }
     }
@@ -174,6 +219,46 @@ internal fun NoticeDialog(
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cn_c11_ok)) } },
     )
 }
+
+@Composable
+private fun ComposerBanner(
+    label: String,
+    preview: String?,
+    onCancel: () -> Unit,
+) {
+    val colors = SkTheme.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.inset.color)
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = SkTypography.label, color = colors.primary.color, maxLines = 1)
+            if (!preview.isNullOrEmpty()) {
+                Text(
+                    preview,
+                    style = SkTypography.caption,
+                    color = colors.textMuted.color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.cn_c11_group_cancel)) }
+    }
+}
+
+private fun RichTextProblem.messageRes(): Int =
+    when (this) {
+        RichTextProblem.Html -> R.string.cn_c13_problem_html
+        RichTextProblem.LinkOrImage -> R.string.cn_c13_problem_link
+        RichTextProblem.Code -> R.string.cn_c13_problem_code
+        RichTextProblem.DeepHeading -> R.string.cn_c13_problem_heading
+    }
 
 @Composable
 private fun RoundButton(

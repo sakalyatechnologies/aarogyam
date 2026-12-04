@@ -242,6 +242,7 @@ val apiModels =
         "MuteBody",
         "NewAppointmentBody",
         "NewChatMessageBody",
+        "EditChatMessageBody",
         "NewConversationBody",
         "NewExpense",
         "NewNote",

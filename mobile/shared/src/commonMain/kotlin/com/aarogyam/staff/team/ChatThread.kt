@@ -4,14 +4,18 @@ import com.aarogyam.staff.ScreenError
 import com.aarogyam.staff.api.chatAttachmentLink
 import com.aarogyam.staff.api.conversation
 import com.aarogyam.staff.api.deleteChatMessage
+import com.aarogyam.staff.api.editChatMessage
 import com.aarogyam.staff.api.editConversation
 import com.aarogyam.staff.api.markRead
 import com.aarogyam.staff.api.messages
+import com.aarogyam.staff.api.model.EditChatMessageBody
 import com.aarogyam.staff.api.model.EditGroup
 import com.aarogyam.staff.api.model.NewChatMessageBody
 import com.aarogyam.staff.api.postChatAttachment
 import com.aarogyam.staff.api.postMessage
 import com.aarogyam.staff.clinic.ClinicContext
+import com.aarogyam.staff.richtext.RichText
+import com.aarogyam.staff.richtext.RichTextProblem
 import com.sakalya.mobile.core.IdempotencyKey
 import com.sakalya.mobile.core.Logger
 import com.sakalya.mobile.core.Outcome
@@ -38,7 +42,11 @@ data class MessageView(
     val failed: Boolean = false,
     val notice: Boolean = false,
     val attachment: AttachmentView? = null,
-)
+    val editedAt: String? = null,
+    val replyTo: ReplyPreviewView? = null,
+) {
+    val edited: Boolean get() = editedAt != null
+}
 
 data class ThreadState(
     val loading: Boolean = true,
@@ -75,7 +83,20 @@ data class ThreadState(
     val linkFailed: Boolean = false,
     /** Thumbnail links of image attachments by file id (fetched by [ChatThreadStateHolder.requestThumb]); never logged. */
     val thumbs: Map<String, String> = emptyMap(),
-)
+    /** The message the next sent message or photo replies to. */
+    val replyingTo: MessageView? = null,
+    /** One of the caller's own messages currently open for editing. */
+    val editing: MessageView? = null,
+    /** Text being edited for [editing]. */
+    val editDraft: String = "",
+    /** An inline message edit is being saved. */
+    val editSaving: Boolean = false,
+    /** The last inline message edit failed. */
+    val editMessageError: ScreenError? = null,
+) {
+    /** Why the API would refuse the active draft (or edit draft), or null when within the safe Markdown subset. */
+    val draftProblem: RichTextProblem? get() = RichText.problem(if (editing != null) editDraft else draft)
+}
 
 object ChatLimits {
     const val MAX_FILE_BYTES = 5 * 1024 * 1024
@@ -123,10 +144,103 @@ class ChatThreadStateHolder(
     /** The "Post as notice" toggle; ignored without `chat.notice`. */
     fun setNotice(on: Boolean) = mutableState.update { it.copy(notice = on && it.canNotice) }
 
+    /** Marks a sent message in this thread as the parent for the next reply. */
+    fun startReply(messageId: String) {
+        val target =
+            mutableState.value.messages.firstOrNull {
+                it.id == messageId && !it.deleted && !it.pending && !it.failed
+            } ?: return
+        if (mutableState.value.archived) return
+        mutableState.update {
+            it.copy(replyingTo = target, editing = null, editDraft = "", editMessageError = null)
+        }
+    }
+
+    fun cancelReply() = mutableState.update { it.copy(replyingTo = null) }
+
+    /** Opens one of the caller's own sent text messages for inline editing. */
+    fun startEdit(messageId: String) {
+        val target =
+            mutableState.value.messages.firstOrNull {
+                it.id == messageId && it.mine && !it.deleted && !it.pending && !it.failed && !it.body.isNullOrEmpty()
+            } ?: return
+        if (mutableState.value.archived) return
+        mutableState.update {
+            it.copy(
+                editing = target,
+                editDraft = target.body.orEmpty(),
+                editMessageError = null,
+                replyingTo = null,
+            )
+        }
+    }
+
+    fun setEditDraft(text: String) =
+        mutableState.update { it.copy(editDraft = text.take(MAX_BODY), editMessageError = null) }
+
+    fun cancelEdit() = mutableState.update { it.copy(editing = null, editDraft = "", editMessageError = null) }
+
+    /** Saves the current inline edit (`PATCH /conversations/{id}/messages/{message_id}`). */
+    fun saveEdit() {
+        val s = mutableState.value
+        val target = s.editing ?: return
+        if (s.archived || s.editSaving) return
+        val clean = s.editDraft.trim()
+        if (clean.isEmpty() || RichText.problem(clean) != null) return
+        if (clean == target.body) {
+            cancelEdit()
+            return
+        }
+        mutableState.update { it.copy(editSaving = true, editMessageError = null) }
+        scope.launch {
+            when (
+                val answer =
+                    clinic.api.editChatMessage(
+                        conversationId,
+                        target.id,
+                        EditChatMessageBody(body = clean),
+                    )
+            ) {
+                is Outcome.Success -> {
+                    val view = answer.value.toView(me)
+                    mutableState.update { state ->
+                        state.copy(
+                            messages =
+                                state.messages.map {
+                                    if (it.id == view.id ||
+                                        it.clientId == view.clientId
+                                    ) {
+                                        view
+                                    } else {
+                                        it
+                                    }
+                                },
+                            pinned = if (state.pinned?.id == view.id) view else state.pinned,
+                            editing = null,
+                            editDraft = "",
+                            editSaving = false,
+                            editMessageError = null,
+                        )
+                    }
+                }
+
+                is Outcome.Failure -> {
+                    log.warn("chat.message_edit_failed") {
+                        id("conversation", conversationId)
+                        code("error", answer.error.code.value)
+                    }
+                    mutableState.update {
+                        it.copy(editSaving = false, editMessageError = ScreenError.of(answer.error))
+                    }
+                }
+            }
+        }
+    }
+
     fun send() {
         val s = mutableState.value
         val text = s.draft.trim()
-        if (text.isEmpty() || s.archived) return
+        if (text.isEmpty() || s.archived || RichText.problem(text) != null) return
         val clientId = IdempotencyKey.generate().toString()
         val bubble =
             MessageView(
@@ -139,23 +253,28 @@ class ChatThreadStateHolder(
                 deleted = false,
                 pending = true,
                 notice = s.notice && s.canNotice,
+                replyTo = s.replyingTo?.toReplyPreview(),
             )
-        mutableState.update { it.copy(draft = "", notice = false, messages = it.messages + bubble) }
+        mutableState.update {
+            it.copy(draft = "", notice = false, replyingTo = null, messages = it.messages + bubble)
+        }
         post(bubble)
     }
 
     /** Sends [jpeg] (already resized on the phone) as a photo message, the draft text as its caption; it shows at once as sending. */
     fun sendPhoto(jpeg: ByteArray) {
-        if (jpeg.isEmpty() || mutableState.value.archived) return
+        val s = mutableState.value
+        if (jpeg.isEmpty() || s.archived) return
         if (jpeg.size > ChatLimits.MAX_FILE_BYTES) {
             mutableState.update { it.copy(refused = true) }
             return
         }
-        val clientId = IdempotencyKey.generate().toString()
         val caption =
-            mutableState.value.draft
+            s.draft
                 .trim()
                 .ifEmpty { null }
+        if (caption != null && RichText.problem(caption) != null) return
+        val clientId = IdempotencyKey.generate().toString()
         val bubble =
             MessageView(
                 "local-$clientId",
@@ -167,9 +286,10 @@ class ChatThreadStateHolder(
                 deleted = false,
                 pending = true,
                 attachment = AttachmentView("", true, null, jpeg.size.toLong()),
+                replyTo = s.replyingTo?.toReplyPreview(),
             )
         photos[clientId] = jpeg
-        mutableState.update { it.copy(draft = "", messages = it.messages + bubble) }
+        mutableState.update { it.copy(draft = "", replyingTo = null, messages = it.messages + bubble) }
         post(bubble)
     }
 
@@ -257,7 +377,13 @@ class ChatThreadStateHolder(
             val jpeg = photos[bubble.clientId]
             val answer =
                 if (jpeg != null) {
-                    clinic.api.postChatAttachment(conversationId, bubble.clientId, jpeg, bubble.body)
+                    clinic.api.postChatAttachment(
+                        conversationId,
+                        bubble.clientId,
+                        jpeg,
+                        bubble.body,
+                        replyToId = bubble.replyTo?.id,
+                    )
                 } else {
                     clinic.api.postMessage(
                         conversationId,
@@ -265,6 +391,7 @@ class ChatThreadStateHolder(
                             clientId = bubble.clientId,
                             body = bubble.body.orEmpty(),
                             isNotice = bubble.notice.takeIf { it },
+                            replyToId = bubble.replyTo?.id,
                         ),
                     )
                 }
@@ -405,8 +532,26 @@ class ChatThreadStateHolder(
                         val deleted = message.copy(deleted = true, body = null, attachment = null)
                         mutableState.update { s ->
                             s.copy(
-                                messages = s.messages.map { if (it.clientId == deleted.clientId) deleted else it },
+                                messages =
+                                    s.messages.map { m ->
+                                        when {
+                                            m.clientId == deleted.clientId -> {
+                                                deleted
+                                            }
+
+                                            m.replyTo?.id == messageId -> {
+                                                m.copy(replyTo = m.replyTo.copy(deleted = true, snippet = null))
+                                            }
+
+                                            else -> {
+                                                m
+                                            }
+                                        }
+                                    },
                                 pinned = if (s.pinned?.id == messageId) null else s.pinned,
+                                replyingTo = if (s.replyingTo?.id == messageId) null else s.replyingTo,
+                                editing = if (s.editing?.id == messageId) null else s.editing,
+                                editDraft = if (s.editing?.id == messageId) "" else s.editDraft,
                             )
                         }
                     }
@@ -430,11 +575,26 @@ class ChatThreadStateHolder(
             s.copy(messages = s.messages.map { if (it.clientId == view.clientId) view else it })
         }
 
+    private fun MessageView.toReplyPreview(): ReplyPreviewView =
+        ReplyPreviewView(
+            id = id,
+            author = author,
+            snippet =
+                body
+                    ?.replace(WHITESPACE, " ")
+                    ?.trim()
+                    ?.take(MAX_REPLY_SNIPPET)
+                    ?.ifEmpty { null },
+            deleted = deleted,
+        )
+
     private companion object {
         const val MAX_BODY = 4000
         const val MAX_TITLE = 80
+        const val MAX_REPLY_SNIPPET = 140
         const val ADMIN = "admin"
         const val SETTINGS_MANAGE = "settings.manage"
         const val MAX_THUMB_RENEWALS = 2
+        val WHITESPACE = Regex("\\s+")
     }
 }

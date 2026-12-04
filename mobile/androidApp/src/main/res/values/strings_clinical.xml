@@ -232,4 +232,15 @@
     <string name="cn_c11_group_archived">Archived</string>
     <string name="cn_c11_group_show_archived_short">Archived</string>
     <string name="cn_c11_group_hide_archived">Hide archived</string>
+    <string name="cn_c13_reply">Reply</string>
+    <string name="cn_c13_replying_to">Replying to %1$s</string>
+    <string name="cn_c13_reply_deleted">Original message deleted</string>
+    <string name="cn_c13_edit">Edit message</string>
+    <string name="cn_c13_editing">Editing message</string>
+    <string name="cn_c13_edited">edited</string>
+    <string name="cn_c13_message_actions">Message options</string>
+    <string name="cn_c13_problem_html">HTML isn\'t allowed. Use headings, lists, **bold**, or *italic*.</string>
+    <string name="cn_c13_problem_link">Links and images aren\'t allowed.</string>
+    <string name="cn_c13_problem_code">Code formatting isn\'t allowed.</string>
+    <string name="cn_c13_problem_heading">Headings go down to three levels (###).</string>
 </resources>

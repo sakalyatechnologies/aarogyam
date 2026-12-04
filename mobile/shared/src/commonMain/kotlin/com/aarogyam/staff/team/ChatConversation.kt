@@ -17,6 +17,14 @@ data class AttachmentLink(
     val fileName: String?,
 )
 
+/** Compact preview of the message a reply points to. */
+data class ReplyPreviewView(
+    val id: String,
+    val author: String?,
+    val snippet: String?,
+    val deleted: Boolean,
+)
+
 /** The kinds of conversation the server names. */
 internal object ChatKind {
     const val GROUP = "group"
@@ -37,4 +45,6 @@ internal fun ChatMessage.toView(me: String) =
             attachment?.let {
                 AttachmentView(it.id, it.mimeType.startsWith("image/"), it.fileName, it.sizeBytes)
             },
+        editedAt = editedAt,
+        replyTo = replyTo?.let { ReplyPreviewView(it.id, it.authorName, it.snippet, it.deleted) },
     )

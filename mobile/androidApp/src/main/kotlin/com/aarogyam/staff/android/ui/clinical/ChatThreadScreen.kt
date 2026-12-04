@@ -72,6 +72,7 @@ fun ChatThreadScreen(
 ) {
     val state by holder.state.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var actionMessageId by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val owner = LocalLifecycleOwner.current
     val context = LocalContext.current
@@ -145,9 +146,9 @@ fun ChatThreadScreen(
                                 onRetry = { holder.retry(message.clientId) },
                                 onOpen = holder::openAttachment,
                                 onThumb = holder::requestThumb,
-                                onDelete =
-                                    { deleting = message.id }.takeIf {
-                                        message.mine && !message.deleted && !message.pending && !message.failed
+                                onLongPress =
+                                    { actionMessageId = message.id }.takeIf {
+                                        !state.archived && !message.deleted && !message.pending && !message.failed
                                     },
                             )
                         }
@@ -160,6 +161,44 @@ fun ChatThreadScreen(
     state.link?.takeIf { it.image }?.let { ImageViewer(it, holder::closeLink) }
     if (state.linkFailed) NoticeDialog(R.string.cn_c11_file_open_failed, holder::closeLink)
     if (showSettings) ChatSettingsSheet(settings, onDismiss = { showSettings = false }, onLeft = onBack)
+    actionMessageId
+        ?.let { id -> state.messages.firstOrNull { it.id == id && !it.deleted } }
+        ?.let { msg ->
+            AlertDialog(
+                onDismissRequest = { actionMessageId = null },
+                title = { Text(stringResource(R.string.cn_c13_message_actions)) },
+                text = {
+                    Column {
+                        TextButton(onClick = {
+                            actionMessageId = null
+                            holder.startReply(msg.id)
+                        }) { Text(stringResource(R.string.cn_c13_reply)) }
+                        if (msg.mine && !msg.body.isNullOrEmpty()) {
+                            TextButton(onClick = {
+                                actionMessageId = null
+                                holder.startEdit(msg.id)
+                            }) { Text(stringResource(R.string.cn_c13_edit)) }
+                        }
+                        if (msg.mine) {
+                            TextButton(onClick = {
+                                actionMessageId = null
+                                deleting = msg.id
+                            }) {
+                                Text(
+                                    stringResource(R.string.cn_c12_delete),
+                                    color = SkTheme.colors.dangerText.color,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { actionMessageId = null }) {
+                        Text(stringResource(R.string.cn_c11_group_cancel))
+                    }
+                },
+            )
+        }
     deleting?.let { id ->
         AlertDialog(
             onDismissRequest = { deleting = null },

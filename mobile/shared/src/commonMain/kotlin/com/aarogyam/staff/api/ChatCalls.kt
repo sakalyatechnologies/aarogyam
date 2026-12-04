@@ -3,6 +3,7 @@ package com.aarogyam.staff.api
 import com.aarogyam.staff.api.model.ChatMessage
 import com.aarogyam.staff.api.model.Conversation
 import com.aarogyam.staff.api.model.DownloadLink
+import com.aarogyam.staff.api.model.EditChatMessageBody
 import com.aarogyam.staff.api.model.EditGroup
 import com.sakalya.mobile.core.ApiError
 import com.sakalya.mobile.core.Outcome
@@ -42,14 +43,31 @@ internal suspend fun ClinicApi.chatAttachmentLink(id: String): Outcome<DownloadL
     client.call { url("api/v1/chat-attachments/${id.encodeURLPathPart()}/download") }
 
 /**
+ * `PATCH /api/v1/conversations/{id}/messages/{message_id}` (`editChatMessage`): updates the body of one of the
+ * caller's own messages (safe Markdown subset).
+ */
+internal suspend fun ClinicApi.editChatMessage(
+    conversationId: String,
+    messageId: String,
+    body: EditChatMessageBody,
+): Outcome<ChatMessage, ApiError> =
+    client.call {
+        method = HttpMethod.Patch
+        url("api/v1/conversations/${conversationId.encodeURLPathPart()}/messages/${messageId.encodeURLPathPart()}")
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }
+
+/**
  * `POST /api/v1/conversations/{id}/attachments` (`postChatAttachment`): form fields `client_id`, `file` (JPEG,
- * PNG or PDF up to 5 MB) and an optional `body` caption (left out when empty); no other field is accepted. The same client id and file makes a retry return the first message.
+ * PNG or PDF up to 5 MB), optional `body` caption and optional `reply_to_id`. The same client id and file makes a retry return the first message.
  */
 internal suspend fun ClinicApi.postChatAttachment(
     conversationId: String,
     clientId: String,
     jpeg: ByteArray,
     caption: String? = null,
+    replyToId: String? = null,
 ): Outcome<ChatMessage, ApiError> =
     client.call {
         method = HttpMethod.Post
@@ -59,6 +77,7 @@ internal suspend fun ClinicApi.postChatAttachment(
                 formData {
                     append("client_id", clientId)
                     if (!caption.isNullOrEmpty()) append("body", caption)
+                    if (!replyToId.isNullOrEmpty()) append("reply_to_id", replyToId)
                     append(
                         "file",
                         jpeg,

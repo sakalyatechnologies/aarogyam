@@ -19,5 +19,9 @@ final class ChatV11Tests: XCTestCase {
     func testChatStringsResolve() {
         XCTAssertEqual(c11("c11.notice.toggle"), "Post as notice")
         XCTAssertNotEqual(c11("c11.attach"), "c11.attach")
+        XCTAssertEqual(c11("c13.reply"), "Reply")
+        XCTAssertEqual(c11("c13.edit"), "Edit message")
+        XCTAssertEqual(c11("c13.edited"), "edited")
+        XCTAssertEqual(c11("c13.reply_deleted"), "Original message deleted")
     }
 }

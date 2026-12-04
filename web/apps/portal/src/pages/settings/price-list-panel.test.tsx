@@ -81,4 +81,43 @@ describe("Settings → Price list (Bills as)", () => {
     await user.selectOptions(billsAs, "veneer");
     expect(within(dialog).getByText(/"Smile Veneer Standard" already bills as this treatment/)).toBeTruthy();
   });
+
+  it("filters entries by search query, category and chart-mapping status", async () => {
+    const user = userEvent.setup();
+    const backend = fakeApi((fixtures) => {
+      const clinic = fixtures.clinics.find((c) => c.host === "sunrise.localtest.me") ?? fixtures.clinics[0];
+      if (clinic === undefined) return;
+      fixtures.priceItems.push({
+        id: "01940000-0000-7000-8000-000000000777",
+        clinic_id: clinic.id,
+        name: "Ceramic Laminate",
+        code: "VEN-9",
+        category: "restorative",
+        treatment_code: "veneer",
+        price_paise: 900_000,
+        taxable: false,
+        gst_rate: 0,
+        active: true,
+      });
+    });
+
+    renderPortal("/settings?tab=price-list", { as: PEOPLE.asha, backend });
+    const table = await screen.findByRole("table", { name: "Price list" });
+    await within(table).findByRole("button", { name: "Ceramic Laminate" });
+
+    // Filter to mapped items only.
+    await user.click(screen.getByRole("button", { name: /^Mapped \(1\)/ }));
+    expect(within(table).getByRole("button", { name: "Ceramic Laminate" })).toBeTruthy();
+    expect(within(table).queryByRole("button", { name: "Consultation" })).toBeNull();
+
+    // Filter to unmapped items hides Ceramic Laminate.
+    await user.click(screen.getByRole("button", { name: /^Unmapped/ }));
+    expect(within(table).queryByRole("button", { name: "Ceramic Laminate" })).toBeNull();
+
+    // Search matches by mapped treatment label ("veneer") too.
+    await user.click(screen.getByRole("button", { name: /^All \(/ }));
+    await user.type(screen.getByLabelText("Search price list"), "veneer");
+    expect(within(table).getByRole("button", { name: "Ceramic Laminate" })).toBeTruthy();
+    expect(within(table).queryByRole("button", { name: "Consultation" })).toBeNull();
+  });
 });

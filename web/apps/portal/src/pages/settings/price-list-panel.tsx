@@ -10,6 +10,7 @@ import {
   Dialog,
   Field,
   Pill,
+  Pills,
   Select,
   Switch,
   TextInput,
@@ -101,6 +102,8 @@ function treatmentLabelOf(code: string | null | undefined, ownProcedures: readon
   return own === undefined ? code : own.label;
 }
 
+type MappingFilter = "all" | "mapped" | "unmapped";
+
 /** Settings -> Price list: the clinic's billable items, their GST treatment, for billing. Needs `settings.manage`. */
 export function PriceListPanel() {
   const { can } = useClinic();
@@ -109,11 +112,38 @@ export function PriceListPanel() {
   const items = usePriceItems();
   const ownTerms = useOwnProcedures(canReadTerms);
   const [dialog, setDialog] = useState<{ item?: PriceItem } | undefined>(undefined);
+  const [query, setQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [mappingFilter, setMappingFilter] = useState<MappingFilter>("all");
 
   const ownProcedures = useMemo(
     () => (ownTerms.data?.items ?? []).filter((t) => t.kind === "procedure"),
     [ownTerms.data?.items],
   );
+
+  const allRows = items.data?.items ?? [];
+  const mappedCount = useMemo(
+    () => allRows.filter((p) => p.treatment_code != null && p.treatment_code !== "").length,
+    [allRows],
+  );
+  const unmappedCount = allRows.length - mappedCount;
+
+  const filteredRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allRows.filter((p) => {
+      if (categoryFilter !== "" && (p.category ?? "") !== categoryFilter) return false;
+      const hasMapping = p.treatment_code != null && p.treatment_code !== "";
+      if (mappingFilter === "mapped" && !hasMapping) return false;
+      if (mappingFilter === "unmapped" && hasMapping) return false;
+      if (q === "") return true;
+      const billsAs = treatmentLabelOf(p.treatment_code, ownProcedures).toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.code ?? "").toLowerCase().includes(q) ||
+        billsAs.includes(q)
+      );
+    });
+  }, [allRows, categoryFilter, mappingFilter, ownProcedures, query]);
 
   if (items.isPending) {
     return <SkeletonRows count={6} label="Loading the price list" />;
@@ -150,10 +180,44 @@ export function PriceListPanel() {
     { id: "status", header: "Status", cell: (p) => <Pill tone={p.active ? "success" : "neutral"}>{p.active ? "Active" : "Inactive"}</Pill> },
   ];
 
+  const isFiltered = query.trim() !== "" || categoryFilter !== "" || mappingFilter !== "all";
+
   return (
     <div className="flex flex-col gap-4">
-      {canManage ? (
-        <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-[220px]">
+            <TextInput
+              type="search"
+              aria-label="Search price list"
+              placeholder="Search name, code or treatment…"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+              }}
+            />
+          </div>
+          <div className="min-w-[160px]">
+            <Select
+              aria-label="Filter by category"
+              options={[{ value: "", label: "All categories" }, ...CATEGORIES]}
+              value={categoryFilter}
+              onValueChange={setCategoryFilter}
+            />
+          </div>
+          <Pills
+            label="Filter by chart mapping"
+            size="sm"
+            options={[
+              { value: "all", label: `All (${String(allRows.length)})` },
+              { value: "mapped", label: `Mapped (${String(mappedCount)})` },
+              { value: "unmapped", label: `Unmapped (${String(unmappedCount)})` },
+            ]}
+            value={mappingFilter}
+            onValueChange={setMappingFilter}
+          />
+        </div>
+        {canManage ? (
           <Button
             icon={<Plus aria-hidden="true" className="size-4" />}
             onClick={() => {
@@ -162,18 +226,22 @@ export function PriceListPanel() {
           >
             Add entry
           </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
       <DataTable
         caption="Price list"
         columns={columns}
-        rows={items.data.items}
+        rows={filteredRows}
         rowKey={(p) => p.id}
-        empty={{ title: "No price list entries yet", description: "Add what you bill for: consultations, procedures and medicines." }}
+        empty={
+          isFiltered
+            ? { title: "No matching price list entries", description: "Try clearing the search or filter." }
+            : { title: "No price list entries yet", description: "Add what you bill for: consultations, procedures and medicines." }
+        }
       />
       <PriceItemDialog
         dialog={dialog}
-        allItems={items.data.items}
+        allItems={allRows}
         ownProcedures={ownProcedures}
         onClose={() => {
           setDialog(undefined);

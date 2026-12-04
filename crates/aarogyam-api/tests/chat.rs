@@ -921,3 +921,245 @@ async fn new_chat_messages_are_claimed_for_push_without_the_author_or_muted_memb
     assert_eq!((report.claimed, report.sent), (1, 0));
     app.finish().await;
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn chat_replies_markdown_and_purge_clear_parent_links() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let farah = app.token(ALPHA_FRONT_DESK);
+    let farah_id = membership(&app, ALPHA, &owner, "Farah Desk").await;
+    let (_, conv1) = start(
+        &app,
+        &owner,
+        json!({ "kind": "group", "title": "Front Desk Ops", "member_ids": [farah_id] }),
+    )
+    .await;
+    let (_, conv2) = start(
+        &app,
+        &owner,
+        json!({ "kind": "group", "title": "Other Room", "member_ids": [farah_id] }),
+    )
+    .await;
+
+    let (status, parent) = post(
+        &app,
+        &owner,
+        &conv1,
+        json!({ "client_id": Uuid::now_v7(), "body": "## Morning check\n- **Chair 2** ready" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{parent}");
+    let parent_id = parent["id"].as_str().unwrap().to_owned();
+    assert!(parent["edited_at"].is_null() && parent["reply_to"].is_null());
+
+    for bad in [
+        "<script>alert(1)</script>",
+        "[click](https://example.com)",
+        "`inline`",
+    ] {
+        let (st, err) = post(
+            &app,
+            &owner,
+            &conv1,
+            json!({ "client_id": Uuid::now_v7(), "body": bad }),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{bad}: {err}");
+    }
+
+    let reply_key = Uuid::now_v7();
+    let reply_body = json!({ "client_id": reply_key, "body": "Confirmed, **Chair 2** clear.", "reply_to_id": parent_id });
+    let (status, reply) = post(&app, &farah, &conv1, reply_body.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{reply}");
+    let reply_id = reply["id"].as_str().unwrap().to_owned();
+    assert_eq!(reply["reply_to_id"], parent_id);
+    assert_eq!(reply["reply_to"]["deleted"], false);
+    assert!(
+        reply["reply_to"]["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("Chair 2")
+    );
+    let (retry_status, retry) = post(&app, &farah, &conv1, reply_body).await;
+    assert_eq!(retry_status, StatusCode::OK);
+    assert_eq!(retry["id"], reply_id);
+    assert_eq!(
+        post(
+            &app,
+            &farah,
+            &conv1,
+            json!({ "client_id": reply_key, "body": "Confirmed, **Chair 2** clear." })
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    let other_msg = say(&app, &owner, &conv2, "Wrong room").await;
+    let (status, _) = post(
+        &app,
+        &farah,
+        &conv1,
+        json!({ "client_id": Uuid::now_v7(), "body": "Cross-room", "reply_to_id": other_msg }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn chat_reply_preview_hides_deleted_parent_and_purge_clears_link() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let farah = app.token(ALPHA_FRONT_DESK);
+    let farah_id = membership(&app, ALPHA, &owner, "Farah Desk").await;
+    let (_, conv1) = start(
+        &app,
+        &owner,
+        json!({ "kind": "group", "title": "Reply Purge", "member_ids": [farah_id] }),
+    )
+    .await;
+    let parent_id = say(&app, &owner, &conv1, "Confidential chair note").await;
+    let (_, reply) = post(
+        &app,
+        &farah,
+        &conv1,
+        json!({ "client_id": Uuid::now_v7(), "body": "Noted", "reply_to_id": parent_id }),
+    )
+    .await;
+    let reply_id = reply["id"].as_str().unwrap().to_owned();
+
+    let (status, _) = app
+        .send(
+            Method::DELETE,
+            ALPHA,
+            &format!("/api/v1/conversations/{conv1}/messages/{parent_id}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, page) = get(
+        &app,
+        &farah,
+        &format!("/api/v1/conversations/{conv1}/messages"),
+    )
+    .await;
+    let row = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == reply_id.as_str())
+        .unwrap();
+    assert_eq!(row["reply_to"]["deleted"], true);
+    assert!(row["reply_to"]["snippet"].is_null());
+
+    sqlx::query("alter table aarogyam.chat_messages disable trigger set_row_meta")
+        .execute(&app.owner)
+        .await
+        .unwrap();
+    sqlx::query(
+        "update aarogyam.chat_messages set created_at = now() - interval '400 days' where id = $1",
+    )
+    .bind(parent_id.parse::<Uuid>().unwrap())
+    .execute(&app.owner)
+    .await
+    .unwrap();
+    sqlx::query("alter table aarogyam.chat_messages enable trigger set_row_meta")
+        .execute(&app.owner)
+        .await
+        .unwrap();
+    assert_eq!(
+        aarogyam_notify::purge_chat_messages(&app.api_db(), time::OffsetDateTime::now_utc())
+            .await
+            .unwrap(),
+        1
+    );
+    let (_, after) = get(
+        &app,
+        &farah,
+        &format!("/api/v1/conversations/{conv1}/messages"),
+    )
+    .await;
+    assert_eq!(after["items"].as_array().unwrap().len(), 1);
+    assert!(after["items"][0]["reply_to_id"].is_null() && after["items"][0]["reply_to"].is_null());
+    app.finish().await;
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn chat_message_editing_is_author_only_and_respects_archive_and_delete() {
+    let app = TestApp::start().await;
+    let owner = app.token(ALPHA_OWNER);
+    let farah = app.token(ALPHA_FRONT_DESK);
+    let farah_id = membership(&app, ALPHA, &owner, "Farah Desk").await;
+    let (_, conv) = start(
+        &app,
+        &owner,
+        json!({ "kind": "group", "title": "Edits", "member_ids": [farah_id] }),
+    )
+    .await;
+    let msg_id = say(&app, &farah, &conv, "Chair 2 ready").await;
+    let edit_path = format!("/api/v1/conversations/{conv}/messages/{msg_id}");
+
+    let (status, _) = app
+        .send(
+            Method::PATCH,
+            ALPHA,
+            &edit_path,
+            Some(&owner),
+            Some(json!({ "body": "Hijack" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, edited) = app
+        .send(
+            Method::PATCH,
+            ALPHA,
+            &edit_path,
+            Some(&farah),
+            Some(json!({ "body": "**Chair 2** & **Chair 3** ready" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["body"], "**Chair 2** & **Chair 3** ready");
+    assert!(edited["edited_at"].is_string(), "{edited}");
+
+    assert_eq!(
+        patch(&app, ALPHA, &owner, &conv, json!({ "archived": true })).await,
+        StatusCode::NO_CONTENT
+    );
+    let (status, _) = app
+        .send(
+            Method::PATCH,
+            ALPHA,
+            &edit_path,
+            Some(&farah),
+            Some(json!({ "body": "While archived" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        patch(&app, ALPHA, &owner, &conv, json!({ "archived": false })).await,
+        StatusCode::NO_CONTENT
+    );
+
+    let (status, _) = app
+        .send(Method::DELETE, ALPHA, &edit_path, Some(&farah), None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = app
+        .send(
+            Method::PATCH,
+            ALPHA,
+            &edit_path,
+            Some(&farah),
+            Some(json!({ "body": "Resurrect" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    app.finish().await;
+}

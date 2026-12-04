@@ -10,7 +10,8 @@ use aarogyam_dal::chat::{
 use aarogyam_domain::access::ClinicActor;
 use aarogyam_domain::chat::{
     AttachmentError, ConversationKind, Cursor, MAX_GROUP_MEMBERS, MemberRole, UNREAD_CAP,
-    check_attachment, direct_key, group_title, message_body, page_size, tidy_file_name,
+    check_attachment, direct_key, group_title, message_body, page_size, reply_snippet,
+    tidy_file_name,
 };
 use aarogyam_domain::files::FileType;
 use aarogyam_domain::ids::{
@@ -468,6 +469,19 @@ pub async fn edit_group(
     .await
 }
 
+/// A compact preview of the message a reply points to.
+#[derive(Debug, Clone)]
+pub struct ReplyPreview {
+    /// The replied-to message.
+    pub id: ChatMessageId,
+    /// Who wrote it.
+    pub author_name: Option<String>,
+    /// Single-line clipped snippet; absent once deleted or for a file-only message.
+    pub snippet: Option<String>,
+    /// Whether the replied-to message was deleted.
+    pub deleted: bool,
+}
+
 /// A message as members see it.
 #[derive(Debug, Clone)]
 pub struct MessageView {
@@ -487,10 +501,16 @@ pub struct MessageView {
     pub client_id: Uuid,
     /// When it was deleted.
     pub deleted_at: Option<OffsetDateTime>,
+    /// When the author last edited it.
+    pub edited_at: Option<OffsetDateTime>,
     /// When it was posted.
     pub created_at: OffsetDateTime,
     /// Whether it is a notice (pinned while it is the conversation's newest).
     pub is_notice: bool,
+    /// The message this one replies to.
+    pub reply_to_id: Option<ChatMessageId>,
+    /// Compact preview of the replied-to message.
+    pub reply_to: Option<ReplyPreview>,
     /// The file it carries.
     pub attachment: Option<ChatFile>,
 }
@@ -509,6 +529,21 @@ pub struct ChatFile {
 }
 
 fn message_of(row: MessageRow) -> Option<MessageView> {
+    let reply_to_id = row.reply_to_id.map(ChatMessageId::from_uuid);
+    let reply_to = reply_to_id.map(|id| {
+        let deleted = row.reply_deleted.unwrap_or(false);
+        let snippet = if deleted {
+            None
+        } else {
+            row.reply_body.as_deref().map(reply_snippet)
+        };
+        ReplyPreview {
+            id,
+            author_name: row.reply_author_name,
+            snippet,
+            deleted,
+        }
+    });
     Some(MessageView {
         id: ChatMessageId::from_uuid(row.id?),
         conversation_id: ConversationId::from_uuid(row.conversation_id),
@@ -518,8 +553,11 @@ fn message_of(row: MessageRow) -> Option<MessageView> {
         patient_id: row.patient_id.map(PatientId::from_uuid),
         client_id: row.client_id?,
         deleted_at: row.deleted_at,
+        edited_at: row.edited_at,
         created_at: row.created_at?,
         is_notice: row.is_notice.unwrap_or(false),
+        reply_to_id,
+        reply_to,
         attachment: file_of(
             row.attachment_id,
             row.attachment_mime_type,
@@ -594,19 +632,56 @@ pub async fn messages(
 pub struct NewChatMessage {
     /// The client's key: posting again with it returns the first message.
     pub client_id: Uuid,
-    /// Plain text, 1 to 4000 characters.
+    /// Text (safe Markdown subset), 1 to 4000 characters.
     pub body: String,
     /// A patient it is about, within the caller's `patients.read` reach.
     pub patient_id: Option<PatientId>,
+    /// Another message in the same conversation this one replies to.
+    pub reply_to_id: Option<ChatMessageId>,
     /// Pin it as the conversation's notice; needs `chat.notice`, and names no patient.
     pub is_notice: bool,
+}
+
+async fn load_posted(
+    tx: &mut sakalya_db::ScopedTx,
+    id: ConversationId,
+    message_id: Uuid,
+    fallback: MessageView,
+) -> Result<MessageView, AppError> {
+    Ok(dal::message(tx.conn(), id.uuid(), message_id)
+        .await?
+        .and_then(message_of)
+        .unwrap_or(fallback))
+}
+
+async fn post_rejected(
+    tx: &mut sakalya_db::ScopedTx,
+    id: ConversationId,
+    me: Uuid,
+    reply_to_id: Option<Uuid>,
+    default_missing: &'static str,
+) -> Result<AppError, AppError> {
+    let Some(place) = dal::place(tx.conn(), id.uuid(), me).await? else {
+        return Ok(AppError::NotFound("conversation"));
+    };
+    if place.archived_at.is_some() {
+        return Ok(AppError::Conflict("the conversation is archived"));
+    }
+    if let Some(reply_id) = reply_to_id
+        && dal::author_of(tx.conn(), id.uuid(), reply_id)
+            .await?
+            .is_none()
+    {
+        return Ok(AppError::NotFound("message"));
+    }
+    Ok(AppError::NotFound(default_missing))
 }
 
 /// Posts a message; returns it and whether this call wrote it (`false` for a retry).
 ///
 /// # Errors
 /// [`AppError::Invalid`] for bad text, or a notice naming a patient; [`AppError::Denied`] naming
-/// a patient without `patients.read`, or a notice without `chat.notice`; [`AppError::NotFound`] when the caller isn't in the conversation or the
+/// a patient without `patients.read`, or a notice without `chat.notice`; [`AppError::NotFound`] when the caller isn't in the conversation, the reply target isn't in it, or the
 /// patient is out of reach; [`AppError::Conflict`] when it is archived; [`AppError::IdConflict`]
 /// when the client id was used for another message.
 pub async fn post(
@@ -640,12 +715,18 @@ pub async fn post(
         author: me.uuid(),
         body: Some(body),
         patient_id: new.patient_id.map(PatientId::uuid),
+        reply_to_id: new.reply_to_id.map(ChatMessageId::uuid),
         client_id: new.client_id,
         reach: actor.reach(Permission::PatientsRead).member(),
         is_notice: new.is_notice,
         has_attachment: false,
     };
-    let view = |message_id: Uuid, body: Option<String>, patient: Option<Uuid>, at| MessageView {
+    let fallback = |message_id: Uuid,
+                    body: Option<String>,
+                    patient: Option<Uuid>,
+                    reply_to_id: Option<Uuid>,
+                    edited_at: Option<OffsetDateTime>,
+                    at| MessageView {
         id: ChatMessageId::from_uuid(message_id),
         conversation_id: id,
         author: me,
@@ -654,44 +735,90 @@ pub async fn post(
         patient_id: patient.map(PatientId::from_uuid),
         client_id: new.client_id,
         deleted_at: None,
+        edited_at,
         created_at: at,
         is_notice: new.is_notice,
+        reply_to_id: reply_to_id.map(ChatMessageId::from_uuid),
+        reply_to: None,
         attachment: None,
     };
     db.scoped(&scope(actor, request_id), async |tx| {
         if let Some(at) = dal::post(tx.conn(), message).await? {
-            return Ok((
-                view(message.id, Some(body.to_owned()), message.patient_id, at),
-                true,
-            ));
+            let fb = fallback(
+                message.id,
+                Some(body.to_owned()),
+                message.patient_id,
+                message.reply_to_id,
+                None,
+                at,
+            );
+            return Ok((load_posted(tx, id, message.id, fb).await?, true));
         }
         if let Some(earlier) = dal::by_client_id(tx.conn(), me.uuid(), new.client_id).await? {
             let same = earlier.conversation_id == id.uuid()
                 && earlier.body.as_deref() == Some(body)
                 && earlier.patient_id == message.patient_id
+                && earlier.reply_to_id == message.reply_to_id
                 && earlier.is_notice == new.is_notice
                 && earlier.attachment_id.is_none();
-            return if same {
-                Ok((
-                    view(
-                        earlier.id,
-                        earlier.body,
-                        earlier.patient_id,
-                        earlier.created_at,
-                    ),
-                    false,
-                ))
-            } else {
-                Err(AppError::IdConflict)
-            };
+            if !same {
+                return Err(AppError::IdConflict);
+            }
+            let fb = fallback(
+                earlier.id,
+                earlier.body,
+                earlier.patient_id,
+                earlier.reply_to_id,
+                earlier.edited_at,
+                earlier.created_at,
+            );
+            return Ok((load_posted(tx, id, earlier.id, fb).await?, false));
         }
-        let place = dal::place(tx.conn(), id.uuid(), me.uuid())
+        Err(post_rejected(tx, id, me.uuid(), message.reply_to_id, "patient").await?)
+    })
+    .await
+}
+
+/// Edits the body of one of the caller's own non-deleted messages in an unarchived conversation.
+///
+/// # Errors
+/// [`AppError::Invalid`] for bad text; [`AppError::NotFound`] when the caller can't see the
+/// message; [`AppError::Forbidden`] when it is someone else's; [`AppError::Conflict`] when the
+/// message was deleted or the conversation is archived.
+pub async fn edit_message(
+    db: &Db,
+    actor: &ClinicActor,
+    request_id: Option<Uuid>,
+    id: ConversationId,
+    message: ChatMessageId,
+    body: &str,
+) -> Result<MessageView, AppError> {
+    actor.require(Permission::ChatUse)?;
+    let body = message_body(body).map_err(|message| AppError::Invalid {
+        field: "body",
+        message: message.into(),
+    })?;
+    let me = actor.membership_id.uuid();
+    db.scoped(&scope(actor, request_id), async |tx| {
+        if dal::edit_body(tx.conn(), id.uuid(), message.uuid(), me, body).await? {
+            return dal::message(tx.conn(), id.uuid(), message.uuid())
+                .await?
+                .and_then(message_of)
+                .ok_or(AppError::NotFound("message"));
+        }
+        let place = dal::place(tx.conn(), id.uuid(), me)
             .await?
-            .ok_or(AppError::NotFound("conversation"))?;
-        if place.archived_at.is_some() {
-            return Err(AppError::Conflict("the conversation is archived"));
+            .ok_or(AppError::NotFound("message"))?;
+        match dal::author_of(tx.conn(), id.uuid(), message.uuid()).await? {
+            Some((author, _)) if author != me => {
+                Err(AppError::Forbidden("only the author edits a message"))
+            }
+            Some((_, true)) => Err(AppError::Conflict("the message was deleted")),
+            Some((_, false)) if place.archived_at.is_some() => {
+                Err(AppError::Conflict("the conversation is archived"))
+            }
+            None | Some((_, false)) => Err(AppError::NotFound("message")),
         }
-        Err(AppError::NotFound("patient"))
     })
     .await
 }
@@ -801,6 +928,8 @@ pub struct ChatUpload {
     pub client_id: Uuid,
     /// An optional caption, 1 to 4000 characters.
     pub body: Option<String>,
+    /// Optional message in the same conversation this file replies to.
+    pub reply_to_id: Option<ChatMessageId>,
     /// The file's bytes.
     pub bytes: Vec<u8>,
     /// The name the sender's device gave it.
@@ -824,6 +953,30 @@ fn refused_file(error: AttachmentError) -> AppError {
     AppError::Invalid {
         field: "file",
         message: error.to_string(),
+    }
+}
+
+fn file_message_view(
+    message: NewMessage<'_>,
+    created_at: OffsetDateTime,
+    edited_at: Option<OffsetDateTime>,
+    file: ChatFile,
+) -> MessageView {
+    MessageView {
+        id: ChatMessageId::from_uuid(message.id),
+        conversation_id: ConversationId::from_uuid(message.conversation_id),
+        author: MembershipId::from_uuid(message.author),
+        author_name: None,
+        body: message.body.map(str::to_owned),
+        patient_id: None,
+        client_id: message.client_id,
+        deleted_at: None,
+        edited_at,
+        created_at,
+        is_notice: false,
+        reply_to_id: message.reply_to_id.map(ChatMessageId::from_uuid),
+        reply_to: None,
+        attachment: Some(file),
     }
 }
 
@@ -857,6 +1010,7 @@ pub async fn post_file(
         author: me.uuid(),
         body,
         patient_id: None,
+        reply_to_id: upload.reply_to_id.map(ChatMessageId::uuid),
         client_id: upload.client_id,
         reach: actor.reach(Permission::PatientsRead).member(),
         is_notice: false,
@@ -867,19 +1021,6 @@ pub async fn post_file(
     let mut wrote = false;
     let result = db
         .scoped(&scope(actor, request_id), async |tx| {
-            let view = |at, file: ChatFile, message_id: Uuid, body: Option<String>| MessageView {
-                id: ChatMessageId::from_uuid(message_id),
-                conversation_id: id,
-                author: me,
-                author_name: None,
-                body,
-                patient_id: None,
-                client_id: upload.client_id,
-                deleted_at: None,
-                created_at: at,
-                is_notice: false,
-                attachment: Some(file),
-            };
             if let Some(at) = dal::post(tx.conn(), message).await? {
                 let mime_type = file_type.mime_type();
                 actor_files_put(files, key, &upload.bytes).await?;
@@ -903,13 +1044,15 @@ pub async fn post_file(
                     size_bytes: size,
                     file_name: file_name.clone(),
                 };
-                return Ok((view(at, file, message.id, body.map(str::to_owned)), true));
+                let fb = file_message_view(message, at, None, file);
+                return Ok((load_posted(tx, id, message.id, fb).await?, true));
             }
             if let Some(earlier) = dal::by_client_id(tx.conn(), me.uuid(), upload.client_id).await?
             {
                 let same = earlier.conversation_id == id.uuid()
                     && earlier.attachment_sha256.as_deref() == Some(sha256.as_str())
-                    && earlier.body.as_deref() == body;
+                    && earlier.body.as_deref() == body
+                    && earlier.reply_to_id == message.reply_to_id;
                 let file = file_of(
                     earlier.attachment_id,
                     earlier.attachment_mime_type,
@@ -917,20 +1060,21 @@ pub async fn post_file(
                     earlier.attachment_file_name,
                 );
                 return match (same, file) {
-                    (true, Some(file)) => Ok((
-                        view(earlier.created_at, file, earlier.id, earlier.body),
-                        false,
-                    )),
+                    (true, Some(file)) => {
+                        let prev = NewMessage {
+                            id: earlier.id,
+                            body: earlier.body.as_deref(),
+                            reply_to_id: earlier.reply_to_id,
+                            ..message
+                        };
+                        let fb =
+                            file_message_view(prev, earlier.created_at, earlier.edited_at, file);
+                        Ok((load_posted(tx, id, earlier.id, fb).await?, false))
+                    }
                     _ => Err(AppError::IdConflict),
                 };
             }
-            let place = dal::place(tx.conn(), id.uuid(), me.uuid())
-                .await?
-                .ok_or(AppError::NotFound("conversation"))?;
-            if place.archived_at.is_some() {
-                return Err(AppError::Conflict("the conversation is archived"));
-            }
-            Err(AppError::NotFound("conversation"))
+            Err(post_rejected(tx, id, me.uuid(), message.reply_to_id, "conversation").await?)
         })
         .await;
     if result.is_err() && wrote {

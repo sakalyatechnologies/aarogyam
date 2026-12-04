@@ -3459,7 +3459,7 @@
             }
           },
           "400": {
-            "description": "Empty, too long or not plain text"
+            "description": "Empty, too long or outside the allowed Markdown subset"
           },
           "401": {
             "description": "Not signed in"
@@ -3468,7 +3468,7 @@
             "description": "The role lacks chat.use, patients.read for a patient, or chat.notice for a notice"
           },
           "404": {
-            "description": "No such conversation the caller is in, or the patient is out of reach"
+            "description": "No such conversation the caller is in, reply target not in conversation, or patient out of reach"
           },
           "409": {
             "description": "Archived, or the client_id was used for another message"
@@ -3520,6 +3520,75 @@
           },
           "404": {
             "description": "No such message the caller can see"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "Edits the body of one of the caller's own messages. Only the author may edit, and deleted\nmessages or archived conversations cannot be edited.",
+        "operationId": "editChatMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The conversation",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "description": "The message",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditChatMessageBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Edited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty, too long or outside the allowed Markdown subset"
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "403": {
+            "description": "The role lacks chat.use, or the message is someone else's"
+          },
+          "404": {
+            "description": "No such message the caller can see"
+          },
+          "409": {
+            "description": "The message was deleted or the conversation is archived"
           }
         },
         "security": [
@@ -25885,7 +25954,7 @@
               "string",
               "null"
             ],
-            "description": "Plain text; absent once deleted."
+            "description": "Safe Markdown subset (plain text is valid); absent once deleted."
           },
           "client_id": {
             "type": "string",
@@ -25903,6 +25972,13 @@
             "type": "boolean",
             "description": "Whether the author deleted it."
           },
+          "edited_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the author last edited it (RFC 3339). Optional in the schema, so apps built before\nit read on."
+          },
           "id": {
             "type": "string",
             "description": "The message; a cursor for `after` and `before`."
@@ -25917,6 +25993,24 @@
               "null"
             ],
             "description": "The patient it is about; open `/patients/{id}` (the caller's own reach applies)."
+          },
+          "reply_to": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChatReplyPreview",
+                "description": "Compact preview of the replied-to message so clients can render context even when the\nparent is older than the current page. Optional in the schema, so apps built before it\nread on."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reply_to_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The message in this conversation that this one replies to. Optional in the schema, so\napps built before it read on."
           }
         }
       },
@@ -25954,6 +26048,38 @@
           }
         }
       },
+      "ChatReplyPreview": {
+        "type": "object",
+        "description": "A compact preview of the message a reply points to.",
+        "required": [
+          "id",
+          "deleted"
+        ],
+        "properties": {
+          "author_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who wrote it."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "Whether the replied-to message was deleted."
+          },
+          "id": {
+            "type": "string",
+            "description": "The replied-to message."
+          },
+          "snippet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Single-line clipped snippet (at most 140 characters); absent when deleted or file-only."
+          }
+        }
+      },
       "ChatUploadForm": {
         "type": "object",
         "description": "The form a chat file upload sends (`multipart/form-data`).",
@@ -25977,6 +26103,13 @@
             "type": "string",
             "format": "binary",
             "description": "The file: JPEG, PNG or PDF, up to 5 MB. Its type is read from its content."
+          },
+          "reply_to_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An optional message id in this conversation to reply to."
           }
         }
       },
@@ -29526,6 +29659,19 @@
           "visited_on": {
             "type": "string",
             "description": "The clinic day (`YYYY-MM-DD`)."
+          }
+        }
+      },
+      "EditChatMessageBody": {
+        "type": "object",
+        "description": "A message's edited body.",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Replacement text in the safe Markdown subset (plain text stays valid), 1 to 4000 characters."
           }
         }
       },
@@ -36081,7 +36227,7 @@
         "properties": {
           "body": {
             "type": "string",
-            "description": "Plain text, 1 to 4000 characters."
+            "description": "Text in the safe Markdown subset (plain text stays valid), 1 to 4000 characters."
           },
           "client_id": {
             "type": "string",
@@ -36097,6 +36243,13 @@
               "null"
             ],
             "description": "A patient it is about; needs `patients.read` reaching them."
+          },
+          "reply_to_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another message in this conversation that this one replies to."
           }
         }
       },

@@ -4706,17 +4706,28 @@ export const chatAttachment = z.object({
 }) satisfies z.ZodType<C.ChatAttachment>;
 export type ChatAttachment = z.output<typeof chatAttachment>;
 
+export const chatReplyPreview = z.object({
+  id: z.string(),
+  author_name: optionalText,
+  snippet: optionalText,
+  deleted: z.boolean(),
+}) satisfies z.ZodType<C.ChatReplyPreview>;
+export type ChatReplyPreview = z.output<typeof chatReplyPreview>;
+
 export const chatMessage = z.object({
   id: z.string(),
   conversation_id: z.string(),
   author_membership_id: z.string(),
   client_id: z.string(),
   created_at: timestamp,
+  edited_at: optionalTimestamp,
   deleted: z.boolean(),
   author_name: optionalText,
   body: optionalText,
   patient_id: optionalText,
   is_notice: z.boolean().exactOptional(),
+  reply_to_id: optionalText,
+  reply_to: chatReplyPreview.nullable().exactOptional(),
   attachment: chatAttachment.nullable().exactOptional(),
 }) satisfies z.ZodType<C.ChatMessage>;
 export type ChatMessage = z.output<typeof chatMessage>;

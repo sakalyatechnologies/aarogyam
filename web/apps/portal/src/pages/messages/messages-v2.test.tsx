@@ -463,6 +463,39 @@ describe("Staff chat: the Everyone channel, notices and files", () => {
     await screen.findByRole("list", { name: "Files in this chat" });
     expect(problems(await axe.run(document.body, AXE))).toEqual([]);
   });
+
+  it("renders Markdown, replies to a message with a quote, and edits own message inline", async () => {
+    const user = userEvent.setup();
+    const backend = withChannel();
+    await asAsha(backend).postChatMessage(CHANNEL_ID, { body: "Check **Chair 2** suction", client_id: "m-md-1" });
+    renderPortal("/messages", { as: PEOPLE.asha, backend });
+    await user.click(await screen.findByRole("button", { name: "Staff chat" }));
+    await openEveryone(user);
+
+    const log = await screen.findByRole("log", { name: "Messages in Everyone" });
+    const bold = await within(log).findByText("Chair 2");
+    expect(bold.tagName).toBe("STRONG");
+
+    // Reply to the message -> shows replying-to bar and posts with quoted preview.
+    await user.click(within(log).getByRole("button", { name: /Reply to/ }));
+    expect(screen.getByText(/Replying to/)).toBeTruthy();
+    await user.type(screen.getByLabelText("Message Everyone"), "Done, *sterilised* too{enter}");
+    await within(log).findByText("sterilised");
+    expect(within(log).getByLabelText(/In reply to/)).toBeTruthy();
+
+    // Edit the reply inline -> updates text and shows "edited" badge.
+    const editButtons = within(log).getAllByRole("button", { name: "Edit message" });
+    const lastEdit = editButtons.at(-1);
+    if (lastEdit === undefined) throw new Error("expected edit button");
+    await user.click(lastEdit);
+    const editBox = within(log).getByLabelText("Edited message text");
+    await user.clear(editBox);
+    await user.type(editBox, "Done, **sterilised** and tested");
+    await user.click(within(log).getByRole("button", { name: "Save" }));
+    await within(log).findByText(/and tested/);
+    expect(log.textContent).toContain("· edited");
+    expect(problems(await axe.run(document.body, AXE))).toEqual([]);
+  });
 });
 
 describe("Messages to patients: this month's numbers", () => {

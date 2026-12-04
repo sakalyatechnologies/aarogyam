@@ -1126,7 +1126,11 @@ export interface paths {
         delete: operations["deleteChatMessage"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edits the body of one of the caller's own messages. Only the author may edit, and deleted
+         *     messages or archived conversations cannot be edited.
+         */
+        patch: operations["editChatMessage"];
         trace?: never;
     };
     "/api/v1/conversations/{id}/mute": {
@@ -8405,7 +8409,7 @@ export interface components {
             author_membership_id: string;
             /** @description Their display name. */
             author_name?: string | null;
-            /** @description Plain text; absent once deleted. */
+            /** @description Safe Markdown subset (plain text is valid); absent once deleted. */
             body?: string | null;
             /** @description The author's idempotency key. */
             client_id: string;
@@ -8415,6 +8419,11 @@ export interface components {
             created_at: string;
             /** @description Whether the author deleted it. */
             deleted: boolean;
+            /**
+             * @description When the author last edited it (RFC 3339). Optional in the schema, so apps built before
+             *     it read on.
+             */
+            edited_at?: string | null;
             /** @description The message; a cursor for `after` and `before`. */
             id: string;
             /**
@@ -8424,6 +8433,12 @@ export interface components {
             is_notice?: boolean;
             /** @description The patient it is about; open `/patients/{id}` (the caller's own reach applies). */
             patient_id?: string | null;
+            reply_to?: components["schemas"]["ChatReplyPreview"] | null;
+            /**
+             * @description The message in this conversation that this one replies to. Optional in the schema, so
+             *     apps built before it read on.
+             */
+            reply_to_id?: string | null;
         };
         /** @description A page of messages, oldest first. */
         ChatMessageList: {
@@ -8437,6 +8452,17 @@ export interface components {
             /** @description Their display name. */
             name: string;
         };
+        /** @description A compact preview of the message a reply points to. */
+        ChatReplyPreview: {
+            /** @description Who wrote it. */
+            author_name?: string | null;
+            /** @description Whether the replied-to message was deleted. */
+            deleted: boolean;
+            /** @description The replied-to message. */
+            id: string;
+            /** @description Single-line clipped snippet (at most 140 characters); absent when deleted or file-only. */
+            snippet?: string | null;
+        };
         /** @description The form a chat file upload sends (`multipart/form-data`). */
         ChatUploadForm: {
             /** @description An optional caption, 1 to 4000 characters. */
@@ -8448,6 +8474,8 @@ export interface components {
              * @description The file: JPEG, PNG or PDF, up to 5 MB. Its type is read from its content.
              */
             file: string;
+            /** @description An optional message id in this conversation to reply to. */
+            reply_to_id?: string | null;
         };
         /** @description A choice on the check-in form. */
         CheckInChoice: {
@@ -9996,6 +10024,11 @@ export interface components {
             title: string;
             /** @description The clinic day (`YYYY-MM-DD`). */
             visited_on: string;
+        };
+        /** @description A message's edited body. */
+        EditChatMessageBody: {
+            /** @description Replacement text in the safe Markdown subset (plain text stays valid), 1 to 4000 characters. */
+            body: string;
         };
         /** @description A change to a group; give either field or both. */
         EditGroup: {
@@ -12718,7 +12751,7 @@ export interface components {
         };
         /** @description A message to post. */
         NewChatMessageBody: {
-            /** @description Plain text, 1 to 4000 characters. */
+            /** @description Text in the safe Markdown subset (plain text stays valid), 1 to 4000 characters. */
             body: string;
             /** @description Chosen by the client (any UUID); posting again with it returns the first message. */
             client_id: string;
@@ -12729,6 +12762,8 @@ export interface components {
             is_notice?: boolean;
             /** @description A patient it is about; needs `patients.read` reaching them. */
             patient_id?: string | null;
+            /** @description Another message in this conversation that this one replies to. */
+            reply_to_id?: string | null;
         };
         /** @description A clinic to create. */
         NewClinic: {
@@ -22712,7 +22747,7 @@ export interface operations {
                     "application/json": components["schemas"]["ChatMessage"];
                 };
             };
-            /** @description Empty, too long or not plain text */
+            /** @description Empty, too long or outside the allowed Markdown subset */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -22733,7 +22768,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No such conversation the caller is in, or the patient is out of reach */
+            /** @description No such conversation the caller is in, reply target not in conversation, or patient out of reach */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -22786,6 +22821,70 @@ export interface operations {
             };
             /** @description No such message the caller can see */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    editChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The conversation */
+                id: string;
+                /** @description The message */
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditChatMessageBody"];
+            };
+        };
+        responses: {
+            /** @description Edited */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatMessage"];
+                };
+            };
+            /** @description Empty, too long or outside the allowed Markdown subset */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The role lacks chat.use, or the message is someone else's */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such message the caller can see */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The message was deleted or the conversation is archived */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

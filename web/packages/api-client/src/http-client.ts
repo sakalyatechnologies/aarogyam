@@ -853,6 +853,21 @@ export function createHttpClient(baseUrl: string, getToken: TokenSource, options
       }),
     postChatMessage: (id, input, opts) =>
       call({ method: "POST", path: `/api/v1/conversations/${encodeURIComponent(id)}/messages`, schema: chatMessage, body: input, signal: opts?.signal }),
+    editChatMessage: (id, messageId, input, opts) =>
+      call({
+        method: "PATCH",
+        path: `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`,
+        schema: chatMessage,
+        body: input,
+        signal: opts?.signal,
+      }),
+    deleteChatMessage: (id, messageId, opts) =>
+      call({
+        method: "DELETE",
+        path: `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`,
+        schema: voidResponse,
+        signal: opts?.signal,
+      }),
     markConversationRead: (id, messageId, opts) =>
       call({
         method: "POST",

@@ -6640,6 +6640,10 @@ export function createFakeBackend(fixtures: Fixtures): FakeBackend {
         respond(S.chatMessageList, opts?.signal, async () => withWho("chat.use", (who) => M.chatMessages(state, who, id, query ?? {}))),
       postChatMessage: (id, input, opts) =>
         respond(S.chatMessage, opts?.signal, async () => withWho(input.is_notice === true ? "chat.notice" : "chat.use", (who) => M.postChatMessage(state, who, id, input, clock()))),
+      editChatMessage: (id, messageId, input, opts) =>
+        respond(S.chatMessage, opts?.signal, async () => withWho("chat.use", (who) => M.editChatMessage(state, who, id, messageId, input, clock()))),
+      deleteChatMessage: (id, messageId, opts) =>
+        respond(S.voidResponse, opts?.signal, async () => withWho("chat.use", (who) => M.deleteChatMessage(state, who, id, messageId))),
       markConversationRead: (id, messageId, opts) =>
         respond(S.voidResponse, opts?.signal, async () => withWho("chat.use", (who) => M.markRead(state, who, id, messageId))),
       muteConversation: (id, muted, opts) =>

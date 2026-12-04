@@ -388,10 +388,20 @@ pub struct MessageRow {
     pub client_id: Option<Uuid>,
     /// When it was deleted.
     pub deleted_at: Option<OffsetDateTime>,
+    /// When it was last edited by its author.
+    pub edited_at: Option<OffsetDateTime>,
     /// When it was posted.
     pub created_at: Option<OffsetDateTime>,
     /// Whether it is a notice, which the conversation pins while it is the newest.
     pub is_notice: Option<bool>,
+    /// The message this one replies to.
+    pub reply_to_id: Option<Uuid>,
+    /// The replied-to message's author display name.
+    pub reply_author_name: Option<String>,
+    /// The replied-to message's text (absent if deleted).
+    pub reply_body: Option<String>,
+    /// Whether the replied-to message was deleted.
+    pub reply_deleted: Option<bool>,
     /// The file it carries.
     pub attachment_id: Option<Uuid>,
     /// The file's media type.
@@ -438,13 +448,13 @@ pub async fn page(
              select c.org_id, c.id from aarogyam.conversations c where c.id = $1
            ), page as (
              (select m.id, m.author_membership_id, m.body, m.patient_id, m.client_id,
-                     m.deleted_at, m.created_at, m.is_notice
+                     m.deleted_at, m.edited_at, m.created_at, m.is_notice, m.reply_to_id
               from aarogyam.chat_messages m join conv on m.org_id = conv.org_id and m.conversation_id = conv.id
               where $2::uuid is not null and m.id > $2
               order by m.id limit $4)
              union all
              (select m.id, m.author_membership_id, m.body, m.patient_id, m.client_id,
-                     m.deleted_at, m.created_at, m.is_notice
+                     m.deleted_at, m.edited_at, m.created_at, m.is_notice, m.reply_to_id
               from aarogyam.chat_messages m join conv on m.org_id = conv.org_id and m.conversation_id = conv.id
               where $2::uuid is null and ($3::uuid is null or m.id < $3)
               order by m.id desc limit $4)
@@ -464,13 +474,21 @@ pub async fn page(
                   p.author_membership_id as "author_membership_id?",
                   coalesce(am.display_name, u.display_name) as "author_name?", p.body as "body?", p.patient_id as "patient_id?",
                   p.client_id as "client_id?", p.deleted_at as "deleted_at?",
-                  p.created_at as "created_at?", p.is_notice as "is_notice?",
+                  p.edited_at as "edited_at?", p.created_at as "created_at?", p.is_notice as "is_notice?",
+                  p.reply_to_id as "reply_to_id?",
+                  coalesce(rm.display_name, ru.display_name) as "reply_author_name?",
+                  r.body as "reply_body?",
+                  (r.id is not null and r.deleted_at is not null) as "reply_deleted?",
                   a.id as "attachment_id?", a.mime_type as "attachment_mime_type?",
                   a.size_bytes as "attachment_size_bytes?", a.file_name as "attachment_file_name?"
            from conv
            left join page p on true
            left join aarogyam.memberships am on am.org_id = conv.org_id and am.id = p.author_membership_id
            left join aarogyam.users u on u.id = am.user_id
+           left join aarogyam.chat_messages r
+             on r.org_id = conv.org_id and r.conversation_id = conv.id and r.id = p.reply_to_id
+           left join aarogyam.memberships rm on rm.org_id = conv.org_id and rm.id = r.author_membership_id
+           left join aarogyam.users ru on ru.id = rm.user_id
            left join aarogyam.chat_attachments a
              on a.org_id = conv.org_id and a.message_id = p.id and a.deleted_at is null
            order by p.id"#,
@@ -506,6 +524,8 @@ pub struct NewMessage<'a> {
     pub has_attachment: bool,
     /// A patient it is about, which must be within `reach`.
     pub patient_id: Option<Uuid>,
+    /// Another message in the same conversation this one replies to.
+    pub reply_to_id: Option<Uuid>,
     /// The author's idempotency key.
     pub client_id: Uuid,
     /// The member to narrow the patient to (`own` scope), or `None` for every patient.
@@ -513,8 +533,9 @@ pub struct NewMessage<'a> {
 }
 
 /// Posts a message to a conversation the caller is in and that isn't archived, naming a
-/// patient only within reach. When-posted on success; `None` when nothing was written (not in
-/// it, archived, patient out of reach, or this client id was used already).
+/// patient only within reach and replying only to a message in the same conversation. When-posted
+/// on success; `None` when nothing was written (not in it, archived, patient out of reach, reply
+/// target missing, or this client id was used already).
 ///
 /// # Errors
 /// [`DbError`] on a database failure.
@@ -524,14 +545,18 @@ pub async fn post(
 ) -> Result<Option<OffsetDateTime>, DbError> {
     let at = sqlx::query_scalar!(
         r#"insert into aarogyam.chat_messages
-             (id, conversation_id, author_membership_id, body, patient_id, client_id, is_notice,
-              has_attachment)
-           select $1, c.id, $3, $4, $5, $6, $8, $9 from aarogyam.conversations c
+             (id, conversation_id, author_membership_id, body, patient_id, reply_to_id, client_id,
+              is_notice, has_attachment)
+           select $1, c.id, $3, $4, $5, $10, $6, $8, $9 from aarogyam.conversations c
            where c.id = $2 and c.archived_at is null
              and ($5::uuid is null
                   or exists (select 1 from aarogyam.patients p
                              where p.id = $5 and p.deleted_at is null
                                and app.patient_in_reach(p.id, $7)))
+             and ($10::uuid is null
+                  or exists (select 1 from aarogyam.chat_messages r
+                             where r.org_id = c.org_id and r.conversation_id = c.id
+                               and r.id = $10))
            on conflict (org_id, author_membership_id, client_id) do nothing
            returning created_at"#,
         message.id,
@@ -542,7 +567,8 @@ pub async fn post(
         message.client_id,
         message.reach,
         message.is_notice,
-        message.has_attachment
+        message.has_attachment,
+        message.reply_to_id
     )
     .fetch_optional(conn)
     .await?;
@@ -560,8 +586,12 @@ pub struct Posted {
     pub body: Option<String>,
     /// The patient it names.
     pub patient_id: Option<Uuid>,
+    /// The message it replies to.
+    pub reply_to_id: Option<Uuid>,
     /// Whether it is a notice.
     pub is_notice: bool,
+    /// When it was last edited.
+    pub edited_at: Option<OffsetDateTime>,
     /// The SHA-256 (hex) of the file it carries, if any.
     pub attachment_sha256: Option<String>,
     /// The file it carries.
@@ -587,7 +617,8 @@ pub async fn by_client_id(
 ) -> Result<Option<Posted>, DbError> {
     let row = sqlx::query_as!(
         Posted,
-        r#"select m.id, m.conversation_id, m.body, m.patient_id, m.is_notice,
+        r#"select m.id, m.conversation_id, m.body, m.patient_id, m.reply_to_id, m.is_notice,
+                  m.edited_at,
                   a.sha256 as "attachment_sha256?", a.id as "attachment_id?",
                   a.mime_type as "attachment_mime_type?", a.size_bytes as "attachment_size_bytes?",
                   a.file_name as "attachment_file_name?", m.created_at
@@ -695,6 +726,79 @@ pub async fn author_of(
     .fetch_optional(conn)
     .await?;
     Ok(row.map(|row| (row.author_membership_id, row.deleted)))
+}
+
+/// One message with its author, attachment and reply preview; `None` when not visible.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn message(
+    conn: &mut PgConnection,
+    conversation_id: Uuid,
+    id: Uuid,
+) -> Result<Option<MessageRow>, DbError> {
+    let row = sqlx::query_as!(
+        MessageRow,
+        r#"select m.conversation_id as "conversation_id!", m.id as "id?",
+                  m.author_membership_id as "author_membership_id?",
+                  coalesce(am.display_name, u.display_name) as "author_name?", m.body as "body?",
+                  m.patient_id as "patient_id?", m.client_id as "client_id?",
+                  m.deleted_at as "deleted_at?", m.edited_at as "edited_at?",
+                  m.created_at as "created_at?", m.is_notice as "is_notice?",
+                  m.reply_to_id as "reply_to_id?",
+                  coalesce(rm.display_name, ru.display_name) as "reply_author_name?",
+                  r.body as "reply_body?",
+                  (r.id is not null and r.deleted_at is not null) as "reply_deleted?",
+                  a.id as "attachment_id?", a.mime_type as "attachment_mime_type?",
+                  a.size_bytes as "attachment_size_bytes?", a.file_name as "attachment_file_name?"
+           from aarogyam.chat_messages m
+           join aarogyam.memberships am on am.org_id = m.org_id and am.id = m.author_membership_id
+           join aarogyam.users u on u.id = am.user_id
+           left join aarogyam.chat_messages r
+             on r.org_id = m.org_id and r.conversation_id = m.conversation_id and r.id = m.reply_to_id
+           left join aarogyam.memberships rm on rm.org_id = m.org_id and rm.id = r.author_membership_id
+           left join aarogyam.users ru on ru.id = rm.user_id
+           left join aarogyam.chat_attachments a
+             on a.org_id = m.org_id and a.message_id = m.id and a.deleted_at is null
+           where m.conversation_id = $1 and m.id = $2"#,
+        conversation_id,
+        id
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row)
+}
+
+/// Edits the body of one of the caller's own non-deleted messages in an unarchived conversation.
+/// Sets `edited_at` only when the text actually changes. Returns `true` if the row matched.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn edit_body(
+    conn: &mut PgConnection,
+    conversation_id: Uuid,
+    id: Uuid,
+    me: Uuid,
+    body: &str,
+) -> Result<bool, DbError> {
+    let updated = sqlx::query_scalar!(
+        r#"update aarogyam.chat_messages m
+           set body = $4,
+               edited_at = case when m.body is distinct from $4 then now() else m.edited_at end
+           from aarogyam.conversations c
+           where m.org_id = c.org_id and m.conversation_id = c.id
+             and m.conversation_id = $1 and m.id = $2
+             and m.author_membership_id = $3 and m.deleted_at is null
+             and c.archived_at is null
+           returning m.id"#,
+        conversation_id,
+        id,
+        me,
+        body
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(updated.is_some())
 }
 
 /// The numbers the apps poll every minute.
@@ -809,12 +913,20 @@ pub async fn pinned_notice(
                   m.author_membership_id as "author_membership_id?",
                   coalesce(am.display_name, u.display_name) as "author_name?", m.body as "body?", m.patient_id as "patient_id?",
                   m.client_id as "client_id?", m.deleted_at as "deleted_at?",
-                  m.created_at as "created_at?", m.is_notice as "is_notice?",
+                  m.edited_at as "edited_at?", m.created_at as "created_at?", m.is_notice as "is_notice?",
+                  m.reply_to_id as "reply_to_id?",
+                  coalesce(rm.display_name, ru.display_name) as "reply_author_name?",
+                  r.body as "reply_body?",
+                  (r.id is not null and r.deleted_at is not null) as "reply_deleted?",
                   a.id as "attachment_id?", a.mime_type as "attachment_mime_type?",
                   a.size_bytes as "attachment_size_bytes?", a.file_name as "attachment_file_name?"
            from aarogyam.chat_messages m
            join aarogyam.memberships am on am.org_id = m.org_id and am.id = m.author_membership_id
            join aarogyam.users u on u.id = am.user_id
+           left join aarogyam.chat_messages r
+             on r.org_id = m.org_id and r.conversation_id = m.conversation_id and r.id = m.reply_to_id
+           left join aarogyam.memberships rm on rm.org_id = m.org_id and rm.id = r.author_membership_id
+           left join aarogyam.users ru on ru.id = rm.user_id
            left join aarogyam.chat_attachments a
              on a.org_id = m.org_id and a.message_id = m.id and a.deleted_at is null
            where m.conversation_id = $1 and m.is_notice and m.deleted_at is null

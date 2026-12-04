@@ -102,8 +102,12 @@ pub fn page_size(asked: Option<u32>) -> i64 {
     asked.map_or(DEFAULT_PAGE, |n| i64::from(n).clamp(1, MAX_PAGE))
 }
 
-/// Checks a message: 1 to 4000 characters, not only spaces, plain text (no control characters
-/// other than new lines and tabs). Kept as written.
+/// Longest reply preview snippet, in characters (before trailing ellipsis).
+pub const MAX_REPLY_SNIPPET_CHARS: usize = 140;
+
+/// Checks a message: 1 to 4000 characters, not only spaces, no control characters other than new
+/// lines and tabs, and within the safe Markdown subset (headings `#`–`###`, bold, italic, lists;
+/// plain text stays valid, while raw HTML, links, images and backticks are refused). Kept as written.
 ///
 /// # Errors
 /// What is wrong, without echoing the text.
@@ -120,7 +124,23 @@ pub fn message_body(text: &str) -> Result<&str, &'static str> {
     {
         return Err("must be plain text");
     }
+    crate::richtext::validate(text)
+        .map_err(|_| "formatting allows headings, bold, italic and lists only")?;
     Ok(text)
+}
+
+/// Collapses whitespace into single spaces and clips a replied-to message's text to a compact
+/// single-line snippet for display.
+#[must_use]
+pub fn reply_snippet(text: &str) -> String {
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = collapsed.chars();
+    let head: String = chars.by_ref().take(MAX_REPLY_SNIPPET_CHARS).collect();
+    if chars.next().is_some() {
+        format!("{head}…")
+    } else {
+        head
+    }
 }
 
 /// Checks a group title: 1 to 80 characters once trimmed, on one line.
@@ -168,10 +188,33 @@ mod tests {
             message_body("Chair 2 free?\nThanks"),
             Ok("Chair 2 free?\nThanks")
         );
+        assert_eq!(
+            message_body("## Plan\n- **RCT** on 36\n- *review* next week\nBP < 120"),
+            Ok("## Plan\n- **RCT** on 36\n- *review* next week\nBP < 120")
+        );
         assert!(message_body("   \n").is_err());
         assert!(message_body(&"a".repeat(4000)).is_ok());
         assert!(message_body(&"अ".repeat(4001)).is_err());
         assert!(message_body("bell\u{7}").is_err());
+        for bad in [
+            "<script>alert(1)</script>",
+            "<b>bold</b>",
+            "[link](https://example.com)",
+            "![img](https://example.com/a.png)",
+            "`code`",
+            "#### too deep",
+        ] {
+            assert!(message_body(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn reply_snippets_collapse_whitespace_and_clip() {
+        assert_eq!(reply_snippet("  Hello \n  world  "), "Hello world");
+        let long = "x".repeat(200);
+        let clipped = reply_snippet(&long);
+        assert!(clipped.ends_with('…'));
+        assert_eq!(clipped.chars().count(), MAX_REPLY_SNIPPET_CHARS + 1);
     }
 
     #[test]

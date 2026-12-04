@@ -846,7 +846,7 @@ pub(crate) fn routes(local_dev: bool) -> Router<AppState> {
         )
         .route(
             "/conversations/{id}/messages/{message_id}",
-            delete(chat::delete_message),
+            patch(chat::edit_message).delete(chat::delete_message),
         )
         .route("/conversations/{id}/read", post(chat::mark_read))
         .route(

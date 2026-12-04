@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, BellOff, Bell, FileText, LogOut, Pencil, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, BellOff, Bell, CornerUpLeft, FileText, LogOut, Pencil, Pin, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { randomUuid, unwrap, type ChatMessage, type ConversationItem } from "@aarogyam/api-client";
-import { Pills, ChatThread, Composer, type ChatMessage as ThreadMessage } from "@sakalya/ui";
+import { Markdown, validateMarkdown } from "@aarogyam/app-kit";
+import { Avatar, Composer, Pills } from "@sakalya/ui";
 
 import { Empty, MkCard } from "../../../components/mk/index.js";
 import { useClinic } from "../../../clinic.js";
@@ -18,7 +19,17 @@ function titleOf(c: ConversationItem): string {
 
 const ATTACHABLE = ["image/jpeg", "image/png", "application/pdf"];
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const STICK_DISTANCE = 80;
 const kb = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${String(Math.max(1, Math.round(bytes / 1024)))} KB`);
+
+function previewSnippet(m: ChatMessage): string {
+  if (m.deleted) return "This message was deleted.";
+  if (m.body != null && m.body.trim() !== "") {
+    const line = m.body.trim().replace(/\s+/g, " ");
+    return line.length > 100 ? `${line.slice(0, 100)}…` : line;
+  }
+  return m.attachment == null ? "" : `File: ${m.attachment.file_name ?? "attachment"}`;
+}
 
 export function ChatTab() {
   const { api, access } = useClinic();
@@ -138,8 +149,10 @@ function Thread({
   const queryClient = useQueryClient();
   const canNotice = can("chat.notice");
   const fileInput = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stuck = useRef(true);
   const me: string = session.membership.id;
-  // The first page comes from the query; what arrives later (polls, our own sends) is kept beside it and merged.
+  // The first page comes from the query; what arrives later (polls, our own sends/edits/deletes) overrides by id.
   const [later, setLater] = useState<ChatMessage[]>([]);
   const [confirmLeave, setConfirmLeave] = useState(false);
   // The new name while renaming; null when not.
@@ -148,6 +161,10 @@ function Thread({
   const [sendError, setSendError] = useState<string | null>(null);
   // A chosen file waits here until Send, so what is typed goes with it as its caption.
   const [staged, setStaged] = useState<File | null>(null);
+  // Message being replied to; null when composing a fresh message.
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
+  // Inline edit state for one of the caller's own messages.
+  const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const id = conversation.id;
 
   const first = useQuery({
@@ -169,12 +186,21 @@ function Thread({
     for (const m of [...(first.data?.items ?? []), ...later]) byId.set(m.id, m);
     return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
   }, [first.data, later]);
+
+  useEffect(() => {
+    const element = scroller.current;
+    if (element !== null && stuck.current) {
+      element.scrollTop = element.scrollHeight;
+    }
+  }, [messages.length]);
+
   const merge = useCallback((incoming: readonly ChatMessage[]) => {
+    if (incoming.length === 0) return;
     if (incoming.some((m) => m.is_notice === true)) void refreshNotice();
     setLater((now) => {
-      const known = new Set(now.map((m) => m.id));
-      const fresh = incoming.filter((m) => !known.has(m.id));
-      return fresh.length === 0 ? now : [...now, ...fresh];
+      const byId = new Map(now.map((m) => [m.id, m]));
+      for (const m of incoming) byId.set(m.id, m);
+      return [...byId.values()];
     });
   }, [refreshNotice]);
 
@@ -211,10 +237,18 @@ function Thread({
   }, [api, id, latest, onRead]);
 
   const post = useMutation({
-    mutationFn: ({ body, notice }: { body: string; notice: boolean }) =>
-      unwrap(api.postChatMessage(id, { body, client_id: randomUuid(), ...(notice && canNotice ? { is_notice: true } : {}) })),
+    mutationFn: ({ body, notice, replyToId }: { body: string; notice: boolean; replyToId?: string }) =>
+      unwrap(
+        api.postChatMessage(id, {
+          body,
+          client_id: randomUuid(),
+          ...(notice && canNotice ? { is_notice: true } : {}),
+          ...(replyToId === undefined ? {} : { reply_to_id: replyToId }),
+        }),
+      ),
     onSuccess: (sent) => {
       setSendError(null);
+      setReplyingTo(null);
       merge([sent]);
     },
     onError: (thrown) => {
@@ -222,17 +256,45 @@ function Thread({
     },
   });
 
+  const editMsg = useMutation({
+    mutationFn: ({ messageId, body }: { messageId: string; body: string }) => unwrap(api.editChatMessage(id, messageId, { body })),
+    onSuccess: (updated) => {
+      setSendError(null);
+      setEditing(null);
+      merge([updated]);
+    },
+    onError: (thrown) => {
+      setSendError(why(thrown));
+    },
+  });
+
+  const deleteMsg = useMutation({
+    mutationFn: (message: ChatMessage) => unwrap(api.deleteChatMessage(id, message.id)).then(() => message),
+    onSuccess: (removed) => {
+      setSendError(null);
+      if (editing?.id === removed.id) setEditing(null);
+      if (replyingTo?.id === removed.id) setReplyingTo(null);
+      merge([{ ...removed, deleted: true, body: null, attachment: null }]);
+      if (removed.is_notice === true) void refreshNotice();
+    },
+    onError: (thrown) => {
+      setSendError(why(thrown));
+    },
+  });
+
   const attach = useMutation({
-    mutationFn: ({ file, caption }: { file: File; caption: string }) => {
+    mutationFn: ({ file, caption, replyToId }: { file: File; caption: string; replyToId?: string }) => {
       const form = new FormData();
       form.set("client_id", randomUuid());
       form.set("file", file);
       if (caption !== "") form.set("body", caption);
+      if (replyToId !== undefined) form.set("reply_to_id", replyToId);
       return unwrap(api.postChatAttachment(id, form));
     },
     onSuccess: (sent) => {
       setSendError(null);
       setStaged(null);
+      setReplyingTo(null);
       merge([sent]);
     },
     onError: (thrown) => {
@@ -262,18 +324,6 @@ function Thread({
   const files = messages.filter((m) => !m.deleted && m.attachment != null);
 
   const { timezone } = session.clinic;
-  const shown = useMemo<ThreadMessage[]>(
-    () =>
-      messages.map((m) => ({
-        id: m.id,
-        author: m.author_name ?? "Colleague",
-        text: m.deleted ? "This message was deleted." : messageText(m),
-        ...(m.is_notice === true ? { flagged: true } : {}),
-        time: timeLabel(m.created_at, timezone),
-        mine: m.author_membership_id === me,
-      })),
-    [messages, me, timezone],
-  );
   const title = titleOf(conversation);
   const group = conversation.kind === "group";
   const archived = conversation.archived_at != null;
@@ -289,6 +339,7 @@ function Thread({
   });
   const newName = renaming?.trim() ?? "";
   const notice = detail.data?.pinned_notice;
+  const editInvalid = editing === null ? undefined : validateMarkdown(editing.body);
 
   return (
     <MkCard
@@ -362,14 +413,156 @@ function Thread({
         </p>
       ) : null}
       {loaded ? (
-        <ChatThread
-          label={`Messages in ${title}`}
-          messages={shown}
-          pinned={notice == null ? undefined : { author: notice.author_name ?? "Colleague", text: notice.body ?? "", label: "Pinned notice" }}
-          emptyText="No messages yet. Say hello."
-          height={360}
-          labels={{ flagged: "Notice", you: "You" }}
-        />
+        <div className="flex min-w-0 flex-col gap-3">
+          {notice == null ? null : (
+            <div className="flex items-start gap-2 rounded-2xl bg-warning-soft p-3 text-sm text-warning-text">
+              <Pin aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+              <div className="min-w-0">
+                <b className="font-semibold">
+                  Pinned notice · {notice.author_name ?? "Colleague"}:
+                </b>{" "}
+                {notice.body == null ? null : <Markdown text={notice.body} className="ms-md-mine mt-0.5" />}
+              </div>
+            </div>
+          )}
+          <div
+            ref={scroller}
+            tabIndex={0}
+            role="log"
+            aria-label={`Messages in ${title}`}
+            aria-live="polite"
+            aria-relevant="additions"
+            onScroll={(event) => {
+              const element = event.currentTarget;
+              stuck.current = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_DISTANCE;
+            }}
+            style={{ height: 360 }}
+            className="overflow-y-auto rounded-2xl bg-background p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            {messages.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted">No messages yet. Say hello.</p>
+            ) : (
+              <ol className="flex flex-col gap-3">
+                {messages.map((m) => {
+                  const mine = m.author_membership_id === me;
+                  const author = m.author_name ?? "Colleague";
+                  const flagged = m.is_notice === true;
+                  const isEditingThis = editing?.id === m.id;
+                  return (
+                    <li key={m.id} className={`flex gap-2 ${mine ? "flex-row-reverse" : ""}`}>
+                      <span aria-hidden="true" className="shrink-0">
+                        <Avatar name={author} size="sm" />
+                      </span>
+                      <div
+                        className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${
+                          flagged
+                            ? "bg-warning-soft text-warning-text"
+                            : mine
+                              ? "bg-primary text-on-primary"
+                              : "border border-border bg-surface text-text"
+                        }`}
+                      >
+                        <p className={`text-[11px] ${flagged || mine ? "" : "text-muted"}`}>
+                          {mine ? "You" : author} · {timeLabel(m.created_at, timezone)}
+                          {m.edited_at == null ? "" : " · edited"}
+                          {flagged ? " · Notice" : ""}
+                        </p>
+                        {m.reply_to == null ? null : (
+                          <div className="ms-reply-quote" aria-label={`In reply to ${m.reply_to.author_name ?? "Colleague"}`}>
+                            <strong className="font-semibold">{m.reply_to.author_name ?? "Colleague"}</strong>:{" "}
+                            {m.reply_to.deleted ? "Original message deleted" : (m.reply_to.snippet ?? "Attachment")}
+                          </div>
+                        )}
+                        {isEditingThis ? (
+                          <form
+                            className="ms-edit-form"
+                            aria-label="Edit message"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const nextBody = editing.body.trim();
+                              if (nextBody !== "" && editInvalid === undefined) {
+                                editMsg.mutate({ messageId: m.id, body: editing.body });
+                              }
+                            }}
+                          >
+                            <textarea
+                              className="ms-edit-box"
+                              aria-label="Edited message text"
+                              maxLength={4000}
+                              value={editing.body}
+                              onChange={(e) => { setEditing({ id: m.id, body: e.target.value }); }}
+                            />
+                            {editInvalid === undefined ? null : <p role="alert" className="text-xs font-medium">{editInvalid}</p>}
+                            <div className="ms-msg-actions">
+                              <button
+                                type="submit"
+                                className="ms-msg-btn"
+                                disabled={editMsg.isPending || editing.body.trim() === "" || editInvalid !== undefined}
+                              >
+                                {editMsg.isPending ? "Saving…" : "Save"}
+                              </button>
+                              <button type="button" className="ms-msg-btn" onClick={() => { setEditing(null); }}>
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : m.deleted ? (
+                          <p className="italic opacity-80">This message was deleted.</p>
+                        ) : (
+                          <Markdown
+                            text={
+                              m.attachment == null
+                                ? (m.body ?? "This message was deleted.")
+                                : m.body == null
+                                  ? `Sent a file: ${m.attachment.file_name ?? "attachment"}`
+                                  : `Sent a file: ${m.attachment.file_name ?? "attachment"}. ${m.body}`
+                            }
+                            className={mine || flagged ? "ms-md-mine" : ""}
+                          />
+                        )}
+                        {!m.deleted && !isEditingThis ? (
+                          <div className="ms-msg-actions">
+                            {!archived ? (
+                              <button
+                                type="button"
+                                className="ms-msg-btn"
+                                aria-label={`Reply to ${mine ? "your message" : author}`}
+                                onClick={() => { setReplyingTo(m); }}
+                              >
+                                <CornerUpLeft aria-hidden="true" size={12} /> Reply
+                              </button>
+                            ) : null}
+                            {mine && !archived && m.body != null ? (
+                              <button
+                                type="button"
+                                className="ms-msg-btn"
+                                aria-label="Edit message"
+                                onClick={() => { setEditing({ id: m.id, body: m.body ?? "" }); }}
+                              >
+                                <Pencil aria-hidden="true" size={12} /> Edit
+                              </button>
+                            ) : null}
+                            {mine ? (
+                              <button
+                                type="button"
+                                className="ms-msg-btn"
+                                disabled={deleteMsg.isPending}
+                                aria-label="Delete message"
+                                onClick={() => { deleteMsg.mutate(m); }}
+                              >
+                                <Trash2 aria-hidden="true" size={12} /> Delete
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+        </div>
       ) : null}
       {files.length === 0 ? null : (
         <ul className="ms-files" aria-label="Files in this chat">
@@ -384,10 +577,25 @@ function Thread({
         </ul>
       )}
       {sendError !== null ? <p role="alert" className="ms-error">{sendError}</p> : null}
+      {replyingTo === null ? null : (
+        <div className="ms-reply-bar" role="status">
+          <span className="min-w-0 truncate">
+            Replying to <strong>{replyingTo.author_membership_id === me ? "yourself" : (replyingTo.author_name ?? "Colleague")}</strong>: {previewSnippet(replyingTo)}
+          </span>
+          <button type="button" className="ms-link" aria-label="Cancel reply" onClick={() => { setReplyingTo(null); }}>
+            <X aria-hidden="true" size={14} /> Cancel
+          </button>
+        </div>
+      )}
       {staged === null ? null : (
         <p className="ms-staged" role="status">
           <FileText aria-hidden="true" size={14} /> {staged.name} ({kb(staged.size)}). Type a caption and send, or{" "}
-          <button type="button" className="ms-link" disabled={attach.isPending} onClick={() => { attach.mutate({ file: staged, caption: "" }); }}>
+          <button
+            type="button"
+            className="ms-link"
+            disabled={attach.isPending}
+            onClick={() => { attach.mutate({ file: staged, caption: "", ...(replyingTo === null ? {} : { replyToId: replyingTo.id }) }); }}
+          >
             Send without caption
           </button>{" "}
           <button type="button" className="ms-link" disabled={attach.isPending} aria-label={`Remove ${staged.name}`} onClick={() => { setStaged(null); }}>
@@ -397,8 +605,17 @@ function Thread({
       )}
       <Composer
         onSend={(text, options) => {
-          if (staged === null) post.mutate({ body: text, notice: options.flagged });
-          else attach.mutate({ file: staged, caption: text });
+          const invalid = validateMarkdown(text);
+          if (invalid !== undefined) {
+            setSendError(invalid);
+            return;
+          }
+          const replyToId = replyingTo?.id;
+          if (staged === null) {
+            post.mutate({ body: text, notice: options.flagged, ...(replyToId === undefined ? {} : { replyToId }) });
+          } else {
+            attach.mutate({ file: staged, caption: text, ...(replyToId === undefined ? {} : { replyToId }) });
+          }
         }}
         {...(canNotice ? { flagOption: { label: "Post as notice", hint: "Pinned at the top for everyone in this chat" } } : {})}
         onAttach={() => { fileInput.current?.click(); }}
@@ -421,13 +638,6 @@ function Thread({
       />
     </MkCard>
   );
-}
-
-/** The thread line: the text, and for a file its name before any caption. */
-function messageText(m: ChatMessage): string {
-  if (m.attachment == null) return m.body ?? "This message was deleted.";
-  const sent = `Sent a file: ${m.attachment.file_name ?? "attachment"}`;
-  return m.body == null ? sent : `${sent}. ${m.body}`;
 }
 
 /** "14:05" today, otherwise "3 Oct", in the clinic's time zone. */

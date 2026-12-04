@@ -4,7 +4,7 @@
 
 use aarogyam_app::chat::{
     self as app, ChatFile, ChatUpload, ConversationDetail, ConversationSummary, GroupEdit,
-    MessageView, NewChatMessage, NewConversation,
+    MessageView, NewChatMessage, NewConversation, ReplyPreview,
 };
 use aarogyam_app::files::DownloadRefusal;
 use aarogyam_domain::chat::{Cursor, MAX_ATTACHMENT_BYTES};
@@ -518,6 +518,31 @@ pub(crate) async fn edit(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// A compact preview of the message a reply points to.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ChatReplyPreview {
+    /// The replied-to message.
+    #[schema(value_type = String)]
+    pub id: Uuid,
+    /// Who wrote it.
+    pub author_name: Option<String>,
+    /// Single-line clipped snippet (at most 140 characters); absent when deleted or file-only.
+    pub snippet: Option<String>,
+    /// Whether the replied-to message was deleted.
+    pub deleted: bool,
+}
+
+impl From<ReplyPreview> for ChatReplyPreview {
+    fn from(view: ReplyPreview) -> Self {
+        Self {
+            id: view.id.uuid(),
+            author_name: view.author_name,
+            snippet: view.snippet,
+            deleted: view.deleted,
+        }
+    }
+}
+
 /// A chat message.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ChatMessage {
@@ -532,7 +557,7 @@ pub struct ChatMessage {
     pub author_membership_id: Uuid,
     /// Their display name.
     pub author_name: Option<String>,
-    /// Plain text; absent once deleted.
+    /// Safe Markdown subset (plain text is valid); absent once deleted.
     pub body: Option<String>,
     /// The patient it is about; open `/patients/{id}` (the caller's own reach applies).
     #[schema(value_type = Option<String>)]
@@ -544,10 +569,23 @@ pub struct ChatMessage {
     pub deleted: bool,
     /// When it was posted (RFC 3339).
     pub created_at: String,
+    /// When the author last edited it (RFC 3339). Optional in the schema, so apps built before
+    /// it read on.
+    #[schema(required = false)]
+    pub edited_at: Option<String>,
     /// Whether it is a notice, pinned in its conversation while it is the newest. Optional in
     /// the schema, so apps built before it read on.
     #[schema(required = false)]
     pub is_notice: bool,
+    /// The message in this conversation that this one replies to. Optional in the schema, so
+    /// apps built before it read on.
+    #[schema(value_type = Option<String>, required = false)]
+    pub reply_to_id: Option<Uuid>,
+    /// Compact preview of the replied-to message so clients can render context even when the
+    /// parent is older than the current page. Optional in the schema, so apps built before it
+    /// read on.
+    #[schema(required = false)]
+    pub reply_to: Option<ChatReplyPreview>,
     /// The file it carries; fetch it with `GET /chat-attachments/{id}/download`. Optional in the
     /// schema, so apps built before it read on.
     #[schema(required = false)]
@@ -591,7 +629,10 @@ impl From<MessageView> for ChatMessage {
             client_id: view.client_id,
             deleted: view.deleted_at.is_some(),
             created_at: rfc3339(view.created_at),
+            edited_at: view.edited_at.map(rfc3339),
             is_notice: view.is_notice,
+            reply_to_id: view.reply_to_id.map(ChatMessageId::uuid),
+            reply_to: view.reply_to.map(ChatReplyPreview::from),
             attachment: view.attachment.map(ChatAttachment::from),
         }
     }
@@ -671,11 +712,15 @@ pub struct NewChatMessageBody {
     /// Chosen by the client (any UUID); posting again with it returns the first message.
     #[schema(value_type = String)]
     pub client_id: Uuid,
-    /// Plain text, 1 to 4000 characters.
+    /// Text in the safe Markdown subset (plain text stays valid), 1 to 4000 characters.
     pub body: String,
     /// A patient it is about; needs `patients.read` reaching them.
     #[schema(value_type = Option<String>)]
     pub patient_id: Option<Uuid>,
+    /// Another message in this conversation that this one replies to.
+    #[serde(default)]
+    #[schema(value_type = Option<String>, required = false)]
+    pub reply_to_id: Option<Uuid>,
     /// Pin it as the conversation's notice (needs `chat.notice`; names no patient). The newest
     /// notice that isn't deleted is shown as `pinned_notice`.
     #[serde(default)]
@@ -695,10 +740,10 @@ pub struct NewChatMessageBody {
     responses(
         (status = 201, body = ChatMessage, description = "Posted"),
         (status = 200, body = ChatMessage, description = "Posted earlier with this client_id"),
-        (status = 400, description = "Empty, too long or not plain text"),
+        (status = 400, description = "Empty, too long or outside the allowed Markdown subset"),
         (status = 401, description = "Not signed in"),
         (status = 403, description = "The role lacks chat.use, patients.read for a patient, or chat.notice for a notice"),
-        (status = 404, description = "No such conversation the caller is in, or the patient is out of reach"),
+        (status = 404, description = "No such conversation the caller is in, reply target not in conversation, or patient out of reach"),
         (status = 409, description = "Archived, or the client_id was used for another message")
     )
 )]
@@ -712,6 +757,7 @@ pub(crate) async fn post_message(
         client_id: body.client_id,
         body: body.body,
         patient_id: body.patient_id.map(PatientId::from_uuid),
+        reply_to_id: body.reply_to_id.map(ChatMessageId::from_uuid),
         is_notice: body.is_notice,
     };
     let id = ConversationId::from_uuid(id);
@@ -754,6 +800,8 @@ pub struct ChatUploadForm {
     file: Vec<u8>,
     /// An optional caption, 1 to 4000 characters.
     body: Option<String>,
+    /// An optional message id in this conversation to reply to.
+    reply_to_id: Option<String>,
 }
 
 fn too_large() -> ApiFailure {
@@ -775,6 +823,7 @@ fn form_error(error: &MultipartError) -> ApiFailure {
 async fn read_form(mut form: Multipart) -> Result<ChatUpload, ApiFailure> {
     let mut client_id = None;
     let mut body = None;
+    let mut reply_to_id = None;
     let mut file = None;
     let mut file_name = None;
     while let Some(field) = form.next_field().await.map_err(|e| form_error(&e))? {
@@ -796,12 +845,22 @@ async fn read_form(mut form: Multipart) -> Result<ChatUpload, ApiFailure> {
                 );
             }
             "body" => body = Some(field.text().await.map_err(|e| form_error(&e))?),
+            "reply_to_id" => {
+                let text = field.text().await.map_err(|e| form_error(&e))?;
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    let id = Uuid::try_parse(trimmed)
+                        .map_err(|_| bad_form("reply_to_id: must be a UUID"))?;
+                    reply_to_id = Some(ChatMessageId::from_uuid(id));
+                }
+            }
             _ => return Err(bad_form("unknown form field")),
         }
     }
     Ok(ChatUpload {
         client_id: client_id.ok_or_else(|| bad_form("client_id: is required"))?,
         body,
+        reply_to_id,
         bytes: file.ok_or_else(|| bad_form("file: is required"))?,
         file_name,
     })
@@ -1007,6 +1066,61 @@ pub(crate) async fn mark_read(
     let message = ChatMessageId::from_uuid(body.message_id);
     app::mark_read(state.db(), &request.actor, request.request_id, id, message).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A message's edited body.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EditChatMessageBody {
+    /// Replacement text in the safe Markdown subset (plain text stays valid), 1 to 4000 characters.
+    pub body: String,
+}
+
+/// Edits the body of one of the caller's own messages. Only the author may edit, and deleted
+/// messages or archived conversations cannot be edited.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/conversations/{id}/messages/{message_id}",
+    operation_id = "editChatMessage",
+    tag = "chat",
+    params(
+        ("id" = String, Path, description = "The conversation"),
+        ("message_id" = String, Path, description = "The message")
+    ),
+    request_body = EditChatMessageBody,
+    security(("bearer" = [])),
+    responses(
+        (status = 200, body = ChatMessage, description = "Edited"),
+        (status = 400, description = "Empty, too long or outside the allowed Markdown subset"),
+        (status = 401, description = "Not signed in"),
+        (status = 403, description = "The role lacks chat.use, or the message is someone else's"),
+        (status = 404, description = "No such message the caller can see"),
+        (status = 409, description = "The message was deleted or the conversation is archived")
+    )
+)]
+pub(crate) async fn edit_message(
+    State(state): State<AppState>,
+    Require { request, .. }: Require<ChatUse>,
+    ApiPath((id, message)): ApiPath<(Uuid, Uuid)>,
+    ApiJson(body): ApiJson<EditChatMessageBody>,
+) -> Result<Json<ChatMessage>, ApiFailure> {
+    let id = ConversationId::from_uuid(id);
+    let message = ChatMessageId::from_uuid(message);
+    let view = app::edit_message(
+        state.db(),
+        &request.actor,
+        request.request_id,
+        id,
+        message,
+        &body.body,
+    )
+    .await?;
+    tracing::info!(
+        event = Event::ChatMessageEdited.as_str(),
+        conversation_id = %id.uuid(),
+        message_id = %message.uuid(),
+        "chat message edited"
+    );
+    Ok(Json(view.into()))
 }
 
 /// Deletes one of the caller's own messages: its text goes, and members see "deleted".

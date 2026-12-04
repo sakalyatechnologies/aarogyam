@@ -611,13 +611,52 @@ export function chatMessages(
     query.after !== undefined
       ? all.filter((m) => m.id > (query.after ?? "")).slice(0, limit)
       : (query.before !== undefined ? all.filter((m) => m.id < (query.before ?? "")) : all).slice(-limit);
-  return { items: page.map(wireMessage) };
+  return { items: page.map((m) => wireMessage(state, m)) };
 }
 
-function wireMessage(m: FakeChatMessage): C.ChatMessage {
+function validMarkdown(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1] ?? " ";
+    if (ch === "<" && /[A-Za-z/!?]/.test(next)) return false;
+    if (ch === "!" && next === "[") return false;
+    if (ch === "]" && next === "(") return false;
+    if (ch === "`") return false;
+  }
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trimStart();
+    if (/^#{4,} /.test(trimmed)) return false;
+  }
+  return true;
+}
+
+function replySnippet(text: string): string {
+  const collapsed = text.trim().replace(/\s+/g, " ");
+  return collapsed.length > 140 ? `${collapsed.slice(0, 140)}…` : collapsed;
+}
+
+function wireMessage(state: MessagingStore, m: FakeChatMessage): C.ChatMessage {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the clinic stays on the server
   const { clinic_id, ...wire } = m;
-  return m.deleted ? { ...wire, body: null } : wire;
+  let replyTo: C.ChatReplyPreview | null = null;
+  if (m.reply_to_id != null) {
+    const parent = (state.chatMessages ?? []).find((p) => p.conversation_id === m.conversation_id && p.id === m.reply_to_id);
+    if (parent !== undefined) {
+      replyTo = {
+        id: parent.id,
+        author_name: parent.author_name ?? null,
+        snippet: parent.deleted || parent.body == null ? null : replySnippet(parent.body),
+        deleted: parent.deleted,
+      };
+    }
+  }
+  const base: C.ChatMessage = {
+    ...wire,
+    edited_at: m.edited_at ?? null,
+    reply_to_id: m.reply_to_id ?? null,
+    reply_to: replyTo,
+  };
+  return m.deleted ? { ...base, body: null } : base;
 }
 
 export function postChatMessage(state: MessagingStore, who: Who, id: string, input: C.NewChatMessage, now: Date): C.ChatMessage | Refusal {
@@ -626,13 +665,51 @@ export function postChatMessage(state: MessagingStore, who: Who, id: string, inp
   if (conversation.archived_at != null) return new Refusal(409, "conflict", "the conversation is archived");
   const body = input.body.trim();
   if (body === "" || body.length > 4000) return bad("body", "1 to 4000 characters");
+  if (!validMarkdown(input.body)) return bad("body", "formatting allows headings, bold, italic and lists only");
   if (input.client_id.trim() === "") return bad("client_id", "needed");
   if (input.is_notice === true && input.patient_id != null) return bad("patient_id", "a notice names no patient");
+  const replyToId = input.reply_to_id ?? null;
+  if (replyToId !== null) {
+    const parent = (state.chatMessages ?? []).find((m) => m.conversation_id === id && m.id === replyToId);
+    if (parent === undefined) return missing;
+  }
   const again = (state.chatMessages ?? []).find((m) => m.conversation_id === id && m.author_membership_id === who.membership_id && m.client_id === input.client_id);
-  if (again !== undefined) return wireMessage(again);
+  if (again !== undefined) return wireMessage(state, again);
   const posted = post(state, conversation, who.membership_id, body, now, input.client_id);
   if (input.is_notice === true) posted.is_notice = true;
-  return wireMessage(posted);
+  if (replyToId !== null) posted.reply_to_id = replyToId;
+  return wireMessage(state, posted);
+}
+
+export function editChatMessage(state: MessagingStore, who: Who, id: string, messageId: string, input: C.EditChatMessage, now: Date): C.ChatMessage | Refusal {
+  const conversation = mineOf(state, who, id);
+  if (conversation === undefined) return missing;
+  const body = input.body.trim();
+  if (body === "" || body.length > 4000) return bad("body", "1 to 4000 characters");
+  if (!validMarkdown(input.body)) return bad("body", "formatting allows headings, bold, italic and lists only");
+  const target = (state.chatMessages ?? []).find((m) => m.conversation_id === id && m.id === messageId);
+  if (target === undefined) return missing;
+  if (target.author_membership_id !== who.membership_id) return new Refusal(403, "forbidden", "only the author edits a message");
+  if (target.deleted) return new Refusal(409, "conflict", "the message was deleted");
+  if (conversation.archived_at != null) return new Refusal(409, "conflict", "the conversation is archived");
+  if (target.body !== input.body) {
+    target.body = input.body;
+    target.edited_at = now.toISOString();
+  }
+  return wireMessage(state, target);
+}
+
+export function deleteChatMessage(state: MessagingStore, who: Who, id: string, messageId: string): null | Refusal {
+  const conversation = mineOf(state, who, id);
+  if (conversation === undefined) return missing;
+  const target = (state.chatMessages ?? []).find((m) => m.conversation_id === id && m.id === messageId);
+  if (target === undefined) return missing;
+  if (target.author_membership_id !== who.membership_id) return new Refusal(403, "forbidden", "only the author deletes a message");
+  target.deleted = true;
+  target.body = null;
+  target.patient_id = null;
+  target.attachment = null;
+  return null;
 }
 
 const FILE_TYPES: readonly C.ChatAttachment["mime_type"][] = ["image/jpeg", "image/png", "application/pdf"];
@@ -650,12 +727,21 @@ export function postChatAttachment(state: MessagingStore, who: Who, id: string, 
   const mime = FILE_TYPES.find((type) => type === file.type);
   if (file.size === 0 || mime === undefined) return bad("file", "must be a JPEG, PNG or PDF");
   const caption = form.get("body");
+  if (typeof caption === "string" && caption.trim() !== "" && !validMarkdown(caption)) {
+    return bad("body", "formatting allows headings, bold, italic and lists only");
+  }
+  const replyRaw = form.get("reply_to_id");
+  const replyToId = typeof replyRaw === "string" && replyRaw.trim() !== "" ? replyRaw.trim() : null;
+  if (replyToId !== null && !(state.chatMessages ?? []).some((m) => m.conversation_id === id && m.id === replyToId)) {
+    return missing;
+  }
   const again = (state.chatMessages ?? []).find((m) => m.conversation_id === id && m.author_membership_id === who.membership_id && m.client_id === clientId);
-  if (again !== undefined) return wireMessage(again);
+  if (again !== undefined) return wireMessage(state, again);
   const posted = post(state, conversation, who.membership_id, typeof caption === "string" && caption.trim() !== "" ? caption.trim() : "", now, clientId);
   posted.body = typeof caption === "string" && caption.trim() !== "" ? caption.trim() : null;
+  if (replyToId !== null) posted.reply_to_id = replyToId;
   posted.attachment = { id: sortableId(state, "00000007"), mime_type: mime, size_bytes: file.size, file_name: file instanceof File ? file.name : null };
-  return wireMessage(posted);
+  return wireMessage(state, posted);
 }
 
 /** A five-minute link to a chat file of a conversation the caller is in. */
@@ -679,7 +765,7 @@ export function getConversation(state: MessagingStore, who: Who, id: string): C.
     archived_at: conversation.archived_at ?? null,
     created_at: conversation.created_at,
     members: conversation.members.map((m) => ({ membership_id: m.membership_id, role: m.role, joined_at: conversation.created_at, name: nameOf(state, m.membership_id) })),
-    pinned_notice: notice === undefined ? null : wireMessage(notice),
+    pinned_notice: notice === undefined ? null : wireMessage(state, notice),
   };
 }
 

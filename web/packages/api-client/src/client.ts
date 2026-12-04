@@ -27,7 +27,7 @@ import type {
   TimeOffId,
   TimeOffPage,
 } from "./schemas.js";
-import type { AudienceFilter, NewAudience, NewCampaign, NewChatMessage, NewConversation, ScheduleCampaign, SendMessages } from "./contract.js";
+import type { AudienceFilter, EditChatMessage, NewAudience, NewCampaign, NewChatMessage, NewConversation, ScheduleCampaign, SendMessages } from "./contract.js";
 import type { ApplyPromoCode, NewVisitOffers, RevokePromoCode } from "./contract.js";
 import type { OfferReport, OfferSettings, PatientOffers, VisitOffers } from "./schemas.js";
 import type { HandOff, NewMessagePrefs, NewPatientMessage, NewUiPrefs } from "./contract.js";
@@ -688,6 +688,10 @@ export interface ApiClient {
   listChatMessages(id: string, query?: { after?: string; before?: string; limit?: number }, options?: RequestOptions): Promise<ApiResult<ChatMessageList>>;
   /** Clinic host: posts a message; repeating a `client_id` returns the same message. Needs `chat.use`. */
   postChatMessage(id: string, input: NewChatMessage, options?: RequestOptions): Promise<ApiResult<ChatMessage>>;
+  /** Clinic host: edits the body of one of the caller's own messages. Needs `chat.use`. */
+  editChatMessage(id: string, messageId: string, input: EditChatMessage, options?: RequestOptions): Promise<ApiResult<ChatMessage>>;
+  /** Clinic host: deletes one of the caller's own messages. Needs `chat.use`. */
+  deleteChatMessage(id: string, messageId: string, options?: RequestOptions): Promise<ApiResult<void>>;
   /** Clinic host: marks a conversation read up to a message. Needs `chat.use`. */
   markConversationRead(id: string, messageId: string, options?: RequestOptions): Promise<ApiResult<void>>;
   /** Clinic host: mutes or unmutes a conversation for the caller (a muted one is not counted in the badge). Needs `chat.use`. */

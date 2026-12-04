@@ -394,6 +394,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
         crate::v1::chat::messages,
         crate::v1::chat::post_message,
         crate::v1::chat::mark_read,
+        crate::v1::chat::edit_message,
         crate::v1::chat::delete_message,
         crate::v1::chat::post_attachment,
         crate::v1::chat::attachment_link,

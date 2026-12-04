@@ -225,6 +225,8 @@ pub enum Event {
     ConversationStarted,
     /// A staff chat message was posted.
     ChatMessagePosted,
+    /// A staff chat message was edited by its author.
+    ChatMessageEdited,
     /// A Show patient discussion was saved or marked entered in error.
     PresentDiscussionSaved,
     /// A staff chat message was deleted by its author.
@@ -398,6 +400,7 @@ impl Event {
             Self::LegalHoldChanged => "legal_hold.changed",
             Self::ConversationStarted => "conversation.started",
             Self::ChatMessagePosted => "chat_message.posted",
+            Self::ChatMessageEdited => "chat_message.edited",
             Self::PresentDiscussionSaved => "present.discussion_saved",
             Self::ChatMessageDeleted => "chat_message.deleted",
             Self::ChatAttachmentPosted => "chat_attachment.posted",

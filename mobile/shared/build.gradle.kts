@@ -201,6 +201,7 @@ val apiModels =
         "CategorySpend",
         "ChairUtilization",
         "ChatMessage",
+        "ChatReplyPreview",
         "ChatAttachment",
         "ChatMessageList",
         "ChatPeer",

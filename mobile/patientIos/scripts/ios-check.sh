@@ -2,6 +2,8 @@
 # The patient app's iOS gate: generates the Xcode project, builds the app for the iOS
 # simulator (which builds the shared framework through Gradle) and runs its XCTests there.
 set -eu
+# Clear git hook env vars so SwiftPM checkouts do not fail inside pre-commit.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 cd "$(dirname "$0")/.."
 simulator="${AAROGYAM_IOS_SIMULATOR:-iPhone 18 Pro}"
 xcodegen generate --quiet

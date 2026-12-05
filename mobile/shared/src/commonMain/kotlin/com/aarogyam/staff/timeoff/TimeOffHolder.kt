@@ -145,7 +145,8 @@ private class TimeOffStateHolder(
     private val log: Logger = Logger("aarogyam.timeoff"),
 ) : TimeOffHolder {
     private val manage = "time_off.manage" in clinic.permissions
-    private val allowed = manage || "time_off.request" in clinic.permissions
+    private val canRequest = "time_off.request" in clinic.permissions
+    private val allowed = manage || canRequest
     private val me = clinic.session.membership.id
     private val mutable = MutableStateFlow(TimeOffState(loading = allowed, canManage = manage))
     override val state: StateFlow<TimeOffState> = mutable.asStateFlow()
@@ -187,7 +188,7 @@ private class TimeOffStateHolder(
     ) {
         val first = runCatching { LocalDate.parse(firstDay) }.getOrNull()
         val last = runCatching { LocalDate.parse(lastDay) }.getOrNull()
-        if (!allowed || sending || first == null || last == null || last < first) return
+        if (!canRequest || sending || first == null || last == null || last < first) return
         sending = true
         error = null
         publish()
@@ -223,12 +224,18 @@ private class TimeOffStateHolder(
     override fun approve(
         id: String,
         note: String?,
-    ) = act(id) { clinic.api.approveTimeOff(id, clean(note)) }
+    ) {
+        if (!manage) return
+        act(id) { clinic.api.approveTimeOff(id, clean(note)) }
+    }
 
     override fun decline(
         id: String,
         note: String?,
-    ) = act(id) { clinic.api.declineTimeOff(id, clean(note)) }
+    ) {
+        if (!manage) return
+        act(id) { clinic.api.declineTimeOff(id, clean(note)) }
+    }
 
     private fun clean(text: String?) = text?.trim()?.take(TIME_OFF_TEXT_MAX)?.ifEmpty { null }
 

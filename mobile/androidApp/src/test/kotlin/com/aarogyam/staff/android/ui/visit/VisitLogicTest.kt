@@ -39,6 +39,9 @@ class VisitLogicTest {
     @Test
     fun moneyAndFormats() {
         assertEquals(150000L, VisitMoney.paise("₹ 1,500"))
+        assertEquals(14950L, VisitMoney.paise("149.50"))
+        assertEquals(14950L, VisitMoney.paise("149.5"))
+        assertNull(VisitMoney.paise("149.555"))
         assertNull(VisitMoney.paise(""))
         assertNull(VisitMoney.feePaise("0"))
         assertEquals("1500", VisitMoney.feeText(150000))

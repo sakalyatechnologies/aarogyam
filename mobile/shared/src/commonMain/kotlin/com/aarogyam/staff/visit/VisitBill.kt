@@ -39,13 +39,30 @@ data class BillLine(
  */
 object VisitBill {
     private val NOT_BILLABLE = setOf("sound", "caries", "watch", "fractured")
+    private val STAGE_CODES =
+        setOf(
+            "rct_access_opening",
+            "rct_working_length",
+            "rct_bmp",
+            "rct_dressing",
+            "rct_obturation",
+            "post_obturation_restoration",
+            "post_and_core",
+            "crown_preparation",
+            "crown_impression",
+            "crown_trial",
+            "crown_cementation",
+        )
     private val FINDING_WORDS =
         mapOf(
             "filled" to listOf("filling", "restoration"),
+            "filling" to listOf("filling", "restoration"),
             "crown" to listOf("crown", "cap"),
             "root_canal" to listOf("root canal", "rct", "endodont"),
             "implant" to listOf("implant"),
             "bridge" to listOf("bridge"),
+            "extraction" to listOf("extraction"),
+            "veneer" to listOf("veneer"),
         )
     private val SITTING = Regex("sitting|visit", RegexOption.IGNORE_CASE)
 
@@ -63,24 +80,52 @@ object VisitBill {
             }
         val first = consultation?.let { line(it, "Consultation") } ?: BillLine("Consultation")
         val lines = mutableListOf(first.copy(kind = BillKind.Consultation))
+        val chartedKeys = mutableListOf<Triple<Int, String, String>>()
         for (t in treatments(entries, visitId)) {
             val item = priceFor(t, active)
             val name = item?.name ?: t.procedure ?: t.finding.replace('_', ' ')
             val suffix = if (t.finding == "root_canal" && t.sitting != null) " (sitting ${t.sitting})" else ""
             val description = capitalised(name) + suffix
-            lines +=
-                (
-                    item?.let {
-                        line(
-                            it,
-                            description,
-                            t.tooth,
-                        )
-                    } ?: BillLine(description, t.tooth)
-                ).copy(treatmentCode = t.code)
+            val isStage = t.code in STAGE_CODES
+            val base =
+                item?.let {
+                    line(it, description, t.tooth)
+                } ?: BillLine(description, t.tooth)
+            val built =
+                base.copy(
+                    kind = if (isStage) BillKind.Stage else BillKind.Treatment,
+                    treatmentCode = t.code,
+                    // Unstaged in-progress work has no automatic price (clinician enters what was done).
+                    pricePaise = if (t.inProgress && !isStage) null else base.pricePaise,
+                )
+            lines += built
+            chartedKeys += Triple(t.tooth, t.code.lowercase(), (t.procedure ?: name).trim().lowercase())
         }
         for (done in procedures.filter { it.status == "done" && it.errorReason == null && it.name.isNotBlank() }) {
-            val item = byName(done.name, active)
+            val doneCode =
+                done.code
+                    ?.code
+                    ?.trim()
+                    ?.lowercase()
+            val doneName = done.name.trim().lowercase()
+            val matchIndex =
+                done.tooth?.let { tooth ->
+                    chartedKeys.indexOfFirst { (t, code, label) ->
+                        t == tooth && ((doneCode != null && code == doneCode) || label == doneName)
+                    }
+                } ?: -1
+            if (matchIndex >= 0) {
+                // Already represented by a chart mark in this visit: attach procedureId and recorded price, no duplicate.
+                val lineIdx = matchIndex + 1
+                val existing = lines[lineIdx]
+                lines[lineIdx] =
+                    existing.copy(
+                        procedureId = existing.procedureId ?: done.id,
+                        pricePaise = done.pricePaise ?: existing.pricePaise,
+                    )
+                continue
+            }
+            val item = priceForProcedure(doneCode, done.name, active)
             val description = capitalised(done.name.trim())
             val made =
                 when {
@@ -102,7 +147,7 @@ object VisitBill {
                         BillLine(description, done.tooth)
                     }
                 }
-            lines += made.copy(procedureId = done.id)
+            lines += made.copy(procedureId = done.id, treatmentCode = doneCode)
         }
         return lines
     }
@@ -113,6 +158,7 @@ object VisitBill {
         val procedure: String?,
         val sitting: Int?,
         val code: String,
+        val inProgress: Boolean,
     )
 
     private fun treatments(
@@ -121,8 +167,21 @@ object VisitBill {
     ): List<Treatment> =
         entries
             .asSequence()
-            .filter { it.visitId == visitId && it.status == "current" && it.finding !in NOT_BILLABLE }
-            .map { Treatment(it.tooth, it.finding, it.procedure?.label, it.sitting, it.procedure?.id ?: it.finding) }
+            .filter {
+                it.visitId == visitId &&
+                    it.status == "current" &&
+                    it.elsewhere != true &&
+                    it.finding !in NOT_BILLABLE
+            }.map {
+                Treatment(
+                    tooth = it.tooth,
+                    finding = it.finding,
+                    procedure = it.procedure?.label,
+                    sitting = it.sitting,
+                    code = it.procedure?.id ?: it.finding,
+                    inProgress = it.inProgress == true,
+                )
+            }
             // A mark with no treatment picked is work found from before, not today's (the server's rule too).
             .filter { it.procedure != null }
             .distinctBy { Triple(it.tooth, it.finding, it.procedure.orEmpty()) }
@@ -133,12 +192,36 @@ object VisitBill {
         t: Treatment,
         active: List<PriceItem>,
     ): PriceItem? {
-        if (t.finding == "root_canal") {
-            val canals = active.filter { has(it, FINDING_WORDS.getValue("root_canal")) }
+        active.firstOrNull { it.treatmentCode == t.code }?.let { return it }
+        active.firstOrNull { it.code == t.code }?.let { return it }
+        val unmappedOrSame = active.filter { it.treatmentCode == null || it.treatmentCode == t.code }
+        if (t.finding == "root_canal" && t.code !in STAGE_CODES) {
+            val nonStage = unmappedOrSame.filter { (it.treatmentCode ?: it.code) !in STAGE_CODES }
+            val canals = nonStage.filter { has(it, FINDING_WORDS.getValue("root_canal")) }
             return canals.firstOrNull { SITTING.containsMatchIn(it.name) } ?: canals.firstOrNull()
         }
-        return t.procedure?.takeIf { it.isNotBlank() }?.let { byName(it, active) }
-            ?: active.firstOrNull { has(it, FINDING_WORDS[t.finding].orEmpty()) }
+        t.procedure
+            ?.takeIf { it.isNotBlank() }
+            ?.let { byName(it, unmappedOrSame) }
+            ?.let { return it }
+        val words = FINDING_WORDS[t.code] ?: FINDING_WORDS[t.finding].orEmpty()
+        if (words.isEmpty()) return null
+        return unmappedOrSame
+            .filter { (it.treatmentCode ?: it.code) !in STAGE_CODES }
+            .firstOrNull { has(it, words) }
+    }
+
+    private fun priceForProcedure(
+        code: String?,
+        name: String,
+        active: List<PriceItem>,
+    ): PriceItem? {
+        if (code != null) {
+            active.firstOrNull { it.treatmentCode == code }?.let { return it }
+            active.firstOrNull { it.code == code }?.let { return it }
+        }
+        val unmappedOrSame = active.filter { it.treatmentCode == null || it.treatmentCode == code }
+        return byName(name, unmappedOrSame)
     }
 
     private fun byName(

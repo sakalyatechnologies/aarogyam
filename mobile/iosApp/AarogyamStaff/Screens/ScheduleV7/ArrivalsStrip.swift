@@ -121,11 +121,11 @@ private struct ArrivalCard: View {
                     }
                 }
             }
-            HStack(spacing: 8) {
-                if canAccept {
+            if canAccept {
+                HStack(spacing: 8) {
                     SkPillButton(String(localized: "checkin.add"), wide: true) { holder.accept(id: row.id, practitionerId: nil) }.disabled(row.busy)
+                    SkPillButton(String(localized: "checkin.dismiss"), variant: .tonal, wide: true) { holder.dismiss(id: row.id) }.disabled(row.busy)
                 }
-                SkPillButton(String(localized: "checkin.dismiss"), variant: .tonal, wide: true) { holder.dismiss(id: row.id) }.disabled(row.busy)
             }
         }
         .padding(12)

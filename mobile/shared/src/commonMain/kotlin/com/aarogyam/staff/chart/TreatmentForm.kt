@@ -42,6 +42,7 @@ object ProcedureFindings {
             "post_core" to Finding.RootCanal,
             "implant" to Finding.Implant,
             "extraction" to Finding.Missing,
+            "bridge" to Finding.Bridge,
             "bridge_abutment" to Finding.Bridge,
             "bridge_pontic" to Finding.Bridge,
             // Stages (DentalChart.stages) mark the tooth like their procedure.

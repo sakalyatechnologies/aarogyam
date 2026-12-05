@@ -159,22 +159,25 @@ private fun ArrivalCard(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (canAccept) {
+            if (canAccept) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     SkPillButton(
                         stringResource(R.string.checkin_add),
                         { holder.accept(row.id) },
                         Modifier.weight(1f),
                         enabled = !row.busy,
                     )
+                    SkPillButton(
+                        stringResource(R.string.checkin_dismiss),
+                        { holder.dismiss(row.id) },
+                        Modifier.weight(1f),
+                        variant = SkPillVariant.Tonal,
+                        enabled = !row.busy,
+                    )
                 }
-                SkPillButton(
-                    stringResource(R.string.checkin_dismiss),
-                    { holder.dismiss(row.id) },
-                    Modifier.weight(1f),
-                    variant = SkPillVariant.Tonal,
-                    enabled = !row.busy,
-                )
             }
         }
     }

@@ -261,6 +261,9 @@ internal suspend fun recheck(
     if (!canCollect) return recheckByInvoice(api, job, invoiceId, log)
     return when (val fresh = api.collectSummary(invoiceId)) {
         is Outcome.Failure -> {
+            if (fresh.error.status == 409 && !fresh.error.message.contains("void", ignoreCase = true)) {
+                return Recheck.AlreadyPaid
+            }
             log.warn("deskpay.recheck_failed") { code("error", fresh.error.code.value) }
             when (val send = fresh.toSendResult()) {
                 is SendResult.Retry -> Recheck.Retry(send.code)

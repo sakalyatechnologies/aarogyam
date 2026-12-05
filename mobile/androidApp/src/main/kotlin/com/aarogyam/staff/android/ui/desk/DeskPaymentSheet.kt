@@ -179,8 +179,9 @@ private fun Fields(
     var invoiceId by remember { mutableStateOf<String?>(if (canSplit) ALL_BILLS else null) }
     val all = canSplit && invoiceId == ALL_BILLS
     val chosen = dues.firstOrNull { it.id == invoiceId } ?: dues.first()
-    var amount by remember(if (all) ALL_BILLS else chosen.id) {
-        mutableStateOf(DeskPay.rupeesText(if (all) allTotal else chosen.balancePaise))
+    val targetBalance = if (all) allTotal else chosen.balancePaise
+    var amount by remember(if (all) ALL_BILLS else chosen.id, targetBalance) {
+        mutableStateOf(DeskPay.rupeesText(targetBalance))
     }
     var method by remember { mutableStateOf<PayMethod?>(PayMethod.Cash) }
     var showProblems by remember { mutableStateOf(false) }

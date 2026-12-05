@@ -125,10 +125,23 @@ fun TeamScreen(
                     }
 
                     ListState.NotAllowed -> {
-                        SkEmptyState(
-                            stringResource(R.string.cn_c_team_not_allowed_title),
-                            stringResource(R.string.cn_c_team_not_allowed_message),
-                        )
+                        if (canChat) {
+                            Column(
+                                Modifier.fillMaxSize().padding(Spacing.ML.dp),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.M.dp),
+                            ) {
+                                ChatsRow(onChats)
+                                SkEmptyState(
+                                    stringResource(R.string.cn_c_team_not_allowed_title),
+                                    stringResource(R.string.cn_c_team_not_allowed_message),
+                                )
+                            }
+                        } else {
+                            SkEmptyState(
+                                stringResource(R.string.cn_c_team_not_allowed_title),
+                                stringResource(R.string.cn_c_team_not_allowed_message),
+                            )
+                        }
                     }
 
                     is ListState.Failed -> {

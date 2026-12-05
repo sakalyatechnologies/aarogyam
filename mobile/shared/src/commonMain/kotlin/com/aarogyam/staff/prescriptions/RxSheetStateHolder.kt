@@ -240,7 +240,7 @@ class RxSheetStateHolder(
             when (val result = clinic.api.lastPrescription(patientId)) {
                 is Outcome.Success -> {
                     val lines = result.value.items.mapNotNull { it.toLine(nextKey++) }
-                    mutableState.update { recompute(it.copy(lines = lines)) }
+                    mutableState.update { recompute(it.copy(lines = lines, draft = dirty(it))) }
                     allergyCheck.schedule()
                 }
 

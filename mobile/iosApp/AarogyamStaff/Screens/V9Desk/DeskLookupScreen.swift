@@ -24,7 +24,10 @@ struct DeskLookupScreen: View {
     @Environment(\.skTheme) private var theme
 
     private var canBook: Bool { clinic.permissions.contains("appointments.write") }
-    private var canCollect: Bool { clinic.permissions.contains("billing.write") && clinic.permissions.contains("billing.read") }
+    private var canCollect: Bool {
+        clinic.permissions.contains("payments.collect")
+            || (clinic.permissions.contains("billing.write") && clinic.permissions.contains("billing.read"))
+    }
 
     var body: some View {
         ScrollView {

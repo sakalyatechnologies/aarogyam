@@ -461,9 +461,21 @@ pub async fn list_price_for(
     name: &str,
 ) -> Result<Option<i64>, DbError> {
     if let Some(code) = code {
+        let by_treatment = sqlx::query_scalar!(
+            r#"select price_paise from aarogyam.price_items
+               where treatment_code = $1 and active and deleted_at is null
+               limit 1"#,
+            code
+        )
+        .fetch_optional(&mut *conn)
+        .await?;
+        if by_treatment.is_some() {
+            return Ok(by_treatment);
+        }
         let by_code = sqlx::query_scalar!(
             r#"select price_paise from aarogyam.price_items
-               where code = $1 and active and deleted_at is null"#,
+               where code = $1 and active and deleted_at is null
+               limit 1"#,
             code
         )
         .fetch_optional(&mut *conn)
@@ -552,7 +564,8 @@ pub async fn get_procedure_for_update(
     Ok(row)
 }
 
-/// Marks a planned procedure done, or any live one entered in error (with a reason).
+/// Marks a planned procedure done (optionally re-attaching it to the open encounter in which it
+/// was performed), or any live one entered in error (with a reason).
 ///
 /// # Errors
 /// [`DbError`] on a database failure.
@@ -562,11 +575,15 @@ pub async fn set_procedure_status(
     status: &str,
     performed_at: Option<OffsetDateTime>,
     reason: Option<&str>,
+    encounter_id: Option<Uuid>,
 ) -> Result<ProcedureRow, DbError> {
     let row = sqlx::query_as!(
         ProcedureRow,
         r#"update aarogyam.procedures
-           set status = $2, performed_at = coalesce($3, performed_at), error_reason = $4
+           set status = $2,
+               performed_at = coalesce($3, performed_at),
+               error_reason = $4,
+               encounter_id = coalesce($5, encounter_id)
            where id = $1
            returning id, encounter_id, patient_id, clinician_id, name, code_system, code, tooth,
                      surfaces, status, performed_at, price_paise, treatment_plan_item_id, note,
@@ -574,11 +591,46 @@ pub async fn set_procedure_status(
         id,
         status,
         performed_at,
-        reason
+        reason,
+        encounter_id
     )
     .fetch_one(conn)
     .await?;
     Ok(row)
+}
+
+/// If `current_encounter_id` is closed and the patient has an open encounter (preferring the
+/// acting clinician's own), returns that open encounter id so a completed planned procedure
+/// attaches to today's visit and appears on today's bill.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn open_encounter_for_completion(
+    conn: &mut PgConnection,
+    patient_id: Uuid,
+    current_encounter_id: Uuid,
+    clinician_id: Uuid,
+) -> Result<Option<Uuid>, DbError> {
+    let current_status = sqlx::query_scalar!(
+        r#"select status from aarogyam.encounters where id = $1"#,
+        current_encounter_id
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if current_status.as_deref() == Some("open") {
+        return Ok(None);
+    }
+    let open = sqlx::query_scalar!(
+        r#"select id from aarogyam.encounters
+           where patient_id = $1 and status = 'open'
+           order by (clinician_id = $2) desc, started_at desc
+           limit 1"#,
+        patient_id,
+        clinician_id
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(open)
 }
 
 /// A patient's procedures, newest first.

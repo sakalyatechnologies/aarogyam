@@ -110,15 +110,15 @@
       ]
     },
     "nullable": [
-      false,
-      false,
-      false,
       true,
-      false,
+      true,
+      true,
+      true,
+      true,
       true,
       true,
       null,
-      false
+      true
     ]
   },
   "hash": "96a2083d42d808feef5a6b3d30260dd379cfce0578d6d6eff682609b1c091e7e"

@@ -110,11 +110,22 @@ internal object CloseGuard {
 internal object VisitMoney {
     private const val MAX_DIGITS = 9
 
-    /** Rupees typed as `1,500` or `₹ 1500` in paise; null when empty. */
+    /** Rupees typed as `1,500`, `₹ 1500`, or `149.50` in paise; null when empty or malformed. */
     fun paise(rupees: String): Long? {
-        val digits = rupees.filter { it.isDigit() }
-        if (digits.isEmpty() || digits.length > MAX_DIGITS) return null
-        return digits.toLong() * PAISE
+        val cleaned = rupees.filter { it.isDigit() || it == '.' }
+        if (cleaned.isEmpty() || cleaned.count { it == '.' } > 1) return null
+        val dot = cleaned.indexOf('.')
+        val whole = if (dot == -1) cleaned else cleaned.substring(0, dot)
+        val frac = if (dot == -1) "" else cleaned.substring(dot + 1)
+        if ((whole.isEmpty() && frac.isEmpty()) || whole.length > MAX_DIGITS || frac.length > 2) return null
+        val wholePaise = (whole.ifEmpty { "0" }).toLong() * PAISE
+        val fracPaise =
+            when (frac.length) {
+                0 -> 0L
+                1 -> frac.toLong() * 10L
+                else -> frac.toLong()
+            }
+        return wholePaise + fracPaise
     }
 
     /** The fee as the field shows it: whole rupees, empty for none. */

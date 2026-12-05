@@ -190,10 +190,61 @@ class ChartStateHolder(
          * a visit (an exam's findings from before).
          */
         visitId: String? = null,
+        /** Explicit teeth to mark; defaults to the chart's current selection / "Select several" group. */
+        explicitTeeth: List<Int>? = null,
     ) {
-        val current = model ?: return
-        val teeth = current.group.takeIf { current.several && it.isNotEmpty() } ?: listOfNotNull(current.selected)
-        if (teeth.isEmpty() || !canRecord || current.saving) return
+        val pending =
+            beginRecord(finding, surfaces, procedure, material, note, supersedes, elsewhere, inProgress, explicitTeeth)
+                ?: return
+        scope.launch { finishRecord(pending, visitId) }
+    }
+
+    /**
+     * Suspending version of [record] so [ToothSheetStateHolder.saveAll] can await the chart write before
+     * closing the sheet or sending follow-up procedures, avoiding bill-suggestion races and dropped marks.
+     */
+    internal suspend fun recordAndWait(
+        finding: Finding,
+        surfaces: List<Surface>,
+        procedure: TermView? = null,
+        material: TermView? = null,
+        note: String? = null,
+        supersedes: String? = null,
+        elsewhere: Boolean = false,
+        inProgress: Boolean = false,
+        visitId: String? = null,
+        explicitTeeth: List<Int>? = null,
+    ): Boolean {
+        if (model == null) return true
+        val pending =
+            beginRecord(finding, surfaces, procedure, material, note, supersedes, elsewhere, inProgress, explicitTeeth)
+                ?: return false
+        return finishRecord(pending, visitId)
+    }
+
+    internal data class PendingRecord(
+        val before: Map<Int, ToothView>,
+        val teeth: List<Int>,
+        val entries: List<NewChartEntry>,
+    )
+
+    internal fun beginRecord(
+        finding: Finding,
+        surfaces: List<Surface>,
+        procedure: TermView?,
+        material: TermView?,
+        note: String?,
+        supersedes: String?,
+        elsewhere: Boolean,
+        inProgress: Boolean,
+        explicitTeeth: List<Int>?,
+    ): PendingRecord? {
+        val current = model ?: return null
+        val teeth =
+            explicitTeeth?.takeIf { it.isNotEmpty() }
+                ?: current.group.takeIf { current.several && it.isNotEmpty() }
+                ?: listOfNotNull(current.selected)
+        if (teeth.isEmpty() || !canRecord || current.saving) return null
         val before = current.teeth
         val (drawn, entries) =
             recordPlan(
@@ -209,27 +260,39 @@ class ChartStateHolder(
                 inProgress,
             )
         publish(current.copy(teeth = drawn, saving = true, recordError = null))
-        scope.launch {
-            when (val result = clinic.api.recordDentalChart(patientId, NewChartEntries(entries, visitId = visitId))) {
-                is Outcome.Success -> {
-                    val now = model ?: return@launch
-                    publish(
-                        now
-                            .copy(saving = false)
-                            .withChart(result.value, keepPending = false)
-                            .copy(statuses = statusesOf(result.value.statuses, clinic.timeZone)),
-                    )
-                    now.selected?.takeIf { it in teeth }?.let { loadHistory(it) }
-                }
+        return PendingRecord(before, teeth, entries)
+    }
 
-                is Outcome.Failure -> {
-                    logFailure("chart.record_failed", result.error.code.value)
-                    val now = model ?: return@launch
-                    publish(now.copy(teeth = before, saving = false, recordError = ScreenError.of(result.error)))
-                }
+    internal suspend fun finishRecord(
+        pending: PendingRecord,
+        visitId: String?,
+    ): Boolean =
+        when (
+            val result =
+                clinic.api.recordDentalChart(
+                    patientId,
+                    NewChartEntries(pending.entries, visitId = visitId),
+                )
+        ) {
+            is Outcome.Success -> {
+                val now = model ?: return true
+                publish(
+                    now
+                        .copy(saving = false)
+                        .withChart(result.value, keepPending = false)
+                        .copy(statuses = statusesOf(result.value.statuses, clinic.timeZone)),
+                )
+                now.selected?.takeIf { it in pending.teeth }?.let { loadHistory(it) }
+                true
+            }
+
+            is Outcome.Failure -> {
+                logFailure("chart.record_failed", result.error.code.value)
+                val now = model ?: return false
+                publish(now.copy(teeth = pending.before, saving = false, recordError = ScreenError.of(result.error)))
+                false
             }
         }
-    }
 
     /**
      * "Add new" in the procedure or material list: saves [label] for the clinic. The answer (a new

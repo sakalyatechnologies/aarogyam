@@ -27,6 +27,7 @@ struct TeamPage: View {
                 case .loading:
                     SkLoadingIndicator(CL("c.loading")).padding(SkSpacing.xxl)
                 case .notAllowed:
+                    if canChat { chatsRow.padding(.bottom, 9) }
                     SkEmptyState(CL("c.team.not_allowed.title"), message: CL("c.team.not_allowed.message"))
                 case .failed(let failed):
                     SkEmptyState(CL("c.team.title"), message: failed.error.message, actionTitle: String(localized: "try_again"), action: holder.refresh)

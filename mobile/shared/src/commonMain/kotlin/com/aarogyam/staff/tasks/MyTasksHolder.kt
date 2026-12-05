@@ -197,11 +197,11 @@ private class MyTasksStateHolder(
                     clientIds.remove(id)
                     proofIds.remove(id)
                     finished += id
-                    items = items.filterNot { it.id == id }
+                    items = items.map { if (it.id == id) it.copy(status = "done") else it }
                     badge = badge?.let { (it - 1).coerceAtLeast(0) }
                     publish()
                     events.tryEmit(Unit)
-                    refresh()
+                    scope.launch { load() }
                 }
 
                 is Outcome.Failure -> {

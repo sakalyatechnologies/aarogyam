@@ -52,7 +52,12 @@ private struct V9VisitStates: View {
             }
             .padding(SkSpacing.l)
         case .open(let open):
-            V9OpenVisit(graph: graph, clinic: clinic, route: route, holder: holder, view: open.view, patient: patient)
+            if case .loading = onEnum(of: patient) {
+                // Wait for Patient360 so recorded allergies are bound into RxSheetStateHolder on mount.
+                SkLoadingIndicator(CL("c.visit.starting")).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                V9OpenVisit(graph: graph, clinic: clinic, route: route, holder: holder, view: open.view, patient: patient)
+            }
         }
     }
 }

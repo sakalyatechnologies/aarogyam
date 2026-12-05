@@ -55,6 +55,12 @@ class DoctorWaitingHolder(
 
     /** Sends the patient in (`waiting` to `called`), the same call the queue uses; the row stays for Start visit. */
     fun sendIn(id: String) {
+        if (mutable.value.rows
+                .firstOrNull { it.id == id }
+                ?.busy != false
+        ) {
+            return
+        }
         mark(id, true)
         scope.launch {
             when (clinic.api.callToken(id)) {
@@ -76,6 +82,7 @@ class DoctorWaitingHolder(
 
                 is Outcome.Failure -> {
                     mark(id, false)
+                    load()
                 }
             }
         }

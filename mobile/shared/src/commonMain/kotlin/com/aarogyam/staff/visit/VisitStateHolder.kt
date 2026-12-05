@@ -238,6 +238,7 @@ class VisitStateHolder(
     ) {
         val view = open() ?: return
         if (view.closing || view.closed) return
+        if (withBill && (!bill.state.value.loaded || bill.state.value.blocksFinish)) return
         stopListening()
         saveJob?.cancel()
         update { it.copy(closing = true, error = null, pendingFeePaise = feePaise ?: it.pendingFeePaise) }
@@ -280,7 +281,6 @@ class VisitStateHolder(
             } else {
                 val open = myOpenVisit()
                 if (open != null) {
-                    restored = restoreNote(open.id)
                     Outcome.Success(open)
                 } else {
                     waitingToken()?.let { fromQueue(it) } ?: clinic.api.startVisit(
@@ -289,6 +289,9 @@ class VisitStateHolder(
                     )
                 }
             }
+        if (answer is Outcome.Success) {
+            restored = restoreNote(answer.value.id)
+        }
         mutableState.value =
             when (answer) {
                 is Outcome.Success -> {
@@ -458,7 +461,7 @@ class VisitStateHolder(
     }
 
     private fun edit(change: (VisitView) -> VisitView) {
-        if (open()?.let { it.save == NoteSave.Signed || it.closed } != false) return
+        if (signing || open()?.let { it.save == NoteSave.Signed || it.closed } != false) return
         update { change(it).copy(save = NoteSave.Unsaved, error = null) }
         saveJob?.cancel()
         saveJob =

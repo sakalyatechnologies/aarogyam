@@ -147,6 +147,7 @@ class QueueStateHolder(
                     mutableState.update {
                         if (it is QueueState.Loaded) {
                             it.copy(
+                                rows = it.rows.map { r -> if (r.busy) r.copy(busy = false) else r },
                                 refreshing = false,
                                 actionError = error,
                             )

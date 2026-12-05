@@ -109,7 +109,7 @@ private fun LookupMatches(
     onBook: (DeskPayTarget) -> Unit = {},
 ) {
     val canBook = "appointments.write" in clinic.permissions
-    val canCollect = "billing.write" in clinic.permissions && "billing.read" in clinic.permissions
+    val canCollect = DeskCollect.canCollect(clinic.permissions)
     val anchors = found.profiles.filter { it.familyOf == null }.map { DeskFamilyAnchor(it.id, it.name) }
     Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
         GroupHeader(stringResource(R.string.dk_d9_lookup_profiles, found.profiles.size))

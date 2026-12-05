@@ -390,12 +390,20 @@ pub async fn complete_procedure(
                 "only a planned procedure can be completed",
             ));
         }
+        let retarget = treatment::open_encounter_for_completion(
+            tx.conn(),
+            row.patient_id,
+            row.encounter_id,
+            actor.membership_id.uuid(),
+        )
+        .await?;
         let row = treatment::set_procedure_status(
             tx.conn(),
             row.id,
             ProcedureStatus::Done.as_str(),
             Some(now),
             None,
+            retarget,
         )
         .await?;
         finish_item(tx, &row).await?;
@@ -438,6 +446,7 @@ pub async fn mark_procedure_in_error(
             ProcedureStatus::EnteredInError.as_str(),
             None,
             Some(&reason),
+            None,
         )
         .await?;
         if let (true, Some(item_id)) = (was_done, row.treatment_plan_item_id) {

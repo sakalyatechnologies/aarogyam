@@ -83,9 +83,7 @@ private fun BillLineRow(
 ) {
     val colors = SkTheme.colors
     val name =
-        if (line.kind ==
-            BillKind.Balance
-        ) {
+        if (line.kind == BillKind.Balance && !line.description.contains("balance", ignoreCase = true)) {
             stringResource(R.string.vv_bill_balance, line.description)
         } else {
             line.description

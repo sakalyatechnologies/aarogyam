@@ -148,6 +148,7 @@ class ToothSheetStateHolder(
         inProgress: Boolean,
     ) {
         if (entry.status != EntryStatus.Current || entry.inProgress == inProgress) return
+        val visit = visitId.takeIf { !entry.elsewhere }
         chart.record(
             entry.finding,
             listOfNotNull(entry.surface),
@@ -157,6 +158,7 @@ class ToothSheetStateHolder(
             entry.id,
             entry.elsewhere,
             inProgress,
+            visit,
         )
     }
 
@@ -165,8 +167,9 @@ class ToothSheetStateHolder(
     fun save(tooth: Int) = saveAll(listOf(tooth))
 
     /**
-     * Saves the form: the finding on the picked tooth or the whole "Select several" group (through
-     * the chart), and in a visit one procedure for each of [teeth].
+     * Saves the form: the finding on [teeth] (through the chart), and in a visit one procedure for
+     * each of [teeth]. Awaits the chart write before marking [TreatmentFormState.saved] so a wrap-up
+     * immediately afterwards never races the bill suggestion.
      */
     fun saveAll(teeth: List<Int>) {
         if (teeth.isEmpty()) return
@@ -176,28 +179,47 @@ class ToothSheetStateHolder(
         val surfaces = f.surfaces.sortedBy { it.ordinal }
         val moved =
             f.editing?.takeIf { e ->
-                e.surface != null && f.surfaces.isNotEmpty() &&
-                    f.surfaces != setOf(e.surface)
+                (e.surface != null && f.surfaces != setOf(e.surface)) ||
+                    (e.surface == null && f.surfaces.isNotEmpty())
             }
         val elsewhere = f.elsewhere && f.canElsewhere
-        plan.finding?.let {
-            // In a visit the mark carries the visit, so the bill and the visit summary count it.
-            val visit = visitId.takeIf { !elsewhere && f.treatment != null }
-            chart.record(it, surfaces, f.treatment, f.material, f.note, moved?.id, elsewhere, plan.inProgress, visit)
-        }
-        if (elsewhere) {
-            // Another dentist's work is history on the chart, not something done in this visit.
-            mutableForm.update { it.copy(saved = true) }
-            return
-        }
         val status = plan.procedureStatus
         val visit = visitId
-        if (status == null || visit == null || f.treatment == null) {
+        val chartVisit = visit.takeIf { !elsewhere && f.treatment != null }
+        val pendingChart =
+            plan.finding?.let {
+                chart.beginRecord(
+                    finding = it,
+                    surfaces = surfaces,
+                    procedure = f.treatment,
+                    material = f.material,
+                    note = f.note,
+                    supersedes = moved?.id,
+                    elsewhere = elsewhere,
+                    inProgress = plan.inProgress,
+                    explicitTeeth = teeth,
+                )
+            }
+        if (elsewhere) {
+            // Another dentist's work is history on the chart, not something done in this visit.
+            if (pendingChart != null) scope.launch { chart.finishRecord(pendingChart, null) }
             mutableForm.update { it.copy(saved = true) }
             return
         }
         mutableForm.update { it.copy(saving = true, error = null) }
         scope.launch {
+            if (pendingChart != null) {
+                val ok = chart.finishRecord(pendingChart, chartVisit)
+                if (!ok && (status == null || visit == null || f.treatment == null)) {
+                    val err = (chart.state.value as? ChartState.Loaded)?.recordError ?: ScreenError.Unknown
+                    mutableForm.update { it.copy(saving = false, error = err) }
+                    return@launch
+                }
+            }
+            if (status == null || visit == null || f.treatment == null) {
+                mutableForm.update { it.copy(saving = false, saved = true) }
+                return@launch
+            }
             for (tooth in teeth) {
                 val body =
                     NewProcedure(

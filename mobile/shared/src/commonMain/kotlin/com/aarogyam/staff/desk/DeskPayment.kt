@@ -9,6 +9,7 @@ import com.aarogyam.staff.api.model.Payment
 import com.aarogyam.staff.billing.PayMethod
 import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.config.caps.ServerCaps
+import com.aarogyam.staff.outbox.OutboxFullException
 import com.aarogyam.staff.outbox.OutboxKind
 import com.aarogyam.staff.today.parseInstant
 import com.sakalya.mobile.core.IdempotencyKey
@@ -223,8 +224,14 @@ class DeskPaymentStateHolder(
                 }
 
                 is Outcome.Failure -> {
-                    log.warn("deskpay.load_failed") { code("error", result.error.code.value) }
-                    mutableState.value = DeskPayState.Failed(ScreenError.of(result.error))
+                    if (result.error.status == CONFLICT && !result.error.message.contains("void", ignoreCase = true)) {
+                        // The backend returns 409 when a bill has nothing left to pay.
+                        mutableState.value = DeskPayState.Ready(emptyList(), canProof)
+                        if (forOneBill) mutableCardOpen.value = false
+                    } else {
+                        log.warn("deskpay.load_failed") { code("error", result.error.code.value) }
+                        mutableState.value = DeskPayState.Failed(ScreenError.of(result.error))
+                    }
                 }
             }
         }
@@ -421,11 +428,23 @@ class DeskPaymentStateHolder(
                 is Delivery.Rejected -> {
                     // A 409 means the bill changed under us: show the server's state, not ours.
                     if (delivery.conflict && invoiceId != null) {
+                        var alreadyPaidByConflict = false
                         val now =
                             if (canCollect) {
-                                (clinic.api.collectSummary(invoiceId) as? Outcome.Success)
-                                    ?.value
-                                    ?.let { it.status to it.balancePaise }
+                                when (val summary = clinic.api.collectSummary(invoiceId)) {
+                                    is Outcome.Success -> {
+                                        summary.value.status to summary.value.balancePaise
+                                    }
+
+                                    is Outcome.Failure -> {
+                                        if (summary.error.status == CONFLICT &&
+                                            !summary.error.message.contains("void", ignoreCase = true)
+                                        ) {
+                                            alreadyPaidByConflict = true
+                                        }
+                                        null
+                                    }
+                                }
                             } else {
                                 (clinic.api.invoice(invoiceId) as? Outcome.Success)
                                     ?.value
@@ -434,7 +453,7 @@ class DeskPaymentStateHolder(
                         keyed = null
                         mutableOutcome.value =
                             when {
-                                now != null && now.first == "issued" && now.second <= 0 -> {
+                                alreadyPaidByConflict || (now != null && now.first == "issued" && now.second <= 0) -> {
                                     DeskPayOutcome.AlreadyPaid
                                 }
 
@@ -481,7 +500,13 @@ class DeskPaymentStateHolder(
         job: PaymentJob,
         key: String,
     ) {
-        runner.enqueue(OutboxKind.Payment, encodeJob(job), key)
+        try {
+            runner.enqueue(OutboxKind.Payment, encodeJob(job), key)
+        } catch (_: OutboxFullException) {
+            log.warn("deskpay.outbox_full")
+            mutableOutcome.value = DeskPayOutcome.Failed(ScreenError.Unknown)
+            return
+        }
         keyed = null
         log.info("deskpay.saved_offline") { id("entry", key) }
         mutableOutcome.value = DeskPayOutcome.Saved
@@ -498,6 +523,7 @@ class DeskPaymentStateHolder(
         const val BILLING_READ = "billing.read"
         const val BILLING_WRITE = "billing.write"
         const val PAYMENTS_COLLECT = "payments.collect"
+        const val CONFLICT = 409
     }
 }
 

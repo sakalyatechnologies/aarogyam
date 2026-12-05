@@ -519,10 +519,11 @@ class ChatThreadStateHolder(
 
     /** Deletes one of the caller's own sent messages; members then see it as deleted. */
     fun delete(messageId: String) {
+        if (mutableState.value.archived) return
         val message =
             mutableState.value.messages.firstOrNull {
                 it.id == messageId && it.mine && !it.deleted &&
-                    !it.pending
+                    !it.pending && !it.failed
             }
         if (message == null || !deleting.add(messageId)) return
         scope.launch {

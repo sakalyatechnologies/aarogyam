@@ -91,6 +91,7 @@ internal fun WrapUpSheet(
                     }
                 },
                 rxDraftId = { rx.draftId },
+                writes = graph.writes,
                 onFinished = visit::markFinished,
             )
         }

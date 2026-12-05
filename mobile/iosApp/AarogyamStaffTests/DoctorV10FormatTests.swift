@@ -11,6 +11,9 @@ final class DoctorV10FormatTests: XCTestCase {
 
     func test_typed_fee_goes_back_to_paise() {
         XCTAssertEqual(DoctorV10Format.feePaise(text: "₹ 1,500"), 150_000)
+        XCTAssertEqual(V9Close.paise(fromRupees: "149.50"), 14_950)
+        XCTAssertEqual(V9Close.paise(fromRupees: "149.5"), 14_950)
+        XCTAssertNil(V9Close.paise(fromRupees: "149.555"))
         XCTAssertNil(DoctorV10Format.feePaise(text: ""))
         XCTAssertNil(DoctorV10Format.feePaise(text: "0"))
     }

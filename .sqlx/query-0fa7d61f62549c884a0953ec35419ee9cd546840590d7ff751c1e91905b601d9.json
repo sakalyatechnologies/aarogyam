@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "update aarogyam.procedures\n           set status = $2, performed_at = coalesce($3, performed_at), error_reason = $4\n           where id = $1\n           returning id, encounter_id, patient_id, clinician_id, name, code_system, code, tooth,\n                     surfaces, status, performed_at, price_paise, treatment_plan_item_id, note,\n                     error_reason, created_at",
+  "query": "update aarogyam.procedures\n           set status = $2,\n               performed_at = coalesce($3, performed_at),\n               error_reason = $4,\n               encounter_id = coalesce($5, encounter_id)\n           where id = $1\n           returning id, encounter_id, patient_id, clinician_id, name, code_system, code, tooth,\n                     surfaces, status, performed_at, price_paise, treatment_plan_item_id, note,\n                     error_reason, created_at",
   "describe": {
     "columns": [
       {
@@ -185,7 +185,8 @@
         "Uuid",
         "Text",
         "Timestamptz",
-        "Text"
+        "Text",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -207,5 +208,5 @@
       false
     ]
   },
-  "hash": "1983c0b6b4f76c602932d2b50435e238f5d5891e43f50d87bb2987f2bbb90468"
+  "hash": "0fa7d61f62549c884a0953ec35419ee9cd546840590d7ff751c1e91905b601d9"
 }

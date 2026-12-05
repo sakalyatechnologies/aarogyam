@@ -124,12 +124,18 @@ fun DeskHome(
                 color = SkTheme.colors.text.color,
             )
             DeskStrip(feedState.strip)
-            DeskFinderSection(clinic, nav, feed, lookup, lookupState, feedState, canCollect, onPay = {
-                paying = it
-            }, onFamily = {
-                relatives =
-                    it
-            })
+            DeskFinderSection(
+                clinic,
+                nav,
+                feed,
+                lookup,
+                lookupState,
+                feedState,
+                canCollect,
+                onPay = { paying = it },
+                onFamily = { relatives = it },
+                onCheckedIn = board::refresh,
+            )
             DeskBoardContent(
                 board,
                 boardState,
@@ -175,6 +181,7 @@ private fun DeskFinderSection(
     canCollect: Boolean,
     onPay: (DeskPayTarget) -> Unit,
     onFamily: (DeskPayTarget) -> Unit,
+    onCheckedIn: () -> Unit,
 ) {
     var typed by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -237,7 +244,12 @@ private fun DeskFinderSection(
             failed = false
             scope.launch {
                 val token = feed.checkIn(patient.id, doctor?.id)
-                if (token != null) tokenDone = token else failed = true
+                if (token != null) {
+                    tokenDone = token
+                    onCheckedIn()
+                } else {
+                    failed = true
+                }
                 checkingIn = false
             }
         }

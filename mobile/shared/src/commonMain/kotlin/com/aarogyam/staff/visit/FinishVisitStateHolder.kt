@@ -71,7 +71,8 @@ internal class FinishVisitStateHolder(
     }
 
     override fun finish(collectNow: Boolean) {
-        if (bill.state.value.blocksFinish) return
+        val currentBill = bill.state.value
+        if (!currentBill.loaded || currentBill.blocksFinish) return
         val before = mutableState.value
         if (before.phase is FinishPhase.Finishing || before.phase is FinishPhase.Done ||
             before.phase is FinishPhase.Queued
@@ -145,7 +146,9 @@ internal class FinishVisitStateHolder(
                     },
                 queueStatus = CloseQueueStatus.READY_TO_BILL,
             )
-        if (issueId == null && writes != null && !writes.online) return queue(now, src, followUpOn)
+        if (issueId == null && writes != null && (!writes.online || writes.visitHasUnsent(visitId))) {
+            return queue(now, src, followUpOn)
+        }
         when (val answer = clinic.api.finishWithAlerts(visitId, body)) {
             is Outcome.Success -> {
                 log.info("finish.done") { id("visit", visitId) }

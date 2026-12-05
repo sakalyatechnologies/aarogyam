@@ -79,7 +79,7 @@ fun PatientPage(
     val overview = if (clinical) rememberHolder { PatientOverviewStateHolder(clinic, patientId, it) } else null
     val chart = if (clinical) rememberHolder { graph.chart(clinic, patientId, it) } else null
     val recalls =
-        if (clinical) {
+        if ("patients.read" in can) {
             rememberHolder {
                 RecallsStateHolder(clinic, patientId, it).also(RecallsStateHolder::load)
             }
@@ -129,9 +129,7 @@ fun PatientPage(
                             showVisit
                     })
                 }
-                if (loaded !=
-                    null
-                ) {
+                if (loaded != null && ("clinical.read" in can || "billing.read" in can)) {
                     BarAction(stringResource(R.string.pv_share), SkTheme.colors.onBrandDark.color, {
                         sheet =
                             PatientSheet.Share

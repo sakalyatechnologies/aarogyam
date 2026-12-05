@@ -119,7 +119,8 @@ class ArrivalsHolder(
     }
 
     fun dismiss(id: String) {
-        if (!markBusy(id)) return
+        val canDismiss = (mutable.value as? ArrivalsState.Shown)?.canAccept == true
+        if (!canDismiss || !markBusy(id)) return
         scope.launch {
             when (val result = clinic.api.dismissArrival(id)) {
                 is Outcome.Success -> {

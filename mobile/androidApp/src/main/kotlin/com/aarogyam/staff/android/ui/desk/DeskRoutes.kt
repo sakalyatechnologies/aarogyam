@@ -2,12 +2,11 @@ package com.aarogyam.staff.android.ui.desk
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +34,7 @@ import com.aarogyam.staff.clinic.ClinicContext
 import com.sakalya.mobile.core.Outcome
 import com.sakalya.mobile.design.Spacing
 import com.sakalya.mobile.designcompose.SkCollapsingTopBar
+import com.sakalya.mobile.designcompose.SkEmptyState
 import com.sakalya.mobile.designcompose.SkPillButton
 import com.sakalya.mobile.designcompose.SkPillVariant
 import com.sakalya.mobile.designcompose.SkTheme
@@ -47,6 +47,7 @@ object DeskRoutes {
     const val BOARD = "desk/board"
     const val INTAKE = "desk/intake?phone={phone}"
     const val PAY = "desk/pay/{tokenId}?invoice={invoice}"
+    const val PAY_PATIENT = "desk/pay-patient/{patientId}?invoice={invoice}"
 }
 
 /** The people on the number a new relative can be linked to, handed to the intake route without putting names in it. */
@@ -71,6 +72,12 @@ fun NavController.openDeskPayment(
     tokenId: String,
     invoiceId: String?,
 ) = navigate("desk/pay/${Uri.encode(tokenId)}?invoice=${Uri.encode(invoiceId.orEmpty())}")
+
+/** Collect payment directly for [patientId] (e.g. a visit started from Patient 360 without a queue token). */
+fun NavController.openDeskPaymentForPatient(
+    patientId: String,
+    invoiceId: String?,
+) = navigate("desk/pay-patient/${Uri.encode(patientId)}?invoice=${Uri.encode(invoiceId.orEmpty())}")
 
 /** The mobile-number lookup with check in and new patient. */
 fun NavController.openDeskLookup() = navigate(DeskRoutes.LOOKUP)
@@ -156,6 +163,32 @@ fun NavGraphBuilder.deskDestinations(
         val invoice = entry.arguments?.getString("invoice")?.takeIf { it.isNotBlank() }
         DeskPaymentScreen(graph, open, tokenId, invoice, nav::popBackStack)
     }
+    composable(
+        DeskRoutes.PAY_PATIENT,
+        arguments =
+            listOf(
+                navArgument("patientId") { type = NavType.StringType },
+                navArgument("invoice") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+    ) { entry ->
+        val open = clinic() ?: return@composable
+        val patientId = entry.arguments?.getString("patientId") ?: return@composable
+        val invoice = entry.arguments?.getString("invoice")?.takeIf { it.isNotBlank() }
+        DeskPaymentForPatientScreen(graph, open, patientId, invoice, nav::popBackStack)
+    }
+}
+
+private sealed interface TokenLookup {
+    data object Loading : TokenLookup
+
+    data class Found(
+        val target: DeskPayTarget,
+    ) : TokenLookup
+
+    data object Missing : TokenLookup
 }
 
 /** Collect payment as a screen: the token's patient is read from today's queue (one request). */
@@ -167,27 +200,61 @@ private fun DeskPaymentScreen(
     invoiceId: String?,
     onClose: () -> Unit,
 ) {
-    val target by produceState<DeskPayTarget?>(null, tokenId) {
+    val lookup by produceState<TokenLookup>(TokenLookup.Loading, tokenId) {
         val token = (clinic.api.queue() as? Outcome.Success)?.value?.items?.firstOrNull { it.id == tokenId }
-        value = token?.let { DeskPayTarget(it.patient.id, it.patient.fullName, invoiceId = invoiceId) }
+        value =
+            token?.let { TokenLookup.Found(DeskPayTarget(it.patient.id, it.patient.fullName, invoiceId = invoiceId)) }
+                ?: TokenLookup.Missing
     }
+    val found = (lookup as? TokenLookup.Found)?.target
     Column(Modifier.fillMaxSize().imePadding()) {
         StatusBarTone.DarkHeader()
         SkTopBar(
             title = stringResource(R.string.dk_d9_pay_title),
-            subtitle = target?.name,
+            subtitle = found?.name,
             actions = { BarAction(stringResource(R.string.dk_d9_back), SkTheme.colors.onBrandDark.color, onClose) },
         )
-        val ready = target
-        if (ready == null) {
-            LoadingIndicator()
-        } else {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(Spacing.ML.dp),
-                verticalArrangement = Arrangement.spacedBy(Spacing.SM.dp),
-            ) {
-                DeskPaymentBody(graph, clinic, ready, refreshTick = 0, onDone = onClose)
+        when (val state = lookup) {
+            TokenLookup.Loading -> {
+                LoadingIndicator()
             }
+
+            TokenLookup.Missing -> {
+                SkEmptyState(
+                    stringResource(R.string.dk_d9_pay_title),
+                    stringResource(R.string.error_unknown),
+                    actionLabel = stringResource(R.string.dk_d9_back),
+                    onAction = onClose,
+                )
+            }
+
+            is TokenLookup.Found -> {
+                // DeskPaymentBody handles its own vertical scroll; do not nest a second verticalScroll here.
+                Box(Modifier.weight(1f).padding(horizontal = Spacing.ML.dp)) {
+                    DeskPaymentBody(graph, clinic, state.target, refreshTick = 0, onDone = onClose)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeskPaymentForPatientScreen(
+    graph: AppGraph,
+    clinic: ClinicContext,
+    patientId: String,
+    invoiceId: String?,
+    onClose: () -> Unit,
+) {
+    val target = remember(patientId, invoiceId) { DeskPayTarget(patientId, name = "", invoiceId = invoiceId) }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        StatusBarTone.DarkHeader()
+        SkTopBar(
+            title = stringResource(R.string.dk_d9_pay_title),
+            actions = { BarAction(stringResource(R.string.dk_d9_back), SkTheme.colors.onBrandDark.color, onClose) },
+        )
+        Box(Modifier.weight(1f).padding(horizontal = Spacing.ML.dp)) {
+            DeskPaymentBody(graph, clinic, target, refreshTick = 0, onDone = onClose)
         }
     }
 }

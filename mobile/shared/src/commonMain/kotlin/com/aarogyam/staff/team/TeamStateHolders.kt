@@ -406,7 +406,9 @@ class BadgesStateHolder(
     val state: StateFlow<BadgeCounts> = mutableState.asStateFlow()
 
     fun refresh() {
-        if ("chat.use" !in clinic.permissions && "appointments.read" !in clinic.permissions) return
+        val allowed =
+            BADGE_PERMISSIONS.any { it in clinic.permissions }
+        if (!allowed) return
         scope.launch {
             val answer = clinic.api.badges()
             if (answer is Outcome.Success) {
@@ -418,5 +420,10 @@ class BadgesStateHolder(
                 }
             }
         }
+    }
+
+    private companion object {
+        val BADGE_PERMISSIONS =
+            listOf("chat.use", "appointments.read", "labs.read", "billing.write", "finance.view", "clinical.write")
     }
 }

@@ -85,7 +85,7 @@ struct Patient360Screen: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                if loaded != nil {
+                if loaded != nil && (clinic.permissions.contains("clinical.read") || clinic.permissions.contains("billing.read")) {
                     Button { sheet = .share } label: { Label { Text(pv("pv.share")) } icon: { V7Icon(name: "share") } }
                 }
             }
@@ -131,6 +131,8 @@ struct Patient360Screen: View {
         if can.contains("clinical.read") {
             overview = ScreenModel(make: { graph.patientOverview(clinic: clinic, patientId: patientId, screen: $0) }, state: { $0.state })
             chart = ScreenModel(make: { graph.chart(clinic: clinic, patientId: patientId, screen: $0) }, state: { $0.state })
+        }
+        if can.contains("patients.read") {
             let recalls = ScreenModel(make: { graph.recalls(clinic: clinic, patientId: patientId, screen: $0) }, state: { $0.state })
             recalls.holder.load()
             followUps = recalls

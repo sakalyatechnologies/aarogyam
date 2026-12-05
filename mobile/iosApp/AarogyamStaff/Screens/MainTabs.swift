@@ -47,6 +47,12 @@ struct MainTabs: View {
             }
         }
         .minimizingTabBar()
+        .onAppear {
+            if !nav.tabs.contains(selected), let first = nav.tabs.first { selected = first }
+        }
+        .onChange(of: nav.tabs) { _, tabs in
+            if !tabs.contains(selected), let first = tabs.first { selected = first }
+        }
         .background {
             // v10 hooks (plan R4): each draws nothing until its screen is built, in its own file.
             RoutesV10Desk.hook(graph: graph, clinic: clinic)

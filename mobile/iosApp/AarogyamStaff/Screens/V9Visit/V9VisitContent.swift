@@ -56,7 +56,7 @@ struct V9VisitContent: View {
                             V9Procedures(chart: chart, state: chartState, staged: $staged, locked: closing || view.closing).id("procs")
                             V9CloseArea(
                                 confirm: $confirmClose, followUpOn: $followUpOn, followUpDate: $followUpDate,
-                                canBill: clinic.permissions.contains("billing.write"), canFollowUp: clinic.permissions.contains("patients.write"),
+                                canBill: clinic.permissions.contains("clinical.write"), canFollowUp: clinic.permissions.contains("patients.write"),
                                 bill: view.bill, editor: holder.bill, closing: closing || view.closing, error: closeError ?? view.error?.message,
                                 onClose: requestClose, onCloseAnyway: performClose, onSignNow: signNow
                             )
@@ -71,7 +71,9 @@ struct V9VisitContent: View {
             .onChange(of: confirmClose) { _, on in
                 if on { withAnimation { scroller.scrollTo("close", anchor: .center) } }
             }
-            .task(id: "\(staged.count)-\(view.unsent)") { if clinic.permissions.contains("billing.write") { holder.loadBill() } }
+            .task(id: "\(staged.count)-\(view.unsent)-\(chartSaving)") {
+                if clinic.permissions.contains("clinical.write") && !chartSaving { holder.loadBill() }
+            }
             #if DEBUG && AARO_ENV_Local
             .task { await devSteps(scroller) }
             .onChange(of: devAction) { _, action in
@@ -90,6 +92,10 @@ struct V9VisitContent: View {
 
     private var person: PatientView? {
         if case .loaded(let loaded) = onEnum(of: patient) { loaded.view } else { nil }
+    }
+
+    private var chartSaving: Bool {
+        if case .loaded(let loaded) = onEnum(of: chartState) { loaded.saving } else { false }
     }
 
     private var firstName: String {
@@ -133,13 +139,13 @@ struct V9VisitContent: View {
             rxNumber: rxState.issued?.number,
             medicines: rxState.phase == .issued ? rxState.lines.count : 0,
             followUp: followUpOn && clinic.permissions.contains("patients.write") ? followUpDate : nil,
-            feePaise: clinic.permissions.contains("billing.write") && view.bill.totalPaise > 0 ? view.bill.totalPaise : nil
+            feePaise: clinic.permissions.contains("clinical.write") && view.bill.totalPaise > 0 ? view.bill.totalPaise : nil
         )
         Task {
             let hadStaged = !staged.isEmpty
             if !(await commitProcedures()) { closing = false; return closeError = V9("v9v.close.procedures_failed") }
             // Treatments just saved change the bill: show it again and let the doctor close on what they see.
-            if hadStaged && clinic.permissions.contains("billing.write") { holder.loadBill(); closing = false; return }
+            if hadStaged && clinic.permissions.contains("clinical.write") { holder.loadBill(); closing = false; return }
             if !view.bullets.isEmpty, view.save != .signed {
                 holder.sign()
                 if !(await waitSigned()) { closing = false; return closeError = V9("v9v.close.sign_failed") }
@@ -147,15 +153,16 @@ struct V9VisitContent: View {
             holder.closeWith(
                 followUpOn: followUpOn && clinic.permissions.contains("patients.write") ? Self.isoDay(followUpDate) : nil, reason: nil,
                 feePaise: nil,
-                withBill: clinic.permissions.contains("billing.write")
+                withBill: clinic.permissions.contains("clinical.write")
             )
             closing = false
         }
     }
 
-    /// Logs each staged procedure through the tooth sheet's existing visit call, one at a time.
+    /// Logs each staged procedure through the tooth sheet's existing visit call, one at a time,
+    /// removing each committed item immediately so a retry after partial failure never duplicates it.
     private func commitProcedures() async -> Bool {
-        for item in staged {
+        while let item = staged.first {
             sheet.reset()
             sheet.setStatus(status: .completed)
             sheet.chooseTreatment(term: item.term)
@@ -168,8 +175,8 @@ struct V9VisitContent: View {
                 if next.saved { done = true; break }
             }
             if !done { return false }
+            staged.removeFirst()
         }
-        staged = []
         return true
     }
 

@@ -162,7 +162,7 @@ class PatientEditStateHolder(
                 sex = form.sex?.wire(),
                 // Empty clears; a date wins over an age.
                 dateOfBirth = if (birth.isNotEmpty() || start.dateOfBirth != null) birth else null,
-                ageYears = if (birth.isEmpty() && start.dateOfBirth == null) age else null,
+                ageYears = if (birth.isEmpty()) age else null,
                 phone = if (canContact && form.phone.trim() != start.phone.orEmpty()) form.phone.trim() else null,
                 address = address,
             ),

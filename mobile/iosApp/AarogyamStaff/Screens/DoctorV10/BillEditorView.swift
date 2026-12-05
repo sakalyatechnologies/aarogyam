@@ -49,7 +49,10 @@ struct BillEditorView: View {
     }
 
     private func name(_ line: BillLine) -> String {
-        line.kind == .balance ? dv10("dv10.bill.balance \(line.description_)") : line.description_
+        if line.kind == .balance && !line.description_.localizedCaseInsensitiveContains("balance") {
+            return dv10("dv10.bill.balance \(line.description_)")
+        }
+        return line.description_
     }
 
     private func subText(_ line: BillLine) -> String? {

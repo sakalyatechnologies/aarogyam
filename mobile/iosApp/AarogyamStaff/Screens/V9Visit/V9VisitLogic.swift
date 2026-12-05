@@ -112,11 +112,26 @@ enum CloseGuard {
 
 /// The optional fee and follow-up entered at close.
 enum V9Close {
-    /// Rupees typed as `1,500` or `₹ 1500` in paise; nil when empty or not a whole number of rupees.
+    /// Rupees typed as `1,500`, `₹ 1500`, or `149.50` in paise; nil when empty or malformed.
     static func paise(fromRupees text: String) -> Int64? {
-        let digits = text.filter { $0.isNumber }
-        guard !digits.isEmpty, digits.count <= 9, let rupees = Int64(digits) else { return nil }
-        return rupees * 100
+        let cleaned = text.filter { $0.isNumber || $0 == "." }
+        guard !cleaned.isEmpty, cleaned.filter({ $0 == "." }).count <= 1 else { return nil }
+        let parts = cleaned.split(separator: ".", omittingEmptySubsequences: false)
+        let whole = String(parts[0])
+        let frac = parts.count > 1 ? String(parts[1]) : ""
+        guard !(whole.isEmpty && frac.isEmpty), whole.count <= 9, frac.count <= 2 else { return nil }
+        guard let wholeVal = Int64(whole.isEmpty ? "0" : whole) else { return nil }
+        let fracVal: Int64
+        switch frac.count {
+        case 0: fracVal = 0
+        case 1:
+            guard let d = Int64(frac) else { return nil }
+            fracVal = d * 10
+        default:
+            guard let d = Int64(frac) else { return nil }
+            fracVal = d
+        }
+        return wholeVal * 100 + fracVal
     }
 
     /// `₹1,500`, whole rupees in the Indian grouping.

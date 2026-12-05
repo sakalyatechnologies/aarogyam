@@ -2,6 +2,7 @@ package com.aarogyam.staff
 
 import com.aarogyam.staff.clinic.ClinicContext
 import com.aarogyam.staff.outbox.AudioEnqueue
+import com.aarogyam.staff.outbox.WriteQueue
 import com.aarogyam.staff.outbox.enqueueAudio
 import com.aarogyam.staff.prescriptions.RxSheetStateHolder
 import com.aarogyam.staff.visit.FinishSources
@@ -27,6 +28,7 @@ class DoctorFinishSources internal constructor(
     private val scope: CoroutineScope,
     visit: VisitStateHolder,
     patientId: String,
+    writes: WriteQueue,
 ) {
     val sources: FinishSources =
         FinishSources(
@@ -42,6 +44,7 @@ class DoctorFinishSources internal constructor(
                 }
             },
             rxDraftId = { rx.draftId },
+            writes = writes,
             onFinished = visit::markFinished,
         )
 
@@ -65,7 +68,7 @@ fun AppGraph.finishSources(
     patientId: String,
     visitId: String,
     screen: ScreenScope,
-): DoctorFinishSources = DoctorFinishSources(rx, screen.scope, visit, patientId)
+): DoctorFinishSources = DoctorFinishSources(rx, screen.scope, visit, patientId, writes)
 
 /** Saves a dictation recording for upload once its text is in the note. The files store is the app's one. */
 fun AppGraph.enqueueDictationAudio(

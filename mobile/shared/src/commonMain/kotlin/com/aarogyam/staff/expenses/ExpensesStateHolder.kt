@@ -118,11 +118,13 @@ class ExpensesStateHolder(
                     log.info("expense.recorded")
                     key = IdempotencyKey.generate()
                     val row = answer.value.toRow()
+                    val now = today()
+                    val inMonth = d.day.year == now.year && d.day.month == now.month
                     mutableState.update { st ->
                         st.copy(
-                            rows = listOf(row) + st.rows,
-                            totalPaise = st.totalPaise + row.amountPaise,
-                            draft = ExpenseDraft(day = today(), category = d.category, method = d.method, saved = true),
+                            rows = if (inMonth) listOf(row) + st.rows else st.rows,
+                            totalPaise = if (inMonth) st.totalPaise + row.amountPaise else st.totalPaise,
+                            draft = ExpenseDraft(day = now, category = d.category, method = d.method, saved = true),
                             billFailed = false,
                         )
                     }

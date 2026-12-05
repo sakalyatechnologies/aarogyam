@@ -5,15 +5,15 @@
 //! and treatment. The portal and the phones both start their wrap-up bill from this, so they
 //! agree. Nothing is written.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use aarogyam_dal::billing::{self as dal, PriceItemRow};
 use aarogyam_dal::visits;
 use aarogyam_domain::access::ClinicActor;
 use aarogyam_domain::clinical::ProcedureStatus;
-use aarogyam_domain::dental::Tooth;
+use aarogyam_domain::dental::{Finding, Tooth};
 use aarogyam_domain::dental_terms::{TermKind, completes, seeded_match, stages, treatment_of};
-use aarogyam_domain::ids::{EncounterId, ProcedureId};
+use aarogyam_domain::ids::{EncounterId, ProcedureId, SpecialtyRecordId};
 use aarogyam_domain::permission::Permission;
 use sakalya_db::Db;
 use sakalya_types::Paise;
@@ -167,6 +167,39 @@ fn label_of(code: &str) -> String {
     )
 }
 
+/// Normalizes a treatment or procedure code into the wire/DB `treatment_code` format
+/// (`^[a-z0-9][a-z0-9_-]{0,79}$`), returning `None` if nothing valid remains.
+fn normalize_treatment_code(raw: &str) -> Option<String> {
+    let mut out = String::with_capacity(raw.len().min(80));
+    let mut prev_sep = false;
+    for ch in raw.trim().chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_lowercase() || lower.is_ascii_digit() {
+            out.push(lower);
+            prev_sep = false;
+        } else if lower == '-' || lower == '_' || ch.is_whitespace() {
+            if !out.is_empty() && !prev_sep {
+                out.push(if lower == '-' { '-' } else { '_' });
+                prev_sep = true;
+            }
+        } else if !out.is_empty() && !prev_sep {
+            out.push('_');
+            prev_sep = true;
+        }
+        if out.len() >= 80 {
+            break;
+        }
+    }
+    while out.ends_with('_') || out.ends_with('-') {
+        out.pop();
+    }
+    let first_ok = out
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    first_ok.then_some(out)
+}
+
 fn line_for(work: &Work, prices: &[PriceItemRow], kind: SuggestionKind) -> SuggestedLine {
     let item = price_for(prices, &work.code, &work.label);
     let list_price = item.map(|i| Paise::new(i.price_paise));
@@ -174,7 +207,7 @@ fn line_for(work: &Work, prices: &[PriceItemRow], kind: SuggestionKind) -> Sugge
         kind,
         description: work.label.clone(),
         tooth: work.tooth,
-        treatment_code: Some(work.code.clone()),
+        treatment_code: normalize_treatment_code(&work.code),
         quantity: 1,
         unit_price: work.recorded_price.or(list_price),
         list_price,
@@ -263,7 +296,9 @@ fn suggest(
                 continue;
             }
             balanced.push((tooth, parent));
-            let family = |code: &str| code == parent || treatment_of(code) == Some(parent);
+            // Only subtract amounts from stages/work folded into this treatment's balance —
+            // never post-completion stages like POR that are billed separately.
+            let family = |code: &str| folds_into(code, parent);
             let before: i64 = billed
                 .iter()
                 .filter(|((t, code), _)| *t == tooth.number() && family(code))
@@ -328,63 +363,119 @@ fn treatment_line(
     line
 }
 
-/// The visit's work: its chart entries that record a procedure done here (the latest per tooth
-/// and code),
-/// then its procedures done, skipping one already charted for the same tooth and code.
+/// The visit's work: its chart entries that record a procedure done here (excluding entries
+/// corrected to another tooth, cleared to `sound`, changed to `elsewhere`, or replaced by a
+/// non-stage correction in the same visit, while preserving same-visit stage progressions such as
+/// access opening -> BMP -> obturation -> POR), then its procedures done — merging `procedure_id`
+/// and `recorded_price` onto matching charted work so neither linkage nor custom pricing is lost.
 fn works_of(
-    entries: Vec<crate::chart::ChartEntryView>,
+    entries: &[crate::chart::ChartEntryView],
     procedures: Vec<crate::treatment::ProcedureView>,
 ) -> Vec<Work> {
-    let mut works: Vec<Work> = Vec::new();
-    let mut put = |work: Work, replace: bool| match works
-        .iter_mut()
-        .find(|w| w.tooth == work.tooth && w.code == work.code)
-    {
-        Some(existing) if replace => *existing = work,
-        Some(_) => {}
-        None => works.push(work),
+    let is_stage_progression =
+        |prev: &crate::chart::ChartEntryView, later: &crate::chart::ChartEntryView| -> bool {
+            if later.tooth != prev.tooth || later.elsewhere || later.finding == Finding::Sound {
+                return false;
+            }
+            let (Some(p1), Some(p2)) = (prev.procedure.as_ref(), later.procedure.as_ref()) else {
+                return false;
+            };
+            if p1.id == p2.id {
+                return false;
+            }
+            matches!(
+                (treatment_of(&p1.id), treatment_of(&p2.id)),
+                (Some(parent1), Some(parent2)) if parent1 == parent2
+            )
+        };
+    // Entries superseded by a later entry in this visit are excluded UNLESS that later entry is
+    // a stage progression of the same staged treatment on the same tooth (e.g. access opening -> BMP).
+    let replaced_by_correction: HashSet<SpecialtyRecordId> = entries
+        .iter()
+        .filter_map(|later| {
+            let prev_id = later.supersedes_id?;
+            let prev = entries.iter().find(|e| e.id == prev_id)?;
+            (!is_stage_progression(prev, later)).then_some(prev_id)
+        })
+        .collect();
+    // Superseded entries that were cleared (`sound`) or marked `elsewhere` by a later entry on
+    // the same tooth (matching surface, or whole-tooth clearing any surface) are excluded.
+    let cleared_index = |idx: usize, entry: &crate::chart::ChartEntryView| -> bool {
+        if entry.status != "superseded" {
+            return false;
+        }
+        entries[idx + 1..].iter().any(|later| {
+            later.status != "entered_in_error"
+                && later.tooth == entry.tooth
+                && (later.surface == entry.surface || later.surface.is_none())
+                && (later.finding == Finding::Sound || later.elsewhere)
+        })
     };
-    for entry in entries {
-        if entry.status == "entered_in_error" || entry.elsewhere {
+
+    let mut works: Vec<Work> = Vec::new();
+    for (idx, entry) in entries.iter().enumerate() {
+        if entry.status == "entered_in_error"
+            || entry.elsewhere
+            || replaced_by_correction.contains(&entry.id)
+            || cleared_index(idx, entry)
+        {
             continue;
         }
         // A finding with no procedure is work found already there ("done before"), not done
         // today: an exam charting old fillings bills nothing.
-        let Some(term) = entry.procedure else {
+        let Some(term) = entry.procedure.as_ref() else {
             continue;
         };
-        let (code, label) = (term.id, term.label);
-        put(
-            Work {
-                tooth: Some(entry.tooth),
-                code,
-                label,
-                finished: !entry.in_progress,
-                procedure_id: None,
-                recorded_price: None,
-            },
-            true,
-        );
+        let work = Work {
+            tooth: Some(entry.tooth),
+            code: term.id.clone(),
+            label: term.label.clone(),
+            finished: !entry.in_progress,
+            procedure_id: None,
+            recorded_price: None,
+        };
+        if let Some(existing) = works
+            .iter_mut()
+            .find(|w| w.tooth == work.tooth && w.code == work.code)
+        {
+            *existing = work;
+        } else {
+            works.push(work);
+        }
     }
     for done in procedures {
         if done.status != ProcedureStatus::Done || done.work.name.trim().is_empty() {
             continue;
         }
-        let code = done
+        let label = done.work.name.trim().to_owned();
+        let raw_code = done
             .work
             .code
-            .map_or_else(|| done.work.name.trim().to_lowercase(), |(_, code)| code);
-        put(
-            Work {
+            .map_or_else(|| label.to_lowercase(), |(_, code)| code);
+        let code = normalize_treatment_code(&raw_code).unwrap_or(raw_code);
+        let existing = works.iter_mut().find(|w| {
+            w.tooth == done.work.tooth
+                && (w.code == code
+                    || normalize_treatment_code(&w.code).as_deref() == Some(code.as_str())
+                    || w.label.trim().eq_ignore_ascii_case(&label))
+        });
+        if let Some(existing) = existing {
+            if existing.procedure_id.is_none() {
+                existing.procedure_id = Some(done.id);
+            }
+            if existing.recorded_price.is_none() {
+                existing.recorded_price = done.price;
+            }
+        } else {
+            works.push(Work {
                 tooth: done.work.tooth,
                 code,
-                label: done.work.name.trim().to_owned(),
+                label,
                 finished: true,
                 procedure_id: Some(done.id),
                 recorded_price: done.price,
-            },
-            false,
-        );
+            });
+        }
     }
     works.sort_by_key(|w| w.tooth.map_or(u8::MAX, Tooth::number));
     works
@@ -419,7 +510,7 @@ pub async fn for_visit(
             .into_iter()
             .filter_map(|(tooth, code, paise)| Some(((u8::try_from(tooth).ok()?, code), paise)))
             .collect();
-        Ok(suggest(&works_of(entries, procedures), &prices, &billed))
+        Ok(suggest(&works_of(&entries, procedures), &prices, &billed))
     })
     .await
 }
@@ -646,5 +737,42 @@ mod tests {
         );
         assert_eq!(lines[1].kind, SuggestionKind::Stage);
         assert_eq!(lines[1].unit_price, None);
+    }
+
+    #[test]
+    fn earlier_post_obturation_restoration_is_not_deducted_from_root_canal_balance() {
+        let mut billed = BTreeMap::new();
+        billed.insert((36, "rct_access_opening".to_owned()), 150_000);
+        billed.insert((36, "post_obturation_restoration".to_owned()), 80_000);
+        let lines = suggest(&[work(36, "rct_obturation", true)], &prices(), &billed);
+        assert_eq!(lines[1].kind, SuggestionKind::Balance);
+        assert_eq!(lines[1].billed_before, Some(Paise::new(150_000)));
+        assert_eq!(lines[1].unit_price, Some(Paise::new(450_000)));
+    }
+
+    #[test]
+    fn treatment_code_is_normalized_for_uncoded_and_uppercase_procedures() {
+        let uncoded = Work {
+            tooth: Some(Tooth::new(36).unwrap()),
+            code: "Composite Filling (MOD)".to_owned(),
+            label: "Composite Filling (MOD)".to_owned(),
+            finished: true,
+            procedure_id: None,
+            recorded_price: Some(Paise::new(180_000)),
+        };
+        let uppercase = Work {
+            tooth: Some(Tooth::new(46).unwrap()),
+            code: "D2391".to_owned(),
+            label: "Resin filling".to_owned(),
+            finished: true,
+            procedure_id: None,
+            recorded_price: Some(Paise::new(120_000)),
+        };
+        let lines = suggest(&[uncoded, uppercase], &prices(), &BTreeMap::new());
+        assert_eq!(
+            lines[1].treatment_code.as_deref(),
+            Some("composite_filling_mod")
+        );
+        assert_eq!(lines[2].treatment_code.as_deref(), Some("d2391"));
     }
 }

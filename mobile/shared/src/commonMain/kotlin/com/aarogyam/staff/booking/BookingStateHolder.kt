@@ -174,14 +174,23 @@ class BookingStateHolder(
         val rooms = clinic.reference.rooms()
         mutableState.update { s ->
             s.copy(
-                doctors = (doctors as? Outcome.Success)?.value.orEmpty().map { BookingChoice(it.id, it.displayName) },
+                doctors =
+                    (doctors as? Outcome.Success)
+                        ?.value
+                        .orEmpty()
+                        .filter { it.active }
+                        .map { BookingChoice(it.id, it.displayName) },
                 chairs =
-                    (rooms as? Outcome.Success)?.value.orEmpty().filter { it.kind == CHAIR }.map {
-                        BookingChoice(
-                            it.id,
-                            it.name,
-                        )
-                    },
+                    (rooms as? Outcome.Success)
+                        ?.value
+                        .orEmpty()
+                        .filter { it.active && it.kind == CHAIR }
+                        .map {
+                            BookingChoice(
+                                it.id,
+                                it.name,
+                            )
+                        },
                 error = (doctors as? Outcome.Failure)?.let { ScreenError.of(it.error) },
             )
         }

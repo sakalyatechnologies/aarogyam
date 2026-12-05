@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select price_paise from aarogyam.price_items\n               where code = $1 and active and deleted_at is null",
+  "query": "select price_paise from aarogyam.price_items\n               where code = $1 and active and deleted_at is null\n               limit 1",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "d92d9e811249fd4163435ea384a2acbc39eb1e29899b90017486dc5e7a82df77"
+  "hash": "1051a4c49bf5911db3e001d4ecc1d9ca64150118d3377d4c79455b64ebef3ff1"
 }

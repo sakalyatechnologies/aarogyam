@@ -78,10 +78,11 @@ internal fun VisitContent(
     var snapshot by remember { mutableStateOf(VisitSnapshot()) }
     val form = remember { CloseForm() }
     val online = rememberOnline()
-    val canBill = "billing.write" in clinic.permissions
+    val canBill = "clinical.write" in clinic.permissions
     val canFollowUp = "patients.write" in clinic.permissions
-    // The fee follows the visit's bill until it is typed; read again as treatments are saved.
-    LaunchedEffect(canBill, staged.size, view.unsent) { if (canBill) holder.loadBill() }
+    // The fee follows the visit's bill until it is typed; read again as treatments or chart marks are saved.
+    val chartSaving = (chartState as? com.aarogyam.staff.chart.ChartState.Loaded)?.saving == true
+    LaunchedEffect(canBill, staged.size, view.unsent, chartSaving) { if (canBill && !chartSaving) holder.loadBill() }
 
     /** Saves what is staged on the visit; true when nothing is left. */
     suspend fun saveStaged(): Boolean {

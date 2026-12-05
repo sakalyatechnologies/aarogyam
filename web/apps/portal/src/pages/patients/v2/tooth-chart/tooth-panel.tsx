@@ -124,12 +124,23 @@ function SelectedTooth({ patientId, tooth, surface, visitId, startVisit, canWrit
   const nextStatuses = (row: HistoryRow): readonly TxStatus[] => (row.kind === "plan" ? ["In progress", "Completed"] : ["Completed"]);
   const startAdd = () => {
     setEditing(undefined);
-    // Start where most records start: Completed, the only material that fits chosen, and a surface picked on the chart.
     const start = blankDraft();
     const first = treatmentOf(start.tx);
     setDraft({ ...start, status: "Planned", elsewhere: elsewhere.current, material: defaultMaterial(first, terms), surfaces: surface != null && allowsSurfaces(first, "Planned") ? [surface] : [] });
     setError(undefined);
     setMode("form");
+  };
+  const quickDone = (key: Draft["tx"]) => {
+    const tx = treatmentOf(key);
+    const quick: Draft = {
+      ...blankDraft(),
+      tx: key,
+      status: "Completed",
+      elsewhere: elsewhere.current,
+      material: defaultMaterial(tx, terms),
+      surfaces: surface != null && allowsSurfaces(tx, "Completed") ? [surface] : [],
+    };
+    void save(quick, undefined);
   };
   const startEdit = (row: HistoryRow) => {
     setEditing(row);
@@ -213,11 +224,32 @@ function SelectedTooth({ patientId, tooth, surface, visitId, startVisit, canWrit
           {!canWrite ? null : visitId === undefined && startVisit === undefined ? (
             <p className="tc-meta">Start the visit from the bar at the top to add treatment.</p>
           ) : (
-            <div className="tc-actions">
-              <PillButton icon={<Plus aria-hidden="true" className="size-4" />} onClick={startAdd}>
-                Add treatment
-              </PillButton>
-            </div>
+            <>
+              <div className="tc-actions">
+                <PillButton icon={<Plus aria-hidden="true" className="size-4" />} onClick={startAdd}>
+                  Add treatment
+                </PillButton>
+              </div>
+              {open ? (
+                <div className="tc-chip-row" role="group" aria-label="Quick record done today">
+                  <span className="tc-chip-label">Done today</span>
+                  {(["filling", "root_canal", "crown", "extraction"] as const).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="tc-chip"
+                      aria-label={`Record ${treatmentOf(key).label} done`}
+                      disabled={busy}
+                      onClick={() => {
+                        quickDone(key);
+                      }}
+                    >
+                      {treatmentOf(key).label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </>
           )}
           <button
             type="button"

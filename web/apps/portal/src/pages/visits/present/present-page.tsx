@@ -6,7 +6,7 @@
  * back to the overview; only the press-and-hold Exit leaves, so a patient tapping around can't land
  * in Patient 360. The query refetches after chart, plan, procedure, tooth-status and booking saves.
  */
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { apiErrorOf, visitId as parseVisitId, type ChartEntry, type MouthSnapshot, type NewChartEntry, type PatientId, type PresentStudio, type VisitId } from "@aarogyam/api-client";
@@ -40,6 +40,8 @@ const StoryXray = lazy(() => import("./own-xray.js").then((m) => ({ default: m.S
 const PinnedBar = lazy(() => import("./pinned-bar.js").then((m) => ({ default: m.PinnedBar })));
 const MoreMenu = lazy(() => import("@aarogyam/app-kit/present/more-menu").then((m) => ({ default: m.MoreMenu })));
 const BrushingPanel = lazy(() => import("@aarogyam/app-kit/present/brushing-panel").then((m) => ({ default: m.BrushingPanel })));
+const TopicsPanel = lazy(() => import("./topics-panel.js").then((m) => ({ default: m.TopicsPanel })));
+const PresentConversion = lazy(() => import("./present-conversion.js").then((m) => ({ default: m.PresentConversion })));
 type Tab = "teeth" | "xrays";
 const TABS: readonly Tab[] = ["teeth", "xrays"];
 /** A Show patient style, or the doctor's chart look. */
@@ -104,6 +106,7 @@ export function PresentPage() {
   };
   // front map or Open wide; undefined until the doctor picks, so the painted style applies its §6.2 rule
   const [paintedView, setPaintedView] = useState<PaintedView | undefined>(undefined);
+  const [topicsOpen, setTopicsOpen] = useState(false);
   const xrays = useOwnXrays(patientId, visitId);
   const hasXray = xrays.loading ? undefined : xrays.images.length > 0;
   const opening: PresentStyleId = isShipped(saved) ? saved : DEFAULT_STYLE;
@@ -122,13 +125,21 @@ export function PresentPage() {
   const storyPlans = plans.data?.items.filter((plan) => plan.status !== "declined").flatMap((plan) => plan.items);
   // all art chunks start together the moment the snapshot is here (a no-op when Show patient prefetched them)
   if (mouth.data !== undefined) preloadArt(mouth.data);
+  const brandColor = session.clinic.branding.brand;
+  const shellRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = shellRef.current;
+    if (el === null) return;
+    if (typeof brandColor === "string" && brandColor !== "") el.style.setProperty("--mv-brand", brandColor);
+    else el.style.removeProperty("--mv-brand");
+  }, [brandColor]);
   return (
     <StudioProvider studio={present.data}>
     <PinsProvider>
-    <div className="pm-shell mv-theme" data-mv-theme={theme} role="dialog" aria-modal="true" aria-label="Present mode">
+    <div ref={shellRef} className="pm-shell mv-theme" data-mv-theme={theme} role="dialog" aria-modal="true" aria-label="Present mode">
       <header className="pm-bar">
         <div className="pm-who">
-          {first === undefined ? "Present mode" : `${first}${age === undefined ? "" : `, ${String(age)}`}`}
+          {first === undefined ? session.clinic.name : `${first}${age === undefined ? "" : `, ${String(age)}`}`}
         </div>
         <div className="pm-tabs" role="tablist" aria-label="Show">
           {TABS.map((t) => (
@@ -137,6 +148,7 @@ export function PresentPage() {
             </button>
           ))}
         </div>
+        <button type="button" className="pm-chip" onClick={() => { setTopicsOpen(true); }}>Topics</button>
         {tab === "teeth" ? (
           <Suspense fallback={<span className="pm-chip pm-morechip" aria-hidden="true">More</span>}>
             <MoreMenu
@@ -185,6 +197,11 @@ export function PresentPage() {
               : model === undefined ? undefined : view === "story" ? (slot) => (
                 <StorySlot
                   model={model} slot={slot} orientation={orientation} onOrientation={setOrientation} theme={theme} shade={shade} view={paintedView} onView={setPaintedView} load3d={load3d} plans={storyPlans}
+                  planActions={canDo("clinical.write") && patientId !== undefined ? (
+                    <Suspense fallback={null}>
+                      <PresentConversion patientId={patientId} visitId={visitId} plans={plans.data?.items ?? []} />
+                    </Suspense>
+                  ) : undefined}
                   xray={hasXray === true && patientId !== undefined ? (
                     <Suspense fallback={<p role="status" className="pm-wait">Loading the X-ray…</p>}><StoryXray patientId={patientId} visitId={visitId} /></Suspense>
                   ) : undefined}
@@ -205,6 +222,11 @@ export function PresentPage() {
       {brushing ? (
         <Suspense fallback={null}>
           <BrushingPanel band={band} name={first} onClose={() => { setBrushing(false); }} />
+        </Suspense>
+      ) : null}
+      {topicsOpen ? (
+        <Suspense fallback={null}>
+          <TopicsPanel onClose={() => { setTopicsOpen(false); }} />
         </Suspense>
       ) : null}
       {canDo("clinical.write") && patientId !== undefined && visitId !== undefined ? (

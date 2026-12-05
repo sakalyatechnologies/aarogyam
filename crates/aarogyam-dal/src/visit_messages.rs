@@ -52,12 +52,18 @@ pub struct MedicineRow {
     pub generic: String,
     /// Strength, such as `500 mg`.
     pub strength: Option<String>,
+    /// Dosage form, such as `tablet` or `mouthwash`.
+    pub form: Option<String>,
+    /// Dose per intake, such as `1 tab` or `10 ml`.
+    pub dose: Option<String>,
     /// How often, such as `1-0-1`.
     pub frequency: String,
     /// When to take it, such as `after_food`.
     pub timing: Option<String>,
     /// For how many days.
     pub duration_days: Option<i16>,
+    /// Special patient instructions.
+    pub instructions: Option<String>,
 }
 
 /// The medicines of the visit's issued prescriptions, in order.
@@ -71,8 +77,11 @@ pub async fn medicines(
     let rows = sqlx::query_as!(
         MedicineRow,
         r#"select coalesce(d.generic_name, i.drug_name) as "generic!",
-                  coalesce(i.strength, d.strength) as strength, i.frequency, i.timing,
-                  i.duration_days
+                  coalesce(i.strength, d.strength) as strength,
+                  coalesce(i.form, d.form) as form,
+                  i.dose,
+                  i.frequency, i.timing,
+                  i.duration_days, i.instructions
            from aarogyam.prescriptions r
            join aarogyam.prescription_items i
              on i.org_id = r.org_id and i.prescription_id = r.id

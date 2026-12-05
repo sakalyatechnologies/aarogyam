@@ -2,27 +2,37 @@ import AarogyamShared
 import SakalyaUI
 import SwiftUI
 
-/// All the cards of one range, top to bottom: numbers, money, patients, chairs, then the mix.
+/// All the cards of one range, split cleanly between Money and Practice when finance is visible.
 struct AnalyticsCards: View {
     let view: AnalyticsView
     let onAddExpense: (() -> Void)?
+    @State private var tab: AnalyticsTab = .money
 
     var body: some View {
-        KpiGrid(view: view)
-        if view.revenue != nil {
+        let hasMoney = view.revenue != nil
+        let active: AnalyticsTab = hasMoney ? tab : .practice
+        if hasMoney {
+            let names: [AnalyticsTab: String] = [.money: a11("a11.tab.money"), .practice: a11("a11.tab.practice")]
+            SkChoiceChips(Array(AnalyticsTab.allCases), selected: [active], label: { names[$0] ?? "" }) { tab = $0 }
+        }
+        KpiGrid(view: view, tab: active)
+        if active == .money {
             MoneyChartCard(view: view)
             ExpenseCategoryCard(view: view, onAdd: onAddExpense)
+            ProceduresCard(view: view)
+            DoctorPerformanceCard(view: view)
+        } else {
+            PatientsTrendCard(view: view)
+            ChairsCard(view: view)
+            ChairTimeCard(view: view)
+            HeatCard(view: view)
+            SourcesCard(view: view)
+            if !hasMoney { ProceduresCard(view: view) }
+            MixCard(view: view)
+            AgeCard(view: view)
+            SexCard(view: view)
+            LabCard(view: view)
         }
-        PatientsTrendCard(view: view)
-        ChairsCard(view: view)
-        ChairTimeCard(view: view)
-        HeatCard(view: view)
-        SourcesCard(view: view)
-        ProceduresCard(view: view)
-        MixCard(view: view)
-        AgeCard(view: view)
-        SexCard(view: view)
-        LabCard(view: view)
     }
 }
 
@@ -64,13 +74,20 @@ struct CardNote: View {
 
 private struct KpiGrid: View {
     let view: AnalyticsView
+    let tab: AnalyticsTab
 
     var body: some View {
         let versus = a11f("a11.vs", Int(view.range.days))
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8, alignment: .top), GridItem(.flexible(), spacing: 8, alignment: .top)], spacing: 8) {
-            KpiCard(label: a11("a11.kpi.visits"), value: "\(view.patientVisits.value)", delta: view.patientVisits.deltaPercent?.intValue, note: versus)
-            KpiCard(label: a11("a11.kpi.new"), value: "\(view.newPatients.value)", delta: view.newPatients.deltaPercent?.intValue, note: a11("a11.kpi.new.note"))
-            if let revenue = view.revenue, let expenses = view.expenses {
+            if tab == .practice {
+                KpiCard(label: a11("a11.kpi.visits"), value: "\(view.patientVisits.value)", delta: view.patientVisits.deltaPercent?.intValue, note: versus)
+                KpiCard(label: a11("a11.kpi.new"), value: "\(view.newPatients.value)", delta: view.newPatients.deltaPercent?.intValue, note: a11("a11.kpi.new.note"))
+                KpiCard(
+                    label: a11("a11.kpi.chair"), value: view.avgChairMinutes.map { a11f("a11.minutes", $0.intValue) } ?? "–",
+                    delta: nil, note: a11("a11.kpi.chair.note")
+                )
+                KpiCard(label: a11("a11.kpi.util"), value: "\(Int((Double(view.chairUtilization) * 100).rounded()))%", delta: nil, note: a11("a11.kpi.util.note"))
+            } else if let revenue = view.revenue, let expenses = view.expenses {
                 KpiCard(label: a11("a11.kpi.revenue"), value: AnalyticsFormat.rupees(paise: revenue.value), delta: revenue.deltaPercent?.intValue, note: versus)
                 KpiCard(label: a11("a11.kpi.expenses"), value: AnalyticsFormat.rupees(paise: expenses.value), delta: expenses.deltaPercent?.intValue, note: versus, goodWhenDown: true)
                 if let net = view.netPaise {
@@ -80,11 +97,6 @@ private struct KpiGrid: View {
                     KpiCard(label: a11("a11.kpi.payments"), value: "\(payments.int64Value)", delta: nil, note: a11("a11.kpi.payments.note"))
                 }
             }
-            KpiCard(
-                label: a11("a11.kpi.chair"), value: view.avgChairMinutes.map { a11f("a11.minutes", $0.intValue) } ?? "–",
-                delta: nil, note: a11("a11.kpi.chair.note")
-            )
-            KpiCard(label: a11("a11.kpi.util"), value: "\(Int((Double(view.chairUtilization) * 100).rounded()))%", delta: nil, note: a11("a11.kpi.util.note"))
         }
     }
 }

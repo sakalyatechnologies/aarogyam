@@ -143,6 +143,25 @@ pub struct Analytics {
     pub lab_orders_received: i64,
     /// Their average days from sent to received, to one decimal; `None` when there were none.
     pub lab_turnaround_days: Option<f64>,
+    /// Per-doctor clinical and financial summary over the range, highest collected (or patients seen) first.
+    pub doctors: Vec<DoctorSummary>,
+}
+
+/// One doctor's clinical and financial summary over the report range.
+#[derive(Debug, Clone)]
+pub struct DoctorSummary {
+    /// The practitioner's id.
+    pub practitioner_id: Uuid,
+    /// Display name.
+    pub name: String,
+    /// Distinct patients seen in the range.
+    pub patients_seen: i64,
+    /// Procedures marked done in the range.
+    pub procedures_done: i64,
+    /// Issued invoice total (paise) on this doctor's visits; `None` without `finance.view`.
+    pub billed: Option<Paise>,
+    /// Received payments (paise) allocated to this doctor's visits; `None` without `finance.view`.
+    pub collected: Option<Paise>,
 }
 
 /// Procedures done under one bill category.
@@ -504,6 +523,31 @@ fn build(from: Date, to: Date, bucket: Bucket, money: bool, rows: &AnalyticsRows
             Some((weekday, hour, row.count))
         })
         .collect();
+    let mut doctors: Vec<DoctorSummary> = rows
+        .doctors
+        .iter()
+        .filter(|d| {
+            d.patients_seen > 0
+                || d.procedures_done > 0
+                || d.billed_paise > 0
+                || d.collected_paise > 0
+        })
+        .map(|d| DoctorSummary {
+            practitioner_id: d.practitioner_id,
+            name: d.name.clone(),
+            patients_seen: d.patients_seen,
+            procedures_done: d.procedures_done,
+            billed: money.then(|| Paise::new(d.billed_paise)),
+            collected: money.then(|| Paise::new(d.collected_paise)),
+        })
+        .collect();
+    doctors.sort_by(|a, b| {
+        b.collected
+            .map_or(0, Paise::get)
+            .cmp(&a.collected.map_or(0, Paise::get))
+            .then_with(|| b.patients_seen.cmp(&a.patients_seen))
+            .then_with(|| a.name.cmp(&b.name))
+    });
     Analytics {
         from,
         to,
@@ -527,6 +571,7 @@ fn build(from: Date, to: Date, bucket: Bucket, money: bool, rows: &AnalyticsRows
             rows.lab_received.orders,
             rows.lab_received.total_minutes,
         ),
+        doctors,
     }
 }
 

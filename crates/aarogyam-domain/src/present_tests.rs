@@ -28,11 +28,12 @@ fn found(studio: &PresentStudio) -> Vec<(u8, &str)> {
 
 #[test]
 fn situations_come_from_recorded_fields_only() {
-    // 14 missing; 37 caries near the pulp; 38 impacted; 36 and 47 have only a planned root canal.
+    // 14 missing; 31 bleeding gums; 37 caries near the pulp; 38 impacted; 36 and 47 have only a planned root canal.
     assert_eq!(
         found(&build(&adult())),
         [
             (14, "missing"),
+            (31, "gum_bleeding"),
             (36, "deep_decay"),
             (37, "deep_decay"),
             (38, "impacted_wisdom"),
@@ -75,13 +76,14 @@ fn each_situation_carries_the_options_with_the_five_facts() {
             .map(|o| o.key.as_str())
             .collect()
     };
-    // Every tooth of the adult fixture has a plan, so no "wait" option is offered and the plan is first.
+    // Every planned tooth omits "wait" and puts the plan first; 31 has bleeding gums with no plan yet.
     assert_eq!(keys(0), ["implant", "bridge"]);
+    assert_eq!(keys(1), ["scaling", "wait"]);
     assert_eq!(
-        keys(1),
+        keys(2),
         ["rct_crown", "extract_implant", "extract_bridge", "extract"]
     );
-    assert_eq!(keys(3), ["remove"]);
+    assert_eq!(keys(4), ["remove"]);
     for o in studio.situations.iter().flat_map(|s| &s.options) {
         assert!(o.visits.min <= o.visits.max, "{}", o.key);
         assert!(
@@ -237,7 +239,15 @@ fn the_option_data_is_consistent() {
             .keys()
             .map(String::as_str)
             .collect::<Vec<_>>(),
-        ["deep_decay", "impacted_wisdom", "infection", "missing"]
+        [
+            "cavity",
+            "deep_decay",
+            "fractured",
+            "gum_bleeding",
+            "impacted_wisdom",
+            "infection",
+            "missing"
+        ]
     );
     for def in options.situations.values().flat_map(|s| &s.options) {
         assert!(options.comfort.contains_key(&def.comfort), "{}", def.key);
@@ -483,19 +493,25 @@ fn the_option_matching_the_plan_is_suggested_and_first() {
         first,
         [
             ("implant", true),
+            ("scaling", false),
             ("rct_crown", true),
             ("rct_crown", true),
             ("remove", true),
             ("rct_crown", true)
         ]
     );
-    // With nothing planned, "Wait and watch" is offered first and nothing is suggested.
+    // With nothing planned, "Wait and watch" is offered first on deep_decay and nothing is suggested.
     let mut snapshot = adult();
     for t in &mut snapshot.teeth {
         t.treatments.clear();
     }
     let studio = build(&snapshot);
-    assert_eq!(studio.situations[1].options[0].key, "wait");
+    let deep = studio
+        .situations
+        .iter()
+        .find(|s| s.key == "deep_decay")
+        .unwrap();
+    assert_eq!(deep.options[0].key, "wait");
     assert!(
         studio
             .situations
@@ -526,4 +542,62 @@ fn every_situation_has_if_wait_words_in_plain_stages() {
     }
     let studio = build(&adult());
     assert!(studio.situations.iter().all(|s| !s.if_wait.is_empty()));
+}
+
+#[test]
+fn cavity_fractured_and_material_prices_work() {
+    let mut snapshot = adult();
+    let template = snapshot.teeth[0].clone();
+    snapshot.teeth.clear();
+    let mut t16 = template.clone();
+    t16.tooth = 16;
+    t16.problems = vec!["caries".to_owned()];
+    t16.finding = Some("caries".to_owned());
+    t16.details = None;
+    t16.treatments.clear();
+    let mut t21 = template;
+    t21.tooth = 21;
+    t21.problems = vec!["fractured".to_owned()];
+    t21.finding = Some("fractured".to_owned());
+    t21.details = None;
+    t21.treatments.clear();
+    snapshot.teeth.push(t16);
+    snapshot.teeth.push(t21);
+    let studio = build(&snapshot);
+    assert_eq!(found(&studio), [(16, "cavity"), (21, "fractured")]);
+
+    let mut settings = PresentSettings {
+        show_prices: true,
+        price_map: BTreeMap::new(),
+    };
+    settings
+        .price_map
+        .insert("crown:zirconia".to_owned(), "CRN-ZIR".to_owned());
+    settings
+        .price_map
+        .insert("crown:pfm".to_owned(), "CRN-PFM".to_owned());
+    settings
+        .price_map
+        .insert("crown".to_owned(), "CRN-BASE".to_owned());
+    let list = vec![
+        ("CRN-ZIR".to_owned(), 800_000),
+        ("CRN-PFM".to_owned(), 450_000),
+        ("CRN-BASE".to_owned(), 400_000),
+    ];
+    let mats = material_prices(&settings, &list);
+    assert_eq!(
+        mats,
+        vec![
+            MaterialPrice {
+                procedure: "crown".to_owned(),
+                material: "pfm".to_owned(),
+                from_paise: 450_000,
+            },
+            MaterialPrice {
+                procedure: "crown".to_owned(),
+                material: "zirconia".to_owned(),
+                from_paise: 800_000,
+            },
+        ]
+    );
 }

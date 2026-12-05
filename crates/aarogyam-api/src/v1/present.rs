@@ -32,6 +32,11 @@ pub struct PresentStudio {
     #[schema(required = false)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prices: Option<Vec<PresentPrice>>,
+    /// "From" prices per `procedure:material` key (e.g., `crown` + `zirconia`), when the clinic
+    /// mapped material prices and turned prices on.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub material_prices: Option<Vec<PresentMaterialPrice>>,
 }
 
 /// A "from" price for one option.
@@ -40,6 +45,17 @@ pub struct PresentPrice {
     /// The option's key.
     pub option_key: String,
     /// Sum of the clinic's mapped price items, in paise.
+    pub from_paise: i64,
+}
+
+/// A "from" price for one procedure + material pair.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PresentMaterialPrice {
+    /// Seeded procedure id (`crown`, `filling`).
+    pub procedure: String,
+    /// Seeded material id (`zirconia`, `pfm`, `composite`).
+    pub material: String,
+    /// Active price item amount, in paise.
     pub from_paise: i64,
 }
 
@@ -165,6 +181,15 @@ impl From<domain::PresentStudio> for PresentStudio {
                 p.into_iter()
                     .map(|p| PresentPrice {
                         option_key: p.option_key,
+                        from_paise: p.from_paise,
+                    })
+                    .collect()
+            }),
+            material_prices: s.material_prices.map(|m| {
+                m.into_iter()
+                    .map(|p| PresentMaterialPrice {
+                        procedure: p.procedure,
+                        material: p.material,
                         from_paise: p.from_paise,
                     })
                     .collect()

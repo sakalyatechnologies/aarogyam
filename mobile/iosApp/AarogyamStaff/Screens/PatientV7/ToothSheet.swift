@@ -52,10 +52,10 @@ private struct ToothSheetBody: View {
                         SkPillButton(pv("pv.tooth.add"), wide: true) { sheet.beginTreatment(); adding = true }
                     }
                     ToothTreatmentRows(sheet: sheet, canRecord: chart.canRecord, history: selection.history, terms: chart.terms)
+                    historyCard
                     ToothMoreDetails {
                         nowCard
                         if chart.canRecord { ToothDetailsCard(sheet: sheet, tooth: selection.tooth.number, details: selection.details) }
-                        historyCard
                     }
                 }
             }

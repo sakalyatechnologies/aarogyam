@@ -216,12 +216,18 @@ pub struct Medicine {
     pub generic: String,
     /// Strength, such as `500 mg`.
     pub strength: Option<String>,
+    /// Dosage form, such as `tablet` or `mouthwash`.
+    pub form: Option<String>,
+    /// Dose per intake, such as `1 tab`.
+    pub dose: Option<String>,
     /// How often, such as `1-0-1`.
     pub frequency: String,
     /// When to take it, such as `after_food`.
     pub timing: Option<String>,
     /// For how many days.
     pub days: Option<u16>,
+    /// Special instructions for the patient.
+    pub instructions: Option<String>,
 }
 
 /// Care at home after one of today's treatments.
@@ -295,6 +301,8 @@ pub struct Summary {
     pub treatments: Vec<Treatment>,
     /// When the next follow-up falls due, if one is planned.
     pub follow_up_on: Option<Date>,
+    /// The next booked or confirmed appointment for the patient, if one exists.
+    pub next_booked_at: Option<OffsetDateTime>,
     /// The clinic's verified portal host, which serves the booking page at `/book`.
     pub booking_host: Option<String>,
     /// When the link stops working.
@@ -400,9 +408,12 @@ async fn extras_in(
         .map(|row| Medicine {
             generic: row.generic,
             strength: row.strength,
+            form: row.form,
+            dose: row.dose,
             frequency: row.frequency,
             timing: row.timing,
             days: row.duration_days.and_then(|d| u16::try_from(d).ok()),
+            instructions: row.instructions,
         })
         .collect();
     Ok(Extras {
@@ -512,6 +523,7 @@ pub async fn open(
         let discussed = shared_discussed(tx, visit.id).await?;
         let visited_on = clinic_today(&timezone, visit.started_at);
         let follow_up_on = dal::next_follow_up(tx.conn(), visit.patient_id, visited_on).await?;
+        let next_booked_at = extras_dal::next_booked(tx.conn(), visit.patient_id, now).await?;
         let booking_host = aarogyam_dal::staff::portal_host(tx.conn()).await?;
         let (offers, referral) = page_offers(
             tx,
@@ -547,6 +559,7 @@ pub async fn open(
             doctor_name,
             treatments: extras.treatments,
             follow_up_on,
+            next_booked_at,
             booking_host,
             expires_at: link.expires_at,
             chief_complaint: visit.chief_complaint,

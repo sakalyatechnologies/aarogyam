@@ -156,6 +156,23 @@ pub struct HourCount {
     pub count: i64,
 }
 
+/// Per-doctor clinical and revenue totals over the report range.
+#[derive(Debug, Clone)]
+pub struct DoctorPerformanceRow {
+    /// The practitioner's id.
+    pub practitioner_id: Uuid,
+    /// Their display name.
+    pub name: String,
+    /// Distinct patients with visits started under this doctor in the range.
+    pub patients_seen: i64,
+    /// Procedures marked done by this doctor in the range.
+    pub procedures_done: i64,
+    /// Issued invoice total (paise) on this doctor's visits; zero unless money was asked for.
+    pub billed_paise: i64,
+    /// Received payments (paise) allocated to this doctor's visits' invoices; zero unless money was asked for.
+    pub collected_paise: i64,
+}
+
 /// Everything [`analytics`] returns. Money lists are empty unless asked for.
 #[derive(Debug, Clone, Default)]
 pub struct AnalyticsRows {
@@ -196,6 +213,8 @@ pub struct AnalyticsRows {
     pub booked_visits: i64,
     /// Walk-in tokens in the range (not those who left without being seen).
     pub walk_ins: i64,
+    /// Per-doctor clinical and financial summary over the range.
+    pub doctors: Vec<DoctorPerformanceRow>,
 }
 
 /// Lab orders received back in a range.
@@ -354,7 +373,41 @@ pub async fn analytics(
            select 'hours', null, null, null, h.weekday::bigint,
                   sum(extract(epoch from h.ends - h.starts) / 60)::bigint, 0, h.branch_id
            from aarogyam.clinic_hours h
-           group by 5, 8"#,
+           group by 5, 8
+           union all
+           select 'doc_act', null, pr.id::text, pr.display_name,
+                  (select count(distinct e.patient_id)
+                     from aarogyam.encounters e
+                    where e.clinician_id = pr.membership_id
+                      and e.started_at >= $5 and e.started_at < $6)::bigint,
+                  (select count(*)
+                     from aarogyam.procedures p
+                    where p.clinician_id = pr.membership_id and p.status = 'done'
+                      and p.performed_at >= $5 and p.performed_at < $6)::bigint,
+                  case when $7 then
+                    (select coalesce(sum(i.total_paise), 0)::bigint
+                       from aarogyam.invoices i
+                       join aarogyam.encounters e on e.org_id = i.org_id and e.id = i.encounter_id
+                      where e.clinician_id = pr.membership_id
+                        and i.status = 'issued'
+                        and coalesce(i.issued_at, i.created_at) >= $5
+                        and coalesce(i.issued_at, i.created_at) < $6)
+                  else 0::bigint end,
+                  null
+           from aarogyam.practitioners pr
+           where pr.deleted_at is null
+           union all
+           select 'doc_col', null, pr.id::text, null,
+                  (select coalesce(sum(al.amount_paise), 0)::bigint
+                     from aarogyam.payment_allocations al
+                     join aarogyam.payments m on m.org_id = al.org_id and m.id = al.payment_id
+                     join aarogyam.invoices i on i.org_id = al.org_id and i.id = al.invoice_id
+                     join aarogyam.encounters e on e.org_id = i.org_id and e.id = i.encounter_id
+                    where e.clinician_id = pr.membership_id and m.status = 'received'
+                      and m.received_at >= $5 and m.received_at < $6),
+                  0, 0, null
+           from aarogyam.practitioners pr
+           where $7 and pr.deleted_at is null"#,
         query.timezone,
         query.bucket,
         query.from,
@@ -363,9 +416,10 @@ pub async fn analytics(
         query.end,
         query.money,
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     let mut out = AnalyticsRows::default();
+    let mut doc_collected: std::collections::HashMap<Uuid, i64> = std::collections::HashMap::new();
     for row in rows {
         let (a, b, c) = (row.a.unwrap_or(0), row.b.unwrap_or(0), row.c.unwrap_or(0));
         let room_id = row.key.as_deref().and_then(|key| Uuid::parse_str(key).ok());
@@ -471,8 +525,31 @@ pub async fn analytics(
                     });
                 }
             }
+            ("doc_act", _) => {
+                if let (Some(practitioner_id), Some(name)) = (room_id, row.label) {
+                    out.doctors.push(DoctorPerformanceRow {
+                        practitioner_id,
+                        name,
+                        patients_seen: a,
+                        procedures_done: b,
+                        billed_paise: c,
+                        collected_paise: 0,
+                    });
+                }
+            }
+            ("doc_col", _) => {
+                if let Some(practitioner_id) = room_id {
+                    doc_collected.insert(practitioner_id, a);
+                }
+            }
             _ => {}
         }
     }
+    for doc in &mut out.doctors {
+        if let Some(&collected) = doc_collected.get(&doc.practitioner_id) {
+            doc.collected_paise = collected;
+        }
+    }
+    out.doctors.sort_by(|x, y| x.name.cmp(&y.name));
     Ok(out)
 }

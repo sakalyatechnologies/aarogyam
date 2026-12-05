@@ -96,12 +96,10 @@ private struct PresentBody: View {
         .background(theme.roles.background.color)
     }
 
-    /// Board, then map, then out: the page answers false once it is at the overview.
+    /// Steps back inside Present mode (detail -> overview) without ever dismissing into staff
+    /// records while showing; HoldToExit is the sole exit from the overview for patient privacy.
     private func back() {
         guard let webView, case .showing = onEnum(of: state) else { return dismiss() }
-        webView.evaluateJavaScript(StoryBridge.shared.BACK) { answer, _ in
-            let text = (answer as? Bool).map { $0 ? "true" : "false" } ?? (answer as? String)
-            if !StoryBridge.shared.wentBack(answer: text) { dismiss() }
-        }
+        webView.evaluateJavaScript(StoryBridge.shared.BACK, completionHandler: nil)
     }
 }

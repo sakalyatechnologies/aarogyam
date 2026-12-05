@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactElement } from "react";
 
 import materialsFile from "../../../../../specialties/dental/present/materials.json" with { type: "json" };
 import outcomesFile from "../../../../../specialties/dental/present/outcomes.json" with { type: "json" };
+import { formatRupees } from "../format.js";
 import { loadShapes, loadToothArt, toothTypeOf } from "../mouth-art/loaders.js";
 import { overlayPart, type Overlay } from "../mouth-art/overlays.js";
 import { ArtSvg } from "../mouth-art/react.js";
@@ -34,9 +35,9 @@ const outcomes: Record<string, OutcomeDef> = outcomesFile.outcomes;
 
 /** Which group of materials suits what is recorded on a tooth, or none. */
 export function materialGroupFor(situationKeys: readonly string[], t: SnapTooth | undefined): string | undefined {
-  if (t?.finding === "crown" || situationKeys.includes("deep_decay")) return "crown";
+  if (t?.finding === "crown" || situationKeys.includes("deep_decay") || situationKeys.includes("infection") || situationKeys.includes("fractured")) return "crown";
   if (t?.finding === "implant" || situationKeys.includes("missing")) return "implant_crown";
-  if (t?.finding === "filled" || (t?.finding === "caries" && t.details?.caries_depth !== "near_pulp")) return "filling";
+  if (t?.finding === "filled" || situationKeys.includes("cavity") || (t?.finding === "caries" && t.details?.caries_depth !== "near_pulp")) return "filling";
   return undefined;
 }
 
@@ -76,11 +77,15 @@ function Outcome({ def }: { def: MaterialDef }): ReactElement {
 
 export interface MaterialChoiceProps { group: string; tooth: number }
 
+const procedureOfGroup = (group: string): string => (group === "filling" ? "filling" : "crown");
+
 /** The materials of one group side by side, each painted on this tooth. */
 export function MaterialChoice({ group: key, tooth }: MaterialChoiceProps): ReactElement | null {
   const def = groups[key];
+  const studio = useStudio();
   const [art, setArt] = useState<{ tooth: ToothArt; shapes: ShapeSet } | undefined>(undefined);
   const [failed, setFailed] = useState(false);
+  const [priced, setPriced] = useState(false);
   const type = toothTypeOf(tooth);
   useEffect(() => {
     let live = true;
@@ -89,28 +94,58 @@ export function MaterialChoice({ group: key, tooth }: MaterialChoiceProps): Reac
     return () => { live = false; };
   }, [type]);
   if (def === undefined) return null;
+  const proc = procedureOfGroup(key);
+  const matPrices = (studio?.material_prices ?? []).filter((p) => p.procedure === proc);
+  const canPrice = matPrices.length > 0;
+  const priceOf = (matKey: string) => matPrices.find((p) => p.material === matKey)?.from_paise;
   return (
     <section className="ps-opts ps-mats" aria-label={def.title} data-material-group={key}>
-      <h4 className="ps-h">{def.title}<RecordBadge /></h4>
+      <div className="ps-opts-bar">
+        <h4 className="ps-h">{def.title}<RecordBadge /></h4>
+        {canPrice ? (
+          <div className="ps-seg" role="group" aria-label="Material prices">
+            <button type="button" aria-pressed={priced} onClick={() => { setPriced(!priced); }}>Prices</button>
+          </div>
+        ) : null}
+      </div>
       <p className="ps-muted">{def.intro}</p>
       <ul className="ps-opt-list">
-        {def.materials.map((m) => (
-          <li key={m.key} className="ps-opt" data-material={m.key}>
-            <b className="ps-opt-h">{m.label}</b>
-            <div className="ps-pic-art">
-              {art === undefined || failed ? null : <ArtSvg scene={materialScene(art.tooth, art.shapes, tooth, def, m.key)} label={`${m.label} on tooth ${String(tooth)}`} />}
-            </div>
-            <dl className="ps-opt-facts">
-              <div data-row="what"><dt>What it is</dt><dd>{m.summary}</dd></div>
-              <div data-row="look"><dt>How it looks</dt><dd>{m.looks_like}</dd></div>
-              <div data-row="life"><dt>How long it usually lasts</dt><dd><Outcome def={m} /></dd></div>
-              <div data-row="cost"><dt>Cost level</dt><dd><span role="img" aria-label={`Level ${String(m.cost_tier)} of 4, a guide and not a price`}>{level(m.cost_tier)}</span></dd></div>
-              {m.strength === "" ? null : <div data-row="strength"><dt>Strength</dt><dd>{m.strength}<small>{" Your clinic's guidance"}</small></dd></div>}
-              {m.best_for === "" ? null : <div data-row="best_for"><dt>Best for</dt><dd>{m.best_for}<small>{" Your clinic's guidance"}</small></dd></div>}
-            </dl>
-            <IllustrationBadge>Illustration · general guidance</IllustrationBadge>
-          </li>
-        ))}
+        {def.materials.map((m) => {
+          const fromPaise = priceOf(m.key);
+          return (
+            <li key={m.key} className="ps-opt" data-material={m.key}>
+              <b className="ps-opt-h">{m.label}</b>
+              <div className="ps-pic-art">
+                {art === undefined || failed ? null : <ArtSvg scene={materialScene(art.tooth, art.shapes, tooth, def, m.key)} label={`${m.label} on tooth ${String(tooth)}`} />}
+              </div>
+              <dl className="ps-opt-facts">
+                <div data-row="what"><dt>What it is</dt><dd>{m.summary}</dd></div>
+                <div data-row="look"><dt>How it looks</dt><dd>{m.looks_like}</dd></div>
+                <div data-row="life"><dt>How long it usually lasts</dt><dd><Outcome def={m} /></dd></div>
+                <div data-row="cost">
+                  <dt>{canPrice && priced ? "Typical cost" : "Cost level"}</dt>
+                  <dd>
+                    {canPrice && priced ? (
+                      fromPaise === undefined ? (
+                        <span className="ps-muted">Ask the front desk</span>
+                      ) : (
+                        <>
+                          <b>{`From ${formatRupees(fromPaise)}`}</b>
+                          <small>{" Final cost after examination"}</small>
+                        </>
+                      )
+                    ) : (
+                      <span role="img" aria-label={`Level ${String(m.cost_tier)} of 4, a guide and not a price`}>{level(m.cost_tier)}</span>
+                    )}
+                  </dd>
+                </div>
+                {m.strength === "" ? null : <div data-row="strength"><dt>Strength</dt><dd>{m.strength}<small>{" Your clinic's guidance"}</small></dd></div>}
+                {m.best_for === "" ? null : <div data-row="best_for"><dt>Best for</dt><dd>{m.best_for}<small>{" Your clinic's guidance"}</small></dd></div>}
+              </dl>
+              <IllustrationBadge>Illustration · general guidance</IllustrationBadge>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

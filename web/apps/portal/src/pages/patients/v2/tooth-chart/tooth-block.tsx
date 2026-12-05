@@ -1,13 +1,14 @@
-import { MonitorSmartphone } from "lucide-react";
+import { MonitorSmartphone, Sparkles } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useCallback, useEffect, useState } from "react";
 
-import type { Patient, ToothSurface } from "@aarogyam/api-client";
+import { randomUuid, visitId as visitIdSchema, type Patient, type ToothSurface } from "@aarogyam/api-client";
 import { ApiErrorNotice } from "@aarogyam/app-kit";
+import { useToast } from "@sakalya/ui";
 
 import { SkeletonRows } from "../../../../components/skeleton-rows.js";
 import { useClinic } from "../../../../clinic.js";
-import { useDentalChart, usePatient, useProcedures, useStaff, useVisitMouth, useVisits } from "../../../../queries.js";
+import { useDentalChart, usePatient, useProcedures, useRecordProcedure, useStaff, useVisitMouth, useVisits } from "../../../../queries.js";
 import { usePlans } from "../../../treatment-plans/queries.js";
 import { Odontogram } from "../../../visits/odontogram/odontogram.js";
 import { ExplainMode } from "../explain/explain-mode.js";
@@ -20,10 +21,14 @@ import { ChartKey, DENTITIONS, LOOKS, ToothChart, VIEWS } from "./tooth-chart.js
 import { ToothPanel } from "./tooth-panel.js";
 import { useChartPrefs, type ChartDentition } from "./use-chart-prefs.js";
 
+const NO_VISIT = visitIdSchema.parse("no-visit");
+
 /** The New look tooth chart: rows or 3D arch, with the tooth's history and the Add treatment form beside it. */
 export function ToothChartBlock({ patientId }: { patientId: Patient["id"] }) {
   const { can, session } = useClinic();
+  const toast = useToast();
   const visit = useVisitSession();
+  const recordProcedure = useRecordProcedure(visit.visit?.id ?? NO_VISIT, patientId);
   const chart = useDentalChart(patientId);
   const plans = usePlans(patientId);
   const procedures = useProcedures(can("clinical.read") ? patientId : undefined);
@@ -157,6 +162,24 @@ export function ToothChartBlock({ patientId }: { patientId: Patient["id"] }) {
               <ChartKey view={prefs.look === "classic" ? "treatment" : prefs.view} />
             </div>
           </PopoverPill>
+          {multiOpen && visit.visit !== undefined ? (
+            <PillButton
+              variant="ghost"
+              disabled={recordProcedure.isPending}
+              icon={<Sparkles aria-hidden="true" />}
+              onClick={() => {
+                recordProcedure.mutate(
+                  { name: "Scaling", surfaces: [], status: "done", code: { system: "aarogyam", code: "scaling" }, client_id: randomUuid() },
+                  {
+                    onSuccess: () => { toast.show({ title: "Full-mouth scaling recorded", tone: "success" }); },
+                    onError: () => { toast.show({ title: "Couldn't record scaling. Please try again.", tone: "danger" }); },
+                  },
+                );
+              }}
+            >
+              Scaling
+            </PillButton>
+          ) : null}
           {/* one mode (§1.12): Show patient opens Present with Teeth and X-rays tabs; without a visit, the X-rays alone */}
           <PillButton
             variant="ghost"

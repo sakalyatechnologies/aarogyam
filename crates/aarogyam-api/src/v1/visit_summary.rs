@@ -124,12 +124,24 @@ pub struct SummaryMedicine {
     pub generic: String,
     /// Strength, such as `500 mg`.
     pub strength: Option<String>,
+    /// Dosage form, such as `tablet` or `mouthwash`.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<String>,
+    /// Dose per intake, such as `1 tab`.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dose: Option<String>,
     /// How often, such as `1-0-1` (morning, afternoon, night).
     pub frequency: String,
     /// When to take it, such as `after_food`.
     pub timing: Option<String>,
     /// For how many days.
     pub duration_days: Option<u16>,
+    /// Special patient instructions.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
 }
 
 /// Care at home after one of today's treatments.
@@ -162,6 +174,10 @@ pub struct VisitSummary {
     pub treatments: Vec<SummaryTreatment>,
     /// When the next follow-up falls due (`YYYY-MM-DD`), if one is planned.
     pub follow_up_on: Option<String>,
+    /// When the next booked or confirmed appointment starts (RFC 3339), if one exists.
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_booked_at: Option<String>,
     /// Where to book the next visit: the clinic's public booking page, when it has a portal.
     pub booking_path: Option<String>,
     /// The clinic's verified portal host; the booking page is `https://{host}/book`.
@@ -304,6 +320,7 @@ impl From<Summary> for VisitSummary {
                 })
                 .collect(),
             follow_up_on: summary.follow_up_on.map(day),
+            next_booked_at: summary.next_booked_at.map(rfc3339),
             booking_path: summary.booking_host.as_ref().map(|_| "/book".to_owned()),
             booking_host: summary.booking_host,
             expires_at: rfc3339(summary.expires_at),
@@ -328,9 +345,12 @@ impl From<Summary> for VisitSummary {
                     .map(|line| SummaryMedicine {
                         generic: line.generic,
                         strength: line.strength,
+                        form: line.form,
+                        dose: line.dose,
                         frequency: line.frequency,
                         timing: line.timing,
                         duration_days: line.days,
+                        instructions: line.instructions,
                     })
                     .collect(),
             ),

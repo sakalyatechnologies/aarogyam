@@ -340,6 +340,10 @@ pub struct PresentStudio {
     /// prices on (see [`prices`]). An option with an unmapped part has no entry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prices: Option<Vec<OptionPrice>>,
+    /// "From" prices per `procedure:material` key (e.g., `crown:zirconia`, `filling:composite`);
+    /// only when the caller has `billing.read` and the clinic turned prices on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_prices: Option<Vec<MaterialPrice>>,
 }
 
 /// A "from" price for one option, summed from the clinic's price list.
@@ -348,6 +352,17 @@ pub struct OptionPrice {
     /// The option's key.
     pub option_key: String,
     /// Sum of the mapped price items, in paise.
+    pub from_paise: i64,
+}
+
+/// A "from" price for one procedure + material pair (e.g. `crown` + `zirconia`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MaterialPrice {
+    /// Seeded procedure id (e.g. `crown`, `filling`).
+    pub procedure: String,
+    /// Seeded material id (e.g. `zirconia`, `pfm`, `composite`).
+    pub material: String,
+    /// Active price item amount, in paise.
     pub from_paise: i64,
 }
 
@@ -460,6 +475,27 @@ pub fn prices(
     out
 }
 
+/// "From" prices for every `procedure:material` entry mapped in `settings.price_map`.
+#[must_use]
+pub fn material_prices(
+    settings: &PresentSettings,
+    price_list: &[(String, i64)],
+) -> Vec<MaterialPrice> {
+    settings
+        .price_map
+        .iter()
+        .filter_map(|(key, code)| {
+            let (procedure, material) = key.split_once(':')?;
+            let (_, from_paise) = price_list.iter().find(|(c, _)| c == code)?;
+            Some(MaterialPrice {
+                procedure: procedure.to_owned(),
+                material: material.to_owned(),
+                from_paise: *from_paise,
+            })
+        })
+        .collect()
+}
+
 fn is_permanent(tooth: u8) -> bool {
     (11..=48).contains(&tooth) && (1..=8).contains(&(tooth % 10))
 }
@@ -468,6 +504,7 @@ fn is_permanent(tooth: u8) -> bool {
 fn situations_of(t: &MouthTooth) -> Vec<&'static str> {
     let mut keys = Vec::new();
     let details = t.details.as_ref();
+    let permanent = is_permanent(t.tooth);
     let caries = t.problems.iter().any(|p| p == "caries");
     let near_pulp = details.is_some_and(|d| d.caries_depth.as_deref() == Some("near_pulp"));
     let infection = details.is_some_and(|d| d.infection.is_some());
@@ -475,16 +512,30 @@ fn situations_of(t: &MouthTooth) -> Vec<&'static str> {
         keys.push("infection");
     } else if caries && near_pulp {
         keys.push("deep_decay");
+    } else if caries && permanent {
+        keys.push("cavity");
     }
-    if is_permanent(t.tooth) && t.tooth % 10 != 8 && t.finding.as_deref() == Some("missing") {
+    if permanent
+        && (t.finding.as_deref() == Some("fractured")
+            || t.problems.iter().any(|p| p == "fractured"))
+    {
+        keys.push("fractured");
+    }
+    if permanent && t.tooth % 10 != 8 && t.finding.as_deref() == Some("missing") {
         keys.push("missing");
     }
     let eruption = details.and_then(|d| d.eruption.as_deref());
-    if is_permanent(t.tooth)
+    if permanent
         && t.tooth % 10 == 8
         && matches!(eruption, Some("impacted" | "partial" | "unerupted"))
     {
         keys.push("impacted_wisdom");
+    }
+    if permanent
+        && details
+            .is_some_and(|d| d.bleeding == Some(true) || d.pocket_mm.is_some_and(|mm| mm >= 4))
+    {
+        keys.push("gum_bleeding");
     }
     keys
 }
@@ -604,6 +655,7 @@ pub fn build(snapshot: &MouthSnapshot) -> PresentStudio {
     PresentStudio {
         situations,
         prices: None,
+        material_prices: None,
     }
 }
 

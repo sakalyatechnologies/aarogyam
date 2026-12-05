@@ -12,10 +12,24 @@ import { usePriceItems } from "../billing/queries.js";
 /** The parts the usual options price, by seeded procedure id (specialties/dental/present/options.json). */
 const PARTS: readonly { key: string; label: string }[] = [
   { key: "root_canal", label: "Root canal treatment" },
-  { key: "crown", label: "Crown" },
+  { key: "crown", label: "Crown (default)" },
+  { key: "filling", label: "Tooth-coloured filling" },
   { key: "extraction", label: "Extraction" },
   { key: "implant", label: "Implant" },
   { key: "bridge", label: "Bridge" },
+  { key: "veneer", label: "Veneer" },
+  { key: "scaling", label: "Scaling & polishing" },
+];
+
+/** Optional material-specific prices shown when comparing caps or fillings in Show patient. */
+const MATERIAL_PARTS: readonly { key: string; label: string }[] = [
+  { key: "crown:pfm", label: "Crown · Metal-ceramic (PFM)" },
+  { key: "crown:zirconia", label: "Crown · Zirconia" },
+  { key: "crown:layered_zirconia", label: "Crown · Layered zirconia" },
+  { key: "crown:emax", label: "Crown · E-max (all-ceramic)" },
+  { key: "filling:composite", label: "Filling · Composite" },
+  { key: "filling:glass_ionomer", label: "Filling · Glass ionomer (GIC)" },
+  { key: "filling:amalgam", label: "Filling · Amalgam" },
 ];
 
 const NONE = "none";
@@ -66,6 +80,20 @@ export function PresentPanel() {
         onCheckedChange={(next) => { save({ ...current, show_prices: next }); }}
       />
       {PARTS.map((part) => (
+        <div key={part.key} className="mk-row">
+          <span>{part.label}</span>
+          <Select
+            options={options}
+            value={current.price_map[part.key] ?? NONE}
+            onValueChange={(code) => {
+              const rest = Object.fromEntries(Object.entries(current.price_map).filter(([k]) => k !== part.key));
+              save({ ...current, price_map: code === NONE ? rest : { ...rest, [part.key]: code } });
+            }}
+          />
+        </div>
+      ))}
+      <p className="mk-hint" style={{ marginTop: "1rem", fontWeight: 600 }}>Material options (shown when comparing caps or fillings)</p>
+      {MATERIAL_PARTS.map((part) => (
         <div key={part.key} className="mk-row">
           <span>{part.label}</span>
           <Select

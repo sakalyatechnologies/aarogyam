@@ -418,7 +418,7 @@ describe("Analytics (New look)", () => {
     renderPortal("/analytics?tab=money", { as: PEOPLE.asha });
     const kpis = await screen.findByRole("list", { name: "Money totals for the range" });
     expect(within(kpis).getAllByText("₹•••••")).toHaveLength(4);
-    expect(screen.getAllByText("Hidden. Press the eye to show the amounts.")).toHaveLength(6);
+    expect(screen.getAllByText("Hidden. Press the eye to show the amounts.")).toHaveLength(9);
     expect(screen.queryByRole("table", { name: /Expenses in the last six weeks/ })).toBeNull();
     expect(localStorage.getItem(SHOW_MONEY_KEY)).toBeNull();
 

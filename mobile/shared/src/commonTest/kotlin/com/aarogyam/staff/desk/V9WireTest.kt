@@ -520,10 +520,15 @@ class V9WireTest {
         }
 
     @Test
-    fun sharing_needs_clinical_read() =
+    fun sharing_needs_clinical_write() =
         runTest {
             val backend = FakeBackend()
-            val holder = VisitShareStateHolder(clinic(backend, listOf("appointments.read")), "v1", backgroundScope)
+            val holder =
+                VisitShareStateHolder(
+                    clinic(backend, listOf("appointments.read", "clinical.read")),
+                    "v1",
+                    backgroundScope,
+                )
             holder.share()
             assertEquals(VisitShareState.Idle, holder.state.value)
             assertEquals(0, backend.count("$SUNRISE/api/v1/visits/v1/share"))

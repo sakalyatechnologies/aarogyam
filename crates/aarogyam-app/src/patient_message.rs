@@ -637,6 +637,7 @@ async fn medicine_lines(
             generic: row.generic,
             strength: row.strength,
             frequency: row.frequency,
+            timing: row.timing,
             days: row.duration_days.and_then(|d| u16::try_from(d).ok()),
         })
         .collect())

@@ -787,8 +787,8 @@ async fn present_studio_lists_usual_options_for_recorded_situations_only() {
         .iter()
         .map(|s| (s["tooth"].as_u64().unwrap(), s["key"].as_str().unwrap()))
         .collect();
-    assert_eq!(found, [(36, "deep_decay"), (46, "missing")]);
-    let options = studio["situations"][0]["options"].as_array().unwrap();
+    assert_eq!(found, [(17, "cavity"), (36, "deep_decay"), (46, "missing")]);
+    let options = studio["situations"][1]["options"].as_array().unwrap();
     assert_eq!(options.len(), 5);
     assert_eq!(options[1]["key"], "rct_crown");
     assert_eq!(options[1]["visits"], json!({ "min": 2, "max": 3 }));

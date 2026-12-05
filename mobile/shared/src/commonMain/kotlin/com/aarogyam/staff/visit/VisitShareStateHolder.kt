@@ -29,7 +29,7 @@ sealed interface VisitShareState {
 }
 
 /**
- * `POST /visits/{id}/share` (clinical.read): a seven-day link to the visit summary and its PIN.
+ * `POST /visits/{id}/share` (clinical.write): a seven-day link to the visit summary and its PIN.
  * The patient's name is never part of the link or its message.
  */
 class VisitShareStateHolder(
@@ -43,7 +43,7 @@ class VisitShareStateHolder(
 
     /** Makes the link; a tap while one is being made does nothing. */
     fun share() {
-        if (mutableState.value == VisitShareState.Creating || "clinical.read" !in clinic.permissions) return
+        if (mutableState.value == VisitShareState.Creating || "clinical.write" !in clinic.permissions) return
         mutableState.value = VisitShareState.Creating
         scope.launch {
             mutableState.value =

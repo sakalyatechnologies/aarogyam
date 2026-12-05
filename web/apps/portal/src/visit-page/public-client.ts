@@ -34,10 +34,26 @@ export interface PlanItem {
 export interface Medicine {
   readonly name: string;
   readonly strength?: string | null;
+  readonly form?: string | null;
   readonly dose?: string | null;
   readonly frequency?: string | null;
   readonly timing?: string | null;
   readonly durationDays?: number | null;
+  readonly instructions?: string | null;
+}
+
+/** Public clinic branding from `GET /api/v1/shared/{token}/letterhead`. No PHI. */
+export interface ClinicBrand {
+  readonly logoUrl?: string | null;
+  readonly brandColor?: string | null;
+  readonly tagline?: string | null;
+  readonly address?: string | null;
+  readonly timings?: string | null;
+  readonly doctors: readonly {
+    readonly name: string;
+    readonly qualifications?: string | null;
+    readonly registrationNumber?: string | null;
+  }[];
 }
 
 /** Care at home after one kind of treatment. */
@@ -91,6 +107,7 @@ export interface Visit {
   readonly doctorName?: string | null;
   readonly treatments: readonly Treatment[];
   readonly followUpOn?: string | null;
+  readonly nextBookedAt?: string | null;
   readonly bookingHost?: string | null;
   readonly bookingPath?: string | null;
   readonly expiresAt: string;
@@ -242,6 +259,7 @@ export function parseVisit(body: unknown): Visit | undefined {
     expiresAt,
     doctorName: optText(body["doctor_name"]),
     followUpOn: optText(body["follow_up_on"]),
+    nextBookedAt: optText(body["next_booked_at"]),
     bookingHost: optText(body["booking_host"]),
     bookingPath: optText(body["booking_path"]),
     chiefComplaint: optText(body["chief_complaint"]),
@@ -291,10 +309,12 @@ export function parseVisit(body: unknown): Visit | undefined {
             {
               name,
               strength: optText(item["strength"]),
+              form: optText(item["form"]),
               dose: optText(item["dose"]),
               frequency: optText(item["frequency"]),
               timing: optText(item["timing"]),
               durationDays: optNumber(item["duration_days"]),
+              instructions: optText(item["instructions"]),
             },
           ];
     }),
@@ -341,4 +361,35 @@ export async function openVisit(token: string): Promise<Result<Visit>> {
   if (!result.ok) return result;
   const visit = parseVisit(result.value);
   return visit === undefined ? { ok: false, failure: { kind: "missing" } } : { ok: true, value: visit };
+}
+
+/** Optional clinic branding (logo, colour, address, timings, doctor credentials); never blocks the page if absent. */
+export async function fetchClinicBrand(token: string): Promise<ClinicBrand | undefined> {
+  const result = await call(`${linkPath(token)}/letterhead`, { method: "GET" });
+  if (!result.ok || !isObject(result.value)) return undefined;
+  const body = result.value;
+  const lh = isObject(body["letterhead"]) ? body["letterhead"] : undefined;
+  const clinic = isObject(body["clinic"]) ? body["clinic"] : undefined;
+  const addr = clinic !== undefined && isObject(clinic["address"]) ? clinic["address"] : undefined;
+  const addressParts = addr === undefined
+    ? []
+    : [optText(addr["line1"]), optText(addr["line2"]), optText(addr["city"]), optText(addr["state"]), optText(addr["postal_code"])].filter(
+        (p): p is string => p !== null && p.trim() !== "",
+      );
+  const rawColor = (lh !== undefined ? optText(lh["accent"]) : null) ?? optText(body["brand"]);
+  const safeColor = rawColor !== null && /^#[0-9a-f]{3,8}$/i.test(rawColor.trim()) ? rawColor.trim() : null;
+  const doctors = list(body["doctors"]).flatMap((d) => {
+    const name = text(d["name"]);
+    return name === undefined
+      ? []
+      : [{ name, qualifications: optText(d["qualifications"]), registrationNumber: optText(d["registration_number"]) }];
+  });
+  return {
+    logoUrl: optText(body["logo_url"]),
+    brandColor: safeColor,
+    tagline: lh !== undefined ? optText(lh["tagline"]) : null,
+    address: addressParts.length > 0 ? addressParts.join(", ") : null,
+    timings: lh !== undefined ? optText(lh["timings"]) : null,
+    doctors,
+  };
 }

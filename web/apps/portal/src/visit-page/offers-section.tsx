@@ -7,6 +7,7 @@ import { dayWords } from "./words.js";
 
 export function OffersSection({ visit }: { visit: Visit }) {
   const [note, setNote] = useState("");
+  const [copiedCode, setCopiedCode] = useState<string | undefined>(undefined);
   const { offers, referral } = visit;
   if (offers.length === 0 && referral === undefined) return null;
 
@@ -23,32 +24,46 @@ export function OffersSection({ visit }: { visit: Visit }) {
       // A cancelled share sheet is not an error.
     }
   };
+  const copyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+    } catch {
+      // Clipboard unavailable.
+    }
+  };
 
   return (
     <section className="vp-card vp-reveal" aria-label="Your offers">
       <h2 className="vp-h2">Your offers</h2>
-      <ul className="vp-steps">
+      <ul className="vp-coupons">
         {offers.map((offer) => (
-          <li key={offer.code}>
-            <strong>{offer.words ?? "An offer"}</strong> on {offer.target ?? "the next treatment"}
-            <br />
-            Show code <strong>{offer.code}</strong> at the clinic · valid till {dayWords(offer.validTo)}
+          <li key={offer.code} className="vp-coupon">
+            <div>
+              <strong>{offer.words ?? "An offer"}</strong> on {offer.target ?? "the next treatment"}
+              <p className="vp-fine" style={{ marginTop: 4 }}>
+                Show code <strong className="vp-code">{offer.code}</strong> at the clinic · valid till {dayWords(offer.validTo)}
+              </p>
+            </div>
+            <button type="button" className="vp-chip-btn" onClick={() => void copyCode(offer.code)}>
+              {copiedCode === offer.code ? "Copied" : "Copy code"}
+            </button>
           </li>
         ))}
       </ul>
       {referral === undefined ? null : (
-        <div>
+        <div className="vp-ref">
           <h3 className="vp-care-title">Share with a friend</h3>
           <p className="vp-muted">
             Your friend gets {referral.words ?? "an offer"} on their first visit, valid till {dayWords(referral.validTo)}.
           </p>
           {referral.shareText === null || referral.shareText === undefined ? null : (
-            <button type="button" className="vp-btn" onClick={() => void share(referral.shareText ?? "")}>
+            <button type="button" className="vp-button vp-button-soft" style={{ marginTop: 10 }} onClick={() => void share(referral.shareText ?? "")}>
               {canShare ? "Share with a friend" : "Copy message"}
             </button>
           )}
           {note === "" ? null : (
-            <p className="vp-muted" role="status">
+            <p className="vp-muted" role="status" style={{ marginTop: 8 }}>
               {note}
             </p>
           )}

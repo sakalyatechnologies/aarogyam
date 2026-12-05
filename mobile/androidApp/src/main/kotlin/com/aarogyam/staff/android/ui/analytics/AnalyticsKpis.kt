@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import com.aarogyam.staff.analytics.AnalyticsTab
 import com.aarogyam.staff.analytics.AnalyticsView
 import com.aarogyam.staff.android.R
 import com.sakalya.mobile.designcompose.SkCard
@@ -35,26 +36,33 @@ private class KpiSpec(
 
 /** The headline numbers in two columns, each with its change against the range before. */
 @Composable
-internal fun KpiGrid(view: AnalyticsView) {
+internal fun KpiGrid(
+    view: AnalyticsView,
+    tab: AnalyticsTab? = null,
+) {
     val versus = stringResource(R.string.an_vs, view.range.days)
     val specs = mutableListOf<KpiSpec>()
-    specs +=
-        KpiSpec(
-            stringResource(R.string.an_kpi_visits),
-            view.patientVisits.value.toString(),
-            view.patientVisits.deltaPercent,
-            versus,
-        )
-    specs +=
-        KpiSpec(
-            stringResource(R.string.an_kpi_new),
-            view.newPatients.value.toString(),
-            view.newPatients.deltaPercent,
-            stringResource(R.string.an_kpi_new_note),
-        )
+    val showPractice = tab == null || tab == AnalyticsTab.Practice
+    val showMoney = tab == null || tab == AnalyticsTab.Money
+    if (showPractice) {
+        specs +=
+            KpiSpec(
+                stringResource(R.string.an_kpi_visits),
+                view.patientVisits.value.toString(),
+                view.patientVisits.deltaPercent,
+                versus,
+            )
+        specs +=
+            KpiSpec(
+                stringResource(R.string.an_kpi_new),
+                view.newPatients.value.toString(),
+                view.newPatients.deltaPercent,
+                stringResource(R.string.an_kpi_new_note),
+            )
+    }
     val revenue = view.revenue
     val expenses = view.expenses
-    if (revenue != null && expenses != null) {
+    if (showMoney && revenue != null && expenses != null) {
         specs +=
             KpiSpec(
                 stringResource(R.string.an_kpi_revenue),
@@ -89,10 +97,12 @@ internal fun KpiGrid(view: AnalyticsView) {
                 )
         }
     }
-    val chair = view.avgChairMinutes?.let { stringResource(R.string.an_minutes, it) } ?: "–"
-    specs += KpiSpec(stringResource(R.string.an_kpi_chair), chair, null, stringResource(R.string.an_kpi_chair_note))
-    val use = (view.chairUtilization * PERCENT).roundToInt()
-    specs += KpiSpec(stringResource(R.string.an_kpi_util), "$use%", null, stringResource(R.string.an_kpi_util_note))
+    if (showPractice) {
+        val chair = view.avgChairMinutes?.let { stringResource(R.string.an_minutes, it) } ?: "–"
+        specs += KpiSpec(stringResource(R.string.an_kpi_chair), chair, null, stringResource(R.string.an_kpi_chair_note))
+        val use = (view.chairUtilization * PERCENT).roundToInt()
+        specs += KpiSpec(stringResource(R.string.an_kpi_util), "$use%", null, stringResource(R.string.an_kpi_util_note))
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         specs.chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

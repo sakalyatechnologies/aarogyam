@@ -710,6 +710,8 @@ pub struct MedicineLine {
     pub strength: Option<String>,
     /// How often, such as `1-0-1`.
     pub frequency: String,
+    /// When to take it, such as `after_food`.
+    pub timing: Option<String>,
     /// For how many days.
     pub days: Option<u16>,
 }
@@ -1114,6 +1116,18 @@ fn phone_in_words(phone: &str) -> String {
     }
 }
 
+fn timing_words(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "after_food" => "after food".to_owned(),
+        "before_food" => "before food".to_owned(),
+        "with_food" => "with food".to_owned(),
+        "empty_stomach" => "on an empty stomach".to_owned(),
+        "bedtime" => "at bedtime".to_owned(),
+        "as_needed" | "sos" => "as needed".to_owned(),
+        other => other.replace('_', " "),
+    }
+}
+
 fn medicine_text(t: &Template, line: &MedicineLine) -> String {
     let mut out = format!("• {}", clip(&line.generic, 60));
     if let Some(strength) = line.strength.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -1122,6 +1136,11 @@ fn medicine_text(t: &Template, line: &MedicineLine) -> String {
     }
     out.push_str(": ");
     out.push_str(&clip(&line.frequency, 20));
+    if let Some(timing) = line.timing.as_deref().filter(|s| !s.trim().is_empty()) {
+        out.push_str(" (");
+        out.push_str(&clip(&timing_words(timing), 24));
+        out.push(')');
+    }
     match line.days {
         Some(1) => {
             out.push_str(", ");
@@ -1344,10 +1363,8 @@ fn plan_lines(
 fn care_lines(input: &MessageInput<'_>, min: &Minimums) -> Vec<Line> {
     // Care at home is always there: today's aftercare, the doctor's advice, then everyday care
     // for the patient's age until there are at least two lines.
-    let mut care: Vec<String> = input
-        .care_keys
-        .first()
-        .and_then(|key| aftercare(key))
+    let primary_aftercare = input.care_keys.first().and_then(|key| aftercare(key));
+    let mut care: Vec<String> = primary_aftercare
         .map(|care| care.steps.iter().take(CARE_STEPS).cloned().collect())
         .unwrap_or_default();
     for advice in input.advice {
@@ -1371,7 +1388,8 @@ fn care_lines(input: &MessageInput<'_>, min: &Minimums) -> Vec<Line> {
             }
         }
     }
-    care.iter()
+    let mut lines: Vec<Line> = care
+        .iter()
         .enumerate()
         .map(|(i, step)| {
             let text = format!("• {}", clip(step, LINE_MAX));
@@ -1381,7 +1399,17 @@ fn care_lines(input: &MessageInput<'_>, min: &Minimums) -> Vec<Line> {
                 Line::free(text)
             }
         })
-        .collect()
+        .collect();
+    if let Some(call_if) = primary_aftercare
+        .map(|c| c.call_if.trim())
+        .filter(|s| !s.is_empty())
+    {
+        lines.push(Line::free(format!(
+            "⚠️ *Call us if:* {}",
+            clip(call_if, LINE_MAX)
+        )));
+    }
+    lines
 }
 
 /// The sections the visit has, before any are cut to fit.
@@ -1949,6 +1977,7 @@ mod tests {
             generic: generic.into(),
             strength: Some("250 mg".into()),
             frequency: "1-0-1".into(),
+            timing: None,
             days: Some(days),
         }
     }
@@ -2047,6 +2076,7 @@ mod tests {
             generic: "Amoxicillin".into(),
             strength: Some("500 mg".into()),
             frequency: "1-0-1".into(),
+            timing: Some("after_food".into()),
             days: Some(5),
         }];
         let keys = ["extraction"];
@@ -2062,7 +2092,7 @@ mod tests {
             "• Extraction on the lower right back tooth (46).",
             "Next visit due: 3 Dec 2026",
             "Keep biting on the gauze",
-            "Amoxicillin 500 mg: 1-0-1, 5 days",
+            "Amoxicillin 500 mg: 1-0-1 (after food), 5 days",
             "To book, reply here or call +91 98765 00010.",
             "https://sunrise.example/shared/tok3n",
             "Please don't forward it.",

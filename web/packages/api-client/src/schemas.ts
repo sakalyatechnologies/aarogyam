@@ -2513,9 +2513,15 @@ export const presentSituation = z.object({
 
 /** `GET /api/v1/visits/{id}/present`: the studio layer (usual options for the recorded situations). */
 export const presentPrice = z.object({ option_key: z.string(), from_paise: z.number() }) satisfies z.ZodType<C.PresentPrice>;
+export const presentMaterialPrice = z.object({
+  procedure: z.string(),
+  material: z.string(),
+  from_paise: z.number(),
+}) satisfies z.ZodType<C.PresentMaterialPrice>;
 export const presentStudio = z.object({
   situations: z.array(presentSituation),
   prices: z.array(presentPrice).exactOptional(),
+  material_prices: z.array(presentMaterialPrice).exactOptional(),
 }) satisfies z.ZodType<C.PresentStudio>;
 /** `GET/PUT /api/v1/settings/present`: whether prices may show and which price-list code each option part maps to. */
 export const presentSettings = z.object({
@@ -3315,6 +3321,18 @@ export const analytics = z.object({
     orders_received: count,
     average_days: z.number().min(0).nullable().exactOptional(),
   }) satisfies z.ZodType<C.LabTurnaround>,
+  doctors: z
+    .array(
+      z.object({
+        practitioner_id: z.string(),
+        name: z.string(),
+        patients_seen: count,
+        procedures_done: count,
+        billed_paise: paise.nullable().exactOptional(),
+        collected_paise: paise.nullable().exactOptional(),
+      }) satisfies z.ZodType<C.DoctorPerformance>,
+    )
+    .exactOptional(),
 }) satisfies z.ZodType<C.Analytics>;
 export type Analytics = z.output<typeof analytics>;
 

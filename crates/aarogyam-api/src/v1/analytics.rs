@@ -188,6 +188,29 @@ pub struct Analytics {
     pub busy_hours: Vec<BusyHour>,
     /// Lab work received back in the range.
     pub lab_turnaround: LabTurnaround,
+    /// Per-doctor clinical and financial summary over the range, sorted by revenue collected.
+    /// Optional in the schema so older apps read on.
+    #[schema(required = false)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub doctors: Vec<DoctorPerformance>,
+}
+
+/// One doctor's clinical and financial summary over the report range.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DoctorPerformance {
+    /// The practitioner's id.
+    #[schema(value_type = String)]
+    pub practitioner_id: Uuid,
+    /// Display name.
+    pub name: String,
+    /// Distinct patients seen in the range.
+    pub patients_seen: i64,
+    /// Procedures marked done in the range.
+    pub procedures_done: i64,
+    /// Issued invoice total (paise) on this doctor's visits; null without `finance.view`.
+    pub billed_paise: Option<i64>,
+    /// Received payments (paise) allocated to this doctor's visits; null without `finance.view`.
+    pub collected_paise: Option<i64>,
 }
 
 /// Procedures done under one bill category.
@@ -468,5 +491,17 @@ pub(crate) async fn analytics(
             orders_received: report.lab_orders_received,
             average_days: report.lab_turnaround_days,
         },
+        doctors: report
+            .doctors
+            .into_iter()
+            .map(|d| DoctorPerformance {
+                practitioner_id: d.practitioner_id,
+                name: d.name,
+                patients_seen: d.patients_seen,
+                procedures_done: d.procedures_done,
+                billed_paise: d.billed.map(Paise::get),
+                collected_paise: d.collected.map(Paise::get),
+            })
+            .collect(),
     }))
 }

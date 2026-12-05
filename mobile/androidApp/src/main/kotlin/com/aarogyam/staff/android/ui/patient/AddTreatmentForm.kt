@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +40,7 @@ import com.aarogyam.staff.chart.TreatmentCheck
 import com.aarogyam.staff.chart.TreatmentFormState
 import com.aarogyam.staff.chart.TreatmentStatus
 import com.aarogyam.staff.chart.matchTerms
+import com.aarogyam.staff.chart.materialsFor
 import com.aarogyam.staff.chart.stageIds
 import com.aarogyam.staff.chart.stagesFor
 import com.sakalya.mobile.designcompose.SkChoiceChip
@@ -103,6 +103,10 @@ internal fun AddTreatmentForm(
         }
     val stageChoice = chart.stagesFor(form.treatment)
     val materials = remember(chart.terms) { matchTerms(chart.terms, TermKind.Material, "") }
+    val quickMaterials =
+        remember(form.treatment?.id, materials) {
+            materialsFor(form.treatment?.id, materials).take(4)
+        }
     val wholeTooth = form.treatment?.let { ProcedureFindings.of(it)?.wholeTooth } ?: false
     val added = chart.addedTerm
     LaunchedEffect(added?.id) {
@@ -159,29 +163,41 @@ internal fun AddTreatmentForm(
             onToggle = { sheet.setStatus(it) },
             label = { statusTexts.getValue(it) },
         )
-        MoreDetails {
+        if (!wholeTooth) {
             V7Label(stringResource(R.string.pv_form_surfaces))
-            Row(Modifier.alpha(if (wholeTooth) 0.4f else 1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface.entries.forEach { surface ->
                     SkChoiceChip(
                         surface.letter(),
                         surface in form.surfaces,
-                        { if (!wholeTooth) sheet.toggleSurface(surface) },
+                        { sheet.toggleSurface(surface) },
                         single = false,
                     )
                 }
             }
-            if (wholeTooth) V7Muted(stringResource(R.string.pv_form_whole))
-            V7Label(stringResource(R.string.pv_form_material))
-            MaterialMenu(form.material, materials, sheet) { addingMaterial = true }
-            if (addingMaterial) {
-                AddMaterial(chart, newMaterial, { newMaterial = it }, holder) {
-                    addingMaterial = false
-                    newMaterial = ""
-                    holder.consumeAddedTerm()
-                }
+        } else {
+            V7Muted(stringResource(R.string.pv_form_whole))
+        }
+        V7Label(stringResource(R.string.pv_form_material))
+        if (quickMaterials.isNotEmpty()) {
+            val matTexts = quickMaterials.associateWith { it.text() }
+            SkChoiceChips(
+                options = quickMaterials,
+                selected = setOfNotNull(form.material.takeIf { it in quickMaterials }),
+                onToggle = { sheet.chooseMaterial(if (it == form.material) null else it) },
+                label = { matTexts.getValue(it) },
+            )
+        }
+        MaterialMenu(form.material, materials, sheet) { addingMaterial = true }
+        if (addingMaterial) {
+            AddMaterial(chart, newMaterial, { newMaterial = it }, holder) {
+                addingMaterial = false
+                newMaterial = ""
+                holder.consumeAddedTerm()
             }
-            if (form.canElsewhere) {
+        }
+        if (form.canElsewhere) {
+            MoreDetails {
                 SkChoiceChip(
                     stringResource(R.string.pv_tooth_elsewhere),
                     form.elsewhere,

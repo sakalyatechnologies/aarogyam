@@ -23,9 +23,29 @@ struct FinanceToday: View {
             upiShare
             if !money.mix.isEmpty { mix }
             TodaySectionHeader(title: String(localized: "t7.fin.dues", table: "TodayV7")).padding(.bottom, -4)
-            PreviewNotice().padding(.leading, 2)
+            duesCard
         }
         .padding(.horizontal, SkSpacing.l)
+    }
+
+    private var duesCard: some View {
+        let r = theme.roles
+        return SkCard(padding: 14) {
+            if money.pendingDuesPaise > 0 {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ClinicFormat.rupees(paise: money.pendingDuesPaise))
+                            .font(.system(size: 20, weight: .heavy)).monospacedDigit().foregroundStyle(r.onSurface.color)
+                        Text(String(format: String(localized: "t7.fin.dues_summary", table: "TodayV7"), Int(money.pendingDuesPatients)))
+                            .skTextStyle(SkTypeScale.caption).foregroundStyle(r.onSurfaceVariant.color)
+                    }
+                    Spacer()
+                }
+            } else {
+                Text("t7.fin.dues_clear", tableName: "TodayV7")
+                    .skTextStyle(SkTypeScale.footnote).foregroundStyle(r.onSurfaceVariant.color)
+            }
+        }
     }
 
     private var me: MeCardModel {

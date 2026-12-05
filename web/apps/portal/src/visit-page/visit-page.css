@@ -117,3 +117,43 @@ body {
   .vp-has-chart .mv-art { height: 400px; }
   .vp-has-chart .mv-arch { max-height: calc(100vh - 330px); min-height: 380px; width: auto; max-width: 100%; margin: 0 auto; }
 }
+
+/* Impressive branded report upgrades */
+.vp-hero-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.vp-hero-brand { flex: 1; min-width: 0; }
+.vp-tagline { margin: 0; font-size: 12.5px; color: var(--vp-muted); }
+.vp-quote { margin: 0; padding: 10px 14px; border-left: 3px solid var(--vp-brand); background: var(--vp-bg); border-radius: 0 10px 10px 0; font-style: italic; }
+.vp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.vp-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; background: var(--vp-bg); color: var(--vp-muted); }
+.vp-badge-paid { background: var(--vp-brand-soft); color: var(--vp-brand); }
+.vp-badge-due { background: var(--vp-amber-soft); color: var(--vp-amber); }
+.vp-row-head { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vp-tooth-pill { display: inline-flex; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--vp-brand-soft); color: var(--vp-brand); }
+.vp-tooth-pill-found { background: var(--vp-amber-soft); color: var(--vp-amber); }
+.vp-chip-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--vp-line); background: var(--vp-card); color: var(--vp-text); font: 600 13px/1 inherit; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.vp-chip-btn:hover { background: var(--vp-brand-soft); color: var(--vp-brand); border-color: var(--vp-brand); }
+.vp-next-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--vp-amber-soft); color: var(--vp-amber); }
+.vp-next-card strong { display: block; font-size: 15.5px; }
+.vp-next-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.vp-next-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.vp-opt-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vp-opt-card { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--vp-line); background: var(--vp-bg); }
+.vp-opt-card-pref { border-color: var(--vp-brand); background: var(--vp-brand-soft); }
+.vp-opt-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vp-pref-badge { display: inline-flex; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--vp-brand); color: var(--vp-on-brand); }
+.vp-alert-box { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--vp-danger) 35%, transparent); background: color-mix(in srgb, var(--vp-danger) 8%, var(--vp-card)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.vp-alert-box .vp-call-if { margin: 0; flex: 1; min-width: 180px; }
+.vp-med { padding: 12px 14px; border-radius: 14px; background: var(--vp-bg); border: 1px solid var(--vp-line); }
+.vp-med-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.vp-med-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vp-med-tag { display: inline-flex; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--vp-card); border: 1px solid var(--vp-line); color: var(--vp-muted); }
+.vp-coupons { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vp-coupon { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1.5px dashed var(--vp-brand); background: var(--vp-brand-soft); }
+.vp-code { font-family: ui-monospace, monospace; letter-spacing: 0.04em; }
+.vp-ref { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--vp-line); }
+@media print {
+  body { background: #fff; color: #000; }
+  .vp { max-width: 100%; padding: 0; gap: 10px; }
+  .vp-card, .vp-hero { break-inside: avoid; box-shadow: none; }
+  .vp-no-print, .vp-hero-mouth { display: none !important; }
+}

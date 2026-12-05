@@ -783,6 +783,52 @@
         }
       }
     },
+    "t7.fin.dues_clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All caught up — no pending dues."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सब चुकता — कोई बकाया नहीं।"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सर्व पूर्ण — कोणतीही थकबाकी नाही."
+          }
+        }
+      }
+    },
+    "t7.fin.dues_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d patients with unpaid bills"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d मरीज़ों के बिल बकाया"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d रुग्णांची बिले थकीत"
+          }
+        }
+      }
+    },
     "t7.fin.expenses": {
       "extractionState": "manual",
       "localizations": {

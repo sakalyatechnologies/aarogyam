@@ -97,5 +97,11 @@
     <string name="an_split_sub">booked minutes by use</string>
     <string name="an_split_title">Chair time</string>
     <string name="an_split_treatment">Treatment</string>
+    <string name="an_doc_counts">%1$d patients · %2$d procedures</string>
+    <string name="an_doc_none">No clinician activity in this range.</string>
+    <string name="an_doc_sub">patients, procedures &amp; collections</string>
+    <string name="an_doc_title">Doctor performance</string>
+    <string name="an_tab_money">Money</string>
+    <string name="an_tab_practice">Practice</string>
     <string name="an_vs">vs previous %1$d days</string>
 </resources>

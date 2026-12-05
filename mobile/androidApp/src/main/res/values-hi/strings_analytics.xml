@@ -97,5 +97,11 @@
     <string name="an_split_sub">उपयोग के अनुसार बुक मिनट</string>
     <string name="an_split_title">कुर्सी का समय</string>
     <string name="an_split_treatment">इलाज</string>
+    <string name="an_doc_counts">%1$d मरीज़ · %2$d प्रक्रियाएँ</string>
+    <string name="an_doc_none">इस अवधि में कोई डॉक्टर गतिविधि नहीं।</string>
+    <string name="an_doc_sub">मरीज़, प्रक्रियाएँ और संग्रह</string>
+    <string name="an_doc_title">डॉक्टर प्रदर्शन</string>
+    <string name="an_tab_money">पैसे</string>
+    <string name="an_tab_practice">प्रैक्टिस</string>
     <string name="an_vs">पिछले %1$d दिनों से</string>
 </resources>

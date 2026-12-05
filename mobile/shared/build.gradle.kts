@@ -185,6 +185,7 @@ val apiModels =
         "AddMembers",
         "Addendum",
         "Analytics",
+        "DoctorPerformance",
         "Occupancy",
         "ProcedureCategory",
         "ChairHour",
@@ -380,6 +381,7 @@ val apiModels =
         // Offers (P5-P7): codes, presets, desk apply.
         "RevokePromoCode",
         "PresentPrice",
+        "PresentMaterialPrice",
         "NotifiedPayment",
         "PresentSituation",
         "PresentOption",

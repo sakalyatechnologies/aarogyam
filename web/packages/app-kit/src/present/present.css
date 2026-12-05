@@ -397,3 +397,26 @@ div.ps-found-item { cursor: default; }
 .ps-photo img { width: 100%; max-width: 420px; max-height: 320px; object-fit: cover; border-radius: 14px; border: 1px solid var(--mv-line); background: var(--mv-card); }
 .ps-photo figcaption { font-size: 13px; color: var(--mv-muted); }
 .pm-undo { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 999px; background: var(--mv-card); color: var(--mv-text); border: 1px solid var(--mv-line); box-shadow: 0 6px 24px rgba(0,0,0,.2); font-size: 15px; }
+
+/* Chairside conversion upgrades: phased plan, indicative payment split, accept + QR, topics, photo before/after */
+.ps-plan-phases { display: grid; gap: 12px; }
+.ps-plan-phase { display: grid; gap: 6px; padding: 12px; border-radius: 14px; border: 1px solid var(--mv-line); background: var(--mv-stage); }
+.ps-plan-phase-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mv-muted); }
+.ps-plan-phase-h b { color: var(--mv-brand); }
+.ps-plan-split { display: grid; gap: 6px; margin-top: 8px; justify-items: start; }
+.ps-conv-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 10px; }
+.ps-conv-primary { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--mv-brand); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.ps-conv-primary:disabled { opacity: 0.55; cursor: default; }
+.ps-conv-secondary { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--mv-line); background: var(--mv-card); color: var(--mv-text); font: inherit; font-weight: 600; cursor: pointer; }
+.ps-conv-ok { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; background: var(--mv-brand-soft); color: var(--mv-brand); font-weight: 700; font-size: 14px; }
+.ps-qr-box { display: grid; gap: 10px; justify-items: center; padding: 16px; margin-top: 10px; border-radius: 16px; border: 1px solid var(--mv-line); background: #fff; color: #141917; max-width: 320px; text-align: center; }
+.ps-qr-box svg { width: 184px; height: 184px; display: block; }
+.ps-qr-box p { margin: 0; font-size: 13px; color: #475569; }
+.ps-topics-sheet { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; padding: 16px; }
+.ps-topics-card { width: min(760px, 100%); max-height: 90vh; overflow: auto; display: grid; gap: 14px; padding: 20px; border-radius: 20px; background: var(--mv-card); color: var(--mv-text); border: 1px solid var(--mv-line); }
+.ps-topics-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ps-topics-head h2 { margin: 0; font-size: 20px; }
+.ps-topics-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.ps-topic-body { display: grid; gap: 12px; }
+.ps-photo-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 680px; }
+@media (max-width: 559px) { .ps-photo-pair { grid-template-columns: 1fr; } }

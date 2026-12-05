@@ -147,4 +147,42 @@ internal fun ExpenseCategoryCard(
     }
 }
 
+/** Per-doctor activity and collections for the selected range. */
+@Composable
+internal fun DoctorPerformanceCard(view: AnalyticsView) {
+    ChartCard(
+        stringResource(R.string.an_doc_title),
+        stringResource(R.string.an_doc_sub),
+    ) {
+        if (view.doctors.isEmpty()) {
+            CardNote(stringResource(R.string.an_doc_none))
+        } else {
+            ShareRows(
+                view.doctors.map { doc ->
+                    val amount = doc.collectedPaise ?: doc.billedPaise
+                    val value = amount ?: doc.proceduresDone
+                    val summary =
+                        if (amount != null) {
+                            AnalyticsFormat.rupees(amount)
+                        } else {
+                            stringResource(R.string.an_doc_counts, doc.patientsSeen, doc.proceduresDone)
+                        }
+                    val label =
+                        if (amount != null) {
+                            "${doc.name} · ${stringResource(
+                                R.string.an_doc_counts,
+                                doc.patientsSeen,
+                                doc.proceduresDone,
+                            )}"
+                        } else {
+                            doc.name
+                        }
+                    ShareRow(label, value, summary)
+                },
+                SkTheme.colors.primary.color,
+            )
+        }
+    }
+}
+
 private const val LONG_RANGE = 400

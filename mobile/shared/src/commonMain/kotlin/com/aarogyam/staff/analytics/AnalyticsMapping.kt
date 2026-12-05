@@ -119,5 +119,18 @@ internal fun Analytics.toView(
         ageBands = patients.ageBands.map { Share(it.key, it.count) },
         sex = patients.sex.map { Share(it.key, it.count) }.sortedByDescending { it.value },
         lab = LabStats(labTurnaround.ordersReceived, labTurnaround.averageDays),
+        doctors =
+            doctors
+                .orEmpty()
+                .map {
+                    DoctorRow(
+                        id = it.practitionerId,
+                        name = it.name,
+                        patientsSeen = it.patientsSeen,
+                        proceduresDone = it.proceduresDone,
+                        billedPaise = if (moneyVisible) it.billedPaise else null,
+                        collectedPaise = if (moneyVisible) it.collectedPaise else null,
+                    )
+                },
     )
 }

@@ -108,6 +108,32 @@ struct ExpenseCategoryCard: View {
     }
 }
 
+/// Per-doctor activity and collections for the selected range.
+struct DoctorPerformanceCard: View {
+    let view: AnalyticsView
+    @Environment(\.skTheme) private var theme
+
+    var body: some View {
+        ChartCard(title: a11("a11.doc.title"), sub: a11("a11.doc.sub")) {
+            if view.doctors.isEmpty {
+                CardNote(a11("a11.doc.none"))
+            } else {
+                HBarChart(
+                    rows: view.doctors.map { doc in
+                        let amount = doc.collectedPaise?.int64Value ?? doc.billedPaise?.int64Value
+                        let counts = a11f("a11.doc.counts", Int(doc.patientsSeen), Int(doc.proceduresDone))
+                        let label = amount != nil ? "\(doc.name) · \(counts)" : doc.name
+                        let value = Double(amount ?? doc.proceduresDone)
+                        let text = amount.map { AnalyticsFormat.rupees(paise: $0) } ?? counts
+                        return HBarRow(label: label, value: value, text: text)
+                    },
+                    tint: theme.roles.primary.color
+                )
+            }
+        }
+    }
+}
+
 struct HBarRow: Identifiable {
     var id: String { label }
     let label: String

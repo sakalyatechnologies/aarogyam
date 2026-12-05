@@ -14,6 +14,7 @@ import { PaintedMap, type PaintedView } from "./painted.js";
 import { DEFAULT_SHADE, type Shade } from "./painter.js";
 import { ToothSheet, yourTreatment, type ToothSheetProps } from "./tooth-sheet.js";
 import { SituationOptions, situationTitle, useStudio } from "./options.js";
+import { ToothMaterials } from "./materials.js";
 import type { PresentStudio } from "@aarogyam/api-client";
 import type { SnapTooth } from "../mouth-view/model.js";
 
@@ -73,6 +74,8 @@ export interface StoryProps {
   shade?: Shade | undefined;
   /** The patient's treatment plan steps, when the host has them. Without them the plan card lists the recorded plan facts only. */
   plans?: readonly PlanLine[] | undefined;
+  /** Optional chairside closing actions rendered at the bottom of the "Your plan" card (e.g. Accept plan, Share QR). */
+  planActions?: ReactNode;
 }
 
 const SWIPE = 60;
@@ -141,7 +144,7 @@ export function StoryStyle(props: StoryProps): ReactElement {
             {c.kind === "xray" ? <div className="ps-xr-card">{props.xray}<ProvenanceFooter recorded={["The image is your own X-ray, as it was taken."]} illustration={[]} /></div> : null}
             {c.kind === "tooth" && c.tooth !== undefined ? <ToothSheet embedded model={model} tooth={c.tooth} load3d={props.load3d} /> : null}
             {c.kind === "options" ? <OptionsCard studio={studio} card={c} record={model.teeth.find((t) => t.tooth === c.tooth)?.record} /> : null}
-            {c.kind === "plan" ? <PlanCard model={model} plans={props.plans} studio={studio} /> : null}
+            {c.kind === "plan" ? <PlanCard model={model} plans={props.plans} studio={studio} actions={props.planActions} /> : null}
           </article>
         ))}
       </div>
@@ -192,28 +195,60 @@ function MouthCard({ model, orientation, theme, view, setView, open, shade }: St
   );
 }
 
-function PlanCard({ model, plans = [], studio }: { model: PresentModel; plans?: readonly PlanLine[] | undefined; studio: PresentStudio | undefined }): ReactElement {
+const SPLIT_MONTHS = [0, 3, 6, 12] as const;
+
+function PlanCard({ model, plans = [], studio, actions }: { model: PresentModel; plans?: readonly PlanLine[] | undefined; studio: PresentStudio | undefined; actions?: ReactNode }): ReactElement {
   const lines = openPlanLines(plans);
   const facts = planFacts(model);
   // the Prices tap (F3): the server sends prices only with billing.read and show_prices; nothing shows a rupee amount before the tap
   const canPrice = studio?.prices !== undefined && lines.length > 0;
   const [priced, setPriced] = useState(false);
+  const [splitMonths, setSplitMonths] = useState<(typeof SPLIT_MONTHS)[number]>(0);
   const left = lines.filter((l) => l.status !== "done");
+  const phases = [...new Set(lines.map((l) => l.phase))].sort((a, b) => a - b);
   const visits = new Set(left.map((l) => l.phase)).size;
   const total = left.reduce((n, l) => n + l.estimate_paise, 0);
   const where = (t: number | null | undefined) => (t === undefined || t === null ? "" : ` · tooth ${String(t)}`);
+  const multiPhase = phases.length > 1;
   return (
     <>
       {lines.length > 0 ? (
         <>
-          <ol className="ps-plan ps-plan-steps">
-            {lines.map((l) => (
-              <li key={l.id} className="ps-fact" data-plan-line={l.id} data-done={l.status === "done" ? "" : undefined}>
-                <b>{`${l.name}${where(l.tooth)}`}</b>
-                {l.status === "done" ? <span className="ps-note">Done</span> : null}
-              </li>
-            ))}
-          </ol>
+          {multiPhase ? (
+            <div className="ps-plan-phases">
+              {phases.map((phase, idx) => {
+                const group = lines.filter((l) => l.phase === phase);
+                const phaseTotal = group.filter((l) => l.status !== "done").reduce((n, l) => n + l.estimate_paise, 0);
+                return (
+                  <section key={phase} className="ps-plan-phase" aria-label={`Phase ${String(idx + 1)}`}>
+                    <div className="ps-plan-phase-h">
+                      <b>{`Visit ${String(idx + 1)}`}</b>
+                      {canPrice && priced && phaseTotal > 0 ? <span>{`About ${formatRupees(phaseTotal)}`}</span> : null}
+                    </div>
+                    <ol className="ps-plan ps-plan-steps">
+                      {group.map((l) => (
+                        <li key={l.id} className="ps-fact" data-plan-line={l.id} data-done={l.status === "done" ? "" : undefined}>
+                          <b>{`${l.name}${where(l.tooth)}`}</b>
+                          {canPrice && priced && l.status !== "done" && l.estimate_paise > 0 ? <span className="ps-note">{formatRupees(l.estimate_paise)}</span> : null}
+                          {l.status === "done" ? <span className="ps-note">Done</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                );
+              })}
+            </div>
+          ) : (
+            <ol className="ps-plan ps-plan-steps">
+              {lines.map((l) => (
+                <li key={l.id} className="ps-fact" data-plan-line={l.id} data-done={l.status === "done" ? "" : undefined}>
+                  <b>{`${l.name}${where(l.tooth)}`}</b>
+                  {canPrice && priced && l.status !== "done" && l.estimate_paise > 0 ? <span className="ps-note">{formatRupees(l.estimate_paise)}</span> : null}
+                  {l.status === "done" ? <span className="ps-note">Done</span> : null}
+                </li>
+              ))}
+            </ol>
+          )}
           {visits > 0 ? <p className="ps-muted ps-plan-count">{`${String(left.length)} ${left.length === 1 ? "step" : "steps"} still to do, over ${String(visits)} ${visits === 1 ? "visit" : "visits"}.`}</p> : null}
         </>
       ) : (
@@ -233,13 +268,30 @@ function PlanCard({ model, plans = [], studio }: { model: PresentModel; plans?: 
         </div>
       ) : null}
       {canPrice && priced && total > 0 ? (
-        <p className="ps-plan-total" data-plan-total="">
+        <div className="ps-plan-total" data-plan-total="">
           <b>{`About ${formatRupees(total)} in all`}</b>
           <small>Final cost after examination</small>
-        </p>
+          {total >= 300_000 ? (
+            <div className="ps-plan-split">
+              <div className="ps-seg" role="group" aria-label="Indicative payment split">
+                {SPLIT_MONTHS.map((m) => (
+                  <button key={m} type="button" aria-pressed={splitMonths === m} onClick={() => { setSplitMonths(m); }}>
+                    {m === 0 ? "Per visit" : `${String(m)} mo`}
+                  </button>
+                ))}
+              </div>
+              {splitMonths > 0 ? (
+                <small>{`About ${formatRupees(Math.ceil(total / splitMonths))} / month over ${String(splitMonths)} months · indicative split, ask the front desk`}</small>
+              ) : multiPhase ? (
+                <small>Pay phase by phase as each visit is completed · ask the front desk</small>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {model.next_visit === undefined ? null : <p className="ps-next">{`Next visit: ${dayLabel(model.next_visit)}`}</p>}
       <p className="ps-next-step" data-next-step="">{model.next_visit === undefined ? "Ask the front desk to book your next visit" : "Come to your next visit on that day"}</p>
+      {actions}
       <ProvenanceFooter recorded={["This list comes from this visit's record."]} illustration={[]} />
     </>
   );
@@ -251,7 +303,12 @@ export const storyStyle = { id: "story" as const, label: "Story cards", Componen
 function OptionsCard({ studio, card, record }: { studio: PresentStudio | undefined; card: StoryCard; record?: SnapTooth | undefined }): ReactElement | null {
   const situation = studio?.situations.find((s) => s.tooth === card.tooth && s.key === card.situation);
   if (situation === undefined) return null;
-  const options = <SituationOptions situation={situation} titled={false} record={record} />;
+  const options = (
+    <>
+      <SituationOptions situation={situation} titled={false} record={record} />
+      {card.tooth === undefined ? null : <ToothMaterials tooth={card.tooth} record={record} />}
+    </>
+  );
   // a tooth already in treatment keeps its plan up front; the other choices wait one tap away
   if (card.midTreatment !== true) return options;
   return (

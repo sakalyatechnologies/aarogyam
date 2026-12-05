@@ -101,6 +101,18 @@ function Practice({ report, updating, win }: { report: Analytics; updating: bool
         <div className="an2-cell an2-w4">
           <DonutCard title="Referral source" hint="New patients, by how they found you" area="an-referral" data={report.patients.referral_sources} labels={REFERRAL_LABEL} unit="new" animate={animate} />
         </div>
+        <div className="an2-cell an2-w12">
+          <BentoCard title="Lab turnaround" subtitle="Orders received back from dental labs in this range">
+            {report.lab_turnaround.orders_received === 0 ? (
+              <Empty art="calendar" title="No lab orders received yet">Average lab turnaround shows here once lab work comes back.</Empty>
+            ) : (
+              <div className="an2-rate">
+                <span>{`${String(report.lab_turnaround.orders_received)} lab ${report.lab_turnaround.orders_received === 1 ? "order" : "orders"} received`}</span>
+                <b>{report.lab_turnaround.average_days === null || report.lab_turnaround.average_days === undefined ? "—" : `${String(report.lab_turnaround.average_days)} days avg`}</b>
+              </div>
+            )}
+          </BentoCard>
+        </div>
       </div>
     </div>
   );

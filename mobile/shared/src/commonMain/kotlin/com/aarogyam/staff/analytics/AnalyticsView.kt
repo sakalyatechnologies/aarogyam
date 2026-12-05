@@ -80,6 +80,22 @@ enum class HeatUnit {
     Visits,
 }
 
+/** The two focused tabs on mobile analytics when money is visible. */
+enum class AnalyticsTab {
+    Money,
+    Practice,
+}
+
+/** One clinician's activity in the selected range; money figures are null without `finance.view`. */
+data class DoctorRow(
+    val id: String,
+    val name: String,
+    val patientsSeen: Long,
+    val proceduresDone: Long,
+    val billedPaise: Long?,
+    val collectedPaise: Long?,
+)
+
 /** Everything the Analytics page draws for one range. */
 data class AnalyticsView(
     val range: AnalyticsRange,
@@ -110,4 +126,5 @@ data class AnalyticsView(
     val ageBands: List<Share>,
     val sex: List<Share>,
     val lab: LabStats,
+    val doctors: List<DoctorRow> = emptyList(),
 )

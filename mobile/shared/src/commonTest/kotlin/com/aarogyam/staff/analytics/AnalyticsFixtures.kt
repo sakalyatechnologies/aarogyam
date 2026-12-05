@@ -31,4 +31,6 @@ internal fun analyticsBody(
        "visit_sources":{"booked":30,"walk_in":10},
        "busy_hours":[{"weekday":1,"hour":10,"visits":4}],"lab_turnaround":{"orders_received":4,"average_days":2.5},
        "patients":{"age_bands":[{"key":"18_34","count":9}],"sex":[{"key":"female","count":6},{"key":"male","count":8}],
-       "visit_kinds":[{"key":"new","count":3},{"key":"procedure","count":5}],"referral_sources":[]}}"""
+       "visit_kinds":[{"key":"new","count":3},{"key":"procedure","count":5}],"referral_sources":[]},
+       "doctors":[{"practitioner_id":"d1","name":"Dr. Patil","patients_seen":12,"procedures_done":18,
+       "billed_paise":${if (money) "90000" else "null"},"collected_paise":${if (money) "75000" else "null"}}]}"""

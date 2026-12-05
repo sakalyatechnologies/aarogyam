@@ -94,3 +94,8 @@
   color: var(--sk-danger-text);
 }
 .an2-note { margin: 12px 0 0; font-size: 13px; color: var(--sk-text-muted); }
+.an2-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: var(--nl-card-r, 18px); border: 1px solid var(--sk-border); background: var(--sk-surface); }
+.an2-toolbar-note { margin: 0; font-size: 13px; color: var(--sk-text-muted); }
+.an2-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.an2-toolbar .an2-all { gap: 6px; }
+.an2-goal { padding: 14px 18px; border-radius: var(--nl-card-r, 20px); border: 1px solid var(--sk-border); background: var(--sk-surface); }

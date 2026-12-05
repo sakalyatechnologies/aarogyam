@@ -16,12 +16,39 @@ import { isFdi } from "../../patients/v2/explain/explain-model.js";
 const captionOf = (image: Attachment, visitId: VisitId | undefined) =>
   `${image.label ?? "X-ray"}${image.visit_id === visitId ? " from today's visit" : ` from ${formatDate(image.created_at)}`}`;
 
-/** The story card's picture: the first X-ray, plain (no pins), with its edge labels. */
+/** The story card's picture: the first X-ray with its saved tooth pins and edge labels. */
 export function StoryXray({ patientId, visitId }: { patientId: PatientId; visitId: VisitId }) {
   const { images } = useOwnXrays(patientId, visitId);
   const image = images[0];
   const link = useAttachmentLink(image);
+  const saved = useSavedPins(image?.id);
+  const [active, setActive] = useState<number | undefined>(undefined);
   if (image === undefined) return null;
+  if (saved.pins.length > 0) {
+    return (
+      <figure className="ps-xr-fig odo">
+        <ImagePane
+          edges
+          images={[image]}
+          image={image}
+          loading={false}
+          pins={saved.pins}
+          saveFailed={false}
+          onRetrySave={() => undefined}
+          pending={undefined}
+          active={active}
+          onChoose={() => undefined}
+          onDrop={() => undefined}
+          onPin={(pin) => { setActive((before) => (before === pin.tooth ? undefined : pin.tooth)); }}
+          onHoverPin={() => undefined}
+          onPending={() => undefined}
+          onPlace={() => undefined}
+          onClear={() => undefined}
+        />
+        <figcaption className="ps-muted">{captionOf(image, visitId)}</figcaption>
+      </figure>
+    );
+  }
   return <XrayView src={link.data?.url} alt={captionOf(image, visitId)} caption={captionOf(image, visitId)} />;
 }
 

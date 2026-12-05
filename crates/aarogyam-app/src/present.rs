@@ -39,6 +39,10 @@ pub async fn studio(
             .await?;
         if settings.show_prices {
             studio.prices = Some(builder::prices(&studio, &settings, &list));
+            let mats = builder::material_prices(&settings, &list);
+            if !mats.is_empty() {
+                studio.material_prices = Some(mats);
+            }
         }
     }
     Ok(studio)

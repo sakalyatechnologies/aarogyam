@@ -85,4 +85,30 @@ class TreatmentFormTest {
         val sound = recordPlan(emptyMap(), listOf(16), Finding.Sound, emptyList(), null, null, null, inProgress = true)
         assertNull(sound.second.single().inProgress)
     }
+
+    @Test
+    fun stage_procedures_auto_infer_in_progress_or_completed_status() {
+        assertEquals(TreatmentStatus.InProgress, inferredStageStatus(seeded("rct_access_opening")))
+        assertEquals(TreatmentStatus.InProgress, inferredStageStatus(seeded("crown_trial")))
+        assertEquals(TreatmentStatus.Completed, inferredStageStatus(seeded("rct_obturation")))
+        assertEquals(TreatmentStatus.Completed, inferredStageStatus(seeded("crown_cementation")))
+        assertNull(inferredStageStatus(seeded("filling")))
+        assertNull(inferredStageStatus(null))
+    }
+
+    @Test
+    fun materials_for_filters_to_clinically_relevant_terms_with_fallback() {
+        val all =
+            listOf(
+                TermView("composite", TermKind.Material, "Composite", own = false),
+                TermView("zirconia", TermKind.Material, "Zirconia", own = false),
+                TermView("pfm", TermKind.Material, "PFM", own = false),
+                TermView("gutta_percha", TermKind.Material, "Gutta percha", own = false),
+            )
+        assertEquals(listOf("zirconia", "pfm"), materialsFor("crown", all).map { it.id })
+        assertEquals(listOf("composite"), materialsFor("filling", all).map { it.id })
+        assertEquals(listOf("gutta_percha"), materialsFor("root_canal", all).map { it.id })
+        assertEquals(all, materialsFor("scaling", all))
+        assertEquals(all, materialsFor(null, all))
+    }
 }

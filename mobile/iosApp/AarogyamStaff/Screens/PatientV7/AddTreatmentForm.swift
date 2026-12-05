@@ -23,6 +23,7 @@ struct AddTreatmentForm: View {
     }
     private var stageChoice: StageChoice? { chart.stagesFor(chosen: form.treatment) }
     private var materials: [TermView] { ChartModelKt.matchTerms(terms: chart.terms, kind: .material, text: "") }
+    private var quickMaterials: [TermView] { Array(TreatmentFormKt.materialsFor(procedureId: form.treatment?.id, allMaterials: materials).prefix(4)) }
     private var wholeTooth: Bool { form.treatment.flatMap { ProcedureFindings.shared.of(term: $0) }?.wholeTooth ?? false }
 
     var body: some View {
@@ -51,7 +52,7 @@ struct AddTreatmentForm: View {
             }
             V7Label(text: pv("pv.form.status"))
             SkChoiceChips(Self.statusOrder, selected: [form.status], label: { $0.title }) { sheet.setStatus(status: $0) }
-            ToothMoreDetails {
+            if !wholeTooth {
                 V7Label(text: pv("pv.form.surfaces"))
                 HStack(spacing: 8) {
                     ForEach(Surface.allCases, id: \.self) { surface in
@@ -59,13 +60,23 @@ struct AddTreatmentForm: View {
                             .accessibilityLabel(tooth.surfaceText(surface))
                     }
                 }
-                .disabled(wholeTooth)
-                .opacity(wholeTooth ? 0.4 : 1)
-                if wholeTooth { V7Muted(pv("pv.form.whole")) }
-                V7Label(text: pv("pv.form.material"))
-                materialMenu
-                if addingMaterial { addMaterial }
-                if form.canElsewhere {
+            } else {
+                V7Muted(pv("pv.form.whole"))
+            }
+            V7Label(text: pv("pv.form.material"))
+            if !quickMaterials.isEmpty {
+                SkChoiceChips(
+                    quickMaterials,
+                    selected: Set(form.material.flatMap { quickMaterials.contains($0) ? [$0] : nil } ?? []),
+                    label: { $0.own ? pvf("pv.form.own", $0.label) : $0.label }
+                ) {
+                    sheet.chooseMaterial(term: $0 == form.material ? nil : $0)
+                }
+            }
+            materialMenu
+            if addingMaterial { addMaterial }
+            if form.canElsewhere {
+                ToothMoreDetails {
                     SkChoiceChip(pv("pv.tooth.elsewhere"), selected: form.elsewhere) { sheet.setElsewhere(on: !form.elsewhere) }
                     if form.elsewhere { V7Muted(pv("pv.tooth.elsewhere_hint")) }
                 }

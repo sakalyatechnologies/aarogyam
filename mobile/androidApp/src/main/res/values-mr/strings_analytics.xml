@@ -97,5 +97,11 @@
     <string name="an_split_sub">वापरानुसार बुक मिनिटे</string>
     <string name="an_split_title">खुर्चीचा वेळ</string>
     <string name="an_split_treatment">उपचार</string>
+    <string name="an_doc_counts">%1$d रुग्ण · %2$d प्रक्रिया</string>
+    <string name="an_doc_none">या कालावधीत डॉक्टर कामकाज नाही.</string>
+    <string name="an_doc_sub">रुग्ण, प्रक्रिया आणि वसुली</string>
+    <string name="an_doc_title">डॉक्टर कामगिरी</string>
+    <string name="an_tab_money">पैसे</string>
+    <string name="an_tab_practice">प्रॅक्टिस</string>
     <string name="an_vs">मागील %1$d दिवसांपेक्षा</string>
 </resources>

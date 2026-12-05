@@ -8,7 +8,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import type { DentalTerm, PatientId, PlanItem, PresentStudio, VisitId } from "@aarogyam/api-client";
 import { setPresentActions, type ChooseTarget } from "@aarogyam/app-kit/present";
 
-import { singleTreatment } from "./option-map.js";
+import { treatmentsForOption } from "./option-map.js";
 
 const EditSheet = lazy(() => import("./edit-sheet.js").then((m) => ({ default: m.EditSheet })));
 const ToothPhoto = lazy(() => import("./tooth-photo.js").then((m) => ({ default: m.ToothPhoto })));
@@ -29,7 +29,7 @@ export function PresentActionsHost({ patientId, visitId, studio, planItems, term
     setPresentActions({
       onEditTooth: setEditing,
       onChoose: (target) => { setChosen({ target }); },
-      canChoose: ({ option }) => singleTreatment(option) !== undefined,
+      canChoose: ({ option }) => treatmentsForOption(option).length > 0,
       photo: (tooth) => <Suspense fallback={null}><ToothPhoto patientId={patientId} tooth={tooth} /></Suspense>,
       overlayOpen: editing !== undefined,
     });

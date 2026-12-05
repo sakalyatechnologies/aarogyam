@@ -44,7 +44,7 @@ export function PendingPaymentsPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <StatCard label="Outstanding" value={formatRupees(report.data.outstanding_paise)} tone="warning" icon={<FileWarning className="size-7" />} />
             {(["0_30", "31_60", "61_90", "90_plus"] as const).map((bucket) => (
-              <StatCard key={bucket} label={BUCKET_LABEL[bucket] ?? bucket} value={String(report.data.buckets[bucket])} icon={<FileWarning className="size-7" />} />
+              <StatCard key={bucket} label={BUCKET_LABEL[bucket] ?? bucket} value={formatRupees(report.data.buckets[bucket])} icon={<FileWarning className="size-7" />} />
             ))}
           </div>
           <Card title="Bills owed">

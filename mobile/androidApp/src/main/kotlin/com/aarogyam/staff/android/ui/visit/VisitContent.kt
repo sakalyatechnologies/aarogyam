@@ -187,7 +187,7 @@ internal fun VisitContent(
                         // The same server-drafted WhatsApp message as the web and the wrap-up; the bare link only where the role can't send it.
                         if (canSendSummary(clinic.permissions)) {
                             WhatsAppSummary(clinic, view.visitId)
-                        } else if ("clinical.read" in clinic.permissions) {
+                        } else if ("clinical.write" in clinic.permissions) {
                             VisitShareSummary(
                                 rememberHolder { VisitShareStateHolder(clinic, view.visitId, it) },
                                 person?.phone,

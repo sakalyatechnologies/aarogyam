@@ -1,16 +1,16 @@
-import { HandCoins, Hourglass, Scale, Wallet } from "lucide-react";
+import { Download, Eye, EyeOff, HandCoins, Hourglass, Scale, Wallet } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
 
-import { EXPENSE_CATEGORIES, type Analytics, type Collections } from "@aarogyam/api-client";
+import { EXPENSE_CATEGORIES, type Analytics, type Collections, type PendingReport } from "@aarogyam/api-client";
 import { ApiErrorNotice, formatRupees } from "@aarogyam/app-kit";
-import { BentoCard, Tag } from "@sakalya/ui";
+import { BentoCard, Link, Tag } from "@sakalya/ui";
 
 import { Skeleton } from "../../../components/mk/index.js";
 import { CATEGORY_LABEL } from "../../../lib/expenses.js";
 import { compactRupees } from "../../../lib/money.js";
-import { useExpenses, usePendingReport } from "../../billing/queries.js";
+import { useExpenses, usePendingReport, useTodayMoney } from "../../billing/queries.js";
 import { MoneyEye, useShowMoney } from "../../today/v2/money.js";
 import { Body, Empty } from "../../today/v2/widget-parts.js";
 import { SERIES_LABEL, bucketLabel, isEmpty, parseSeries, periodRows, totals, type MoneySeries } from "../analytics-data.js";
@@ -48,9 +48,66 @@ export function MoneyTab({ win }: { win: RangeWindow }) {
   return <Money report={report.data} win={win} pending={pending} />;
 }
 
+const csvSafe = (raw: string): string => {
+  const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${s.replaceAll('"', '""')}"`;
+};
+
+const rupeesPlain = (paise: number): string => (paise / 100).toFixed(2);
+
+function exportMoneyCsv(report: Analytics, win: RangeWindow) {
+  const lines: string[] = [];
+  lines.push(["Section", "Period / Name", "Metric 1", "Metric 2", "Metric 3", "Metric 4"].map(csvSafe).join(","));
+  for (const row of periodRows(report)) {
+    const income = typeof row.income === "number" ? row.income : 0;
+    const expenses = typeof row.expenses === "number" ? row.expenses : 0;
+    const net = income - expenses;
+    lines.push([
+      "Period P&L",
+      row.label,
+      `Income ₹${rupeesPlain(Math.round(income * 100))}`,
+      `Expenses ₹${rupeesPlain(Math.round(expenses * 100))}`,
+      `Net ₹${rupeesPlain(Math.round(net * 100))}`,
+      "",
+    ].map(csvSafe).join(","));
+  }
+  for (const proc of report.procedures_by_category) {
+    if ((proc.amount_paise ?? 0) <= 0 && proc.count === 0) continue;
+    lines.push([
+      "Treatment revenue",
+      proc.key.replaceAll("_", " "),
+      `${String(proc.count)} procedures`,
+      `₹${rupeesPlain(proc.amount_paise ?? 0)}`,
+      "",
+      "",
+    ].map(csvSafe).join(","));
+  }
+  for (const doc of report.doctors ?? []) {
+    lines.push([
+      "Doctor performance",
+      doc.name,
+      `${String(doc.patients_seen)} patients`,
+      `${String(doc.procedures_done)} procedures`,
+      `Billed ₹${rupeesPlain(doc.billed_paise ?? 0)}`,
+      `Collected ₹${rupeesPlain(doc.collected_paise ?? 0)}`,
+    ].map(csvSafe).join(","));
+  }
+  const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `aarogyam-finance-${win.from}-to-${win.to}.csv`;
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+}
+
+const PROC_LABEL = (key: string) =>
+  key === "uncategorised" ? "Other / uncategorised" : key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
+
 function Money({ report, win, pending }: { report: Analytics; win: RangeWindow; pending: ReturnType<typeof usePendingReport> }) {
   const byDay = win.bucket === "day";
-  const [shown] = useShowMoney();
+  const [shown, toggleMoney] = useShowMoney();
+  const todayMoney = useTodayMoney(shown);
   const t = totals(report);
   const owed = pending.data;
   // The Income, Expenses and Net tiles pick what the chart shows; kept in the URL as `?series=`, like the range and tab.
@@ -74,8 +131,43 @@ function Money({ report, win, pending }: { report: Analytics; win: RangeWindow; 
       choose(only === key ? undefined : key);
     },
   });
+  const monthTarget = todayMoney.data?.month_target_paise ?? 0;
+  const monthCollected = todayMoney.data?.collected_this_month_paise ?? 0;
+  const targetPct = monthTarget > 0 ? Math.min(100, Math.round((monthCollected / monthTarget) * 100)) : 0;
   return (
     <div className="an2-stack">
+      <div className="an2-toolbar" role="region" aria-label="Financial controls">
+        <p className="an2-toolbar-note">
+          {shown ? `Showing financial summary for ${windowLabel(win)}.` : "Amounts are hidden for front-desk privacy."}
+        </p>
+        <div className="an2-toolbar-actions">
+          <button type="button" className="an2-all" onClick={() => { toggleMoney(!shown); }}>
+            {shown ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
+            <span>{shown ? "Hide amounts" : "Show amounts"}</span>
+          </button>
+          {shown ? (
+            <button
+              type="button"
+              className="an2-all"
+              onClick={() => { exportMoneyCsv(report, win); }}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {shown && monthTarget > 0 ? (
+        <div className="an2-goal" role="region" aria-label="Monthly revenue target">
+          <div className="an2-row">
+            <span>This month's collection goal</span>
+            <b>{`${formatRupees(monthCollected)} of ${formatRupees(monthTarget)} (${String(targetPct)}%)`}</b>
+          </div>
+          <div className="an2-track" aria-hidden="true">
+            <span style={{ width: `${String(Math.max(2, targetPct))}%`, background: series(1) }} />
+          </div>
+        </div>
+      ) : null}
       <ul className="an2-kpis" aria-label="Money totals for the range">
         <Tile money label="Income" value={compactRupees(t.incomePaise)} hint="Payments received" icon={<Wallet className="size-4" />} {...toggle("income")} />
         <Tile money label="Expenses" value={compactRupees(t.expensesPaise)} hint="Including stock received" icon={<HandCoins className="size-4" />} {...toggle("expenses")} />
@@ -83,7 +175,7 @@ function Money({ report, win, pending }: { report: Analytics; win: RangeWindow; 
           money
           label="Net"
           value={`${t.netPaise < 0 ? "−" : ""}${compactRupees(Math.abs(t.netPaise))}`}
-          hint={t.incomePaise > 0 ? `${String(Math.round((t.netPaise / t.incomePaise) * 100))}% margin` : "No income yet"}
+          hint={t.incomePaise > 0 ? `${String(Math.round((t.netPaise / t.incomePaise) * 100))}% profit margin` : "No income yet"}
           icon={<Scale className="size-4" />}
           {...toggle("net")}
         />
@@ -107,6 +199,15 @@ function Money({ report, win, pending }: { report: Analytics; win: RangeWindow; 
         </MoneyCard>
         <MoneyCard title="Billed vs collected" subtitle={`Where the money went, ${windowLabel(win)}`} wide="an2-w4">
           <BilledBody win={win} pending={pending} />
+        </MoneyCard>
+        <MoneyCard title="Top treatments by revenue" subtitle="Highest-earning procedure categories" wide="an2-w6">
+          <TopTreatmentsBody report={report} />
+        </MoneyCard>
+        <MoneyCard title="Doctor performance" subtitle="Patients seen, procedures and collections by doctor" wide="an2-w6">
+          <DoctorPerformanceBody report={report} />
+        </MoneyCard>
+        <MoneyCard title="Who owes money" subtitle="Oldest unpaid bills — follow up or open to collect" wide="an2-w12">
+          <PendingFollowUpBody pending={pending} />
         </MoneyCard>
         <MoneyCard title={byDay ? "Collections by day" : "Collections by week"} subtitle={byDay ? "Payments received each day" : "Payments received each week"} wide="an2-w8">
           <CollectionsBody win={win} />
@@ -358,6 +459,121 @@ function ExpenseLog({ win, enabled }: { win: RangeWindow; enabled: boolean }) {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+    </Body>
+  );
+}
+
+function TopTreatmentsBody({ report }: { report: Analytics }) {
+  const rows = [...report.procedures_by_category]
+    .filter((p) => (p.amount_paise ?? 0) > 0)
+    .sort((a, b) => (b.amount_paise ?? 0) - (a.amount_paise ?? 0))
+    .slice(0, 6);
+  const total = rows.reduce((s, r) => s + (r.amount_paise ?? 0), 0);
+  if (rows.length === 0 || total === 0) {
+    return <Empty title="No billed treatments in this range" description="Issued bills with procedure items show here." />;
+  }
+  return (
+    <ul className="an2-bars" aria-label="Top treatments by revenue">
+      {rows.map((r, i) => {
+        const paise = r.amount_paise ?? 0;
+        const pct = Math.round((paise / total) * 100);
+        return (
+          <li key={r.key}>
+            <div className="an2-row">
+              <span>{`${PROC_LABEL(r.key)} · ${String(r.count)}`}</span>
+              <b>{`${formatRupees(paise)} (${String(pct)}%)`}</b>
+            </div>
+            <div className="an2-track" aria-hidden="true">
+              <span style={{ width: `${String(Math.max(2, pct))}%`, background: series((i % 6) + 1) }} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function DoctorPerformanceBody({ report }: { report: Analytics }) {
+  const doctors = report.doctors ?? [];
+  if (doctors.length === 0) {
+    return <Empty title="No doctor activity in this range" description="Visits, procedures and collections by doctor show here." />;
+  }
+  const topCollected = Math.max(1, ...doctors.map((d) => d.collected_paise ?? 0));
+  return (
+    <ul className="an2-bars" aria-label="Doctor performance">
+      {doctors.map((d, i) => {
+        const collected = d.collected_paise ?? 0;
+        const billed = d.billed_paise ?? 0;
+        const pct = Math.round((collected / topCollected) * 100);
+        return (
+          <li key={d.practitioner_id}>
+            <div className="an2-row">
+              <span>{`${d.name} · ${String(d.patients_seen)} pts · ${String(d.procedures_done)} procs`}</span>
+              <b>{`${formatRupees(collected)}${billed > collected ? ` / ${formatRupees(billed)} billed` : ""}`}</b>
+            </div>
+            <div className="an2-track" aria-hidden="true">
+              <span style={{ width: `${String(Math.max(2, pct))}%`, background: series((i % 6) + 1) }} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function PendingFollowUpBody({ pending }: { pending: ReturnType<typeof usePendingReport> }) {
+  return (
+    <Body
+      query={pending}
+      label="pending dues"
+      rows={4}
+      isEmpty={(p: PendingReport) => p.items.length === 0}
+      empty={<Empty title="All bills are paid" description="Patients with unpaid balances show here oldest-first." />}
+    >
+      {(p: PendingReport) => (
+        <div className="an2-stack">
+          <div className="an2-scroll">
+            <table className="an2-table">
+              <caption className="mk-sr">Oldest pending patient bills</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Patient</th>
+                  <th scope="col">Bill</th>
+                  <th scope="col">Overdue</th>
+                  <th scope="col" className="num">Balance</th>
+                  <th scope="col" className="num">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.items.slice(0, 6).map((item) => (
+                  <tr key={item.invoice_id}>
+                    <td>{`${item.patient.name} · ${item.patient.number}`}</td>
+                    <td>{item.number ?? "—"}</td>
+                    <td>
+                      <Tag tone={item.age_days > 60 ? "danger" : item.age_days > 30 ? "warning" : "neutral"}>
+                        {`${String(item.age_days)}d`}
+                      </Tag>
+                    </td>
+                    <td className="num">{formatRupees(item.balance_paise)}</td>
+                    <td className="num">
+                      <Link href={`/billing/invoices/${item.invoice_id}`} className="text-xs font-semibold text-primary-text hover:underline">
+                        Open bill
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {p.items.length > 6 ? (
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <Link href="/billing/pending" className="text-xs font-semibold text-primary-text hover:underline">
+                {`View all ${String(p.items.length)} unpaid bills →`}
+              </Link>
+            </div>
+          ) : null}
         </div>
       )}
     </Body>

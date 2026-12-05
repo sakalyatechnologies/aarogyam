@@ -98,7 +98,13 @@ class ToothSheetStateHolder(
 
     fun setStatus(status: TreatmentStatus) = edit { it.copy(status = status) }
 
-    fun chooseTreatment(term: TermView?) = edit { it.copy(treatment = term) }
+    fun chooseTreatment(term: TermView?) =
+        edit {
+            it.copy(
+                treatment = term,
+                status = inferredStageStatus(term) ?: it.status,
+            )
+        }
 
     fun toggleSurface(surface: Surface) =
         edit {

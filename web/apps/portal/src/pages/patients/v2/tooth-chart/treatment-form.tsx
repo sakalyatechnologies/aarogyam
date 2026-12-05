@@ -10,6 +10,7 @@ import { TREATMENTS, allowsElsewhere, allowsSurfaces, defaultMaterial, canalOpti
 
 const NO_MATERIAL = "none";
 const NO_STAGES: Readonly<Record<string, readonly string[]>> = {};
+const COMPLETING_STAGES = new Set(["rct_obturation", "crown_cementation"]);
 /** Left to right: where the work stands, from not started to finished. */
 const STATUS_ORDER: readonly TxStatus[] = ["Planned", "In progress", "Completed", "Watch"];
 
@@ -129,7 +130,18 @@ export function TreatmentForm({
                 key={id}
                 pressed={draft.stage === id}
                 onClick={() => {
-                  onChange({ ...draft, stage: draft.stage === id ? undefined : id });
+                  const nextStage = draft.stage === id ? undefined : id;
+                  const inferredStatus: TxStatus =
+                    nextStage === undefined
+                      ? draft.status
+                      : COMPLETING_STAGES.has(nextStage)
+                        ? "Completed"
+                        : "In progress";
+                  onChange({
+                    ...draft,
+                    stage: nextStage,
+                    status: statuses.includes(inferredStatus) ? inferredStatus : draft.status,
+                  });
                 }}
               >
                 {terms.find((t) => t.id === id)?.label ?? id}
@@ -207,8 +219,6 @@ export function TreatmentForm({
       {draft.status === "Planned" ? <p className="tc-meta">Adds the treatment to the patient's plan with no estimate yet.</p> : null}
       {planned ? <p className="tc-meta">Saving records this planned treatment as work on the tooth.</p> : null}
 
-      <details className="tc-more" open={hasMore || undefined}>
-        <summary>More details</summary>
       {surfaces ? (
         <>
           <p className="tc-label" id="tc-surf-label">
@@ -231,6 +241,19 @@ export function TreatmentForm({
       ) : null}
       {tx.materials.length === 0 ? null : (
         <>
+          <div className="tc-chips" role="group" aria-label="Quick material">
+            {materials.slice(0, 4).map((m) => (
+              <Chip
+                key={m.id}
+                pressed={draft.material === m.id}
+                onClick={() => {
+                  onChange({ ...draft, material: draft.material === m.id ? "" : m.id });
+                }}
+              >
+                {m.label}
+              </Chip>
+            ))}
+          </div>
           <Field label="Material">
             <Select
               options={[{ value: NO_MATERIAL, label: "None" }, ...materials.map((m) => ({ value: m.id, label: m.label }))]}
@@ -240,23 +263,28 @@ export function TreatmentForm({
               }}
             />
           </Field>
-          <div className="tc-add">
-            <div>
-              <Field label="New material" error={addError}>
-                <TextInput
-                  value={newMaterial}
-                  placeholder="Add a material the clinic uses"
-                  onChange={(event) => {
-                    setNewMaterial(event.target.value);
-                  }}
-                />
-              </Field>
-            </div>
-            <Button variant="secondary" type="button" onClick={addMaterial} disabled={newMaterial.trim() === ""}>
-              Add
-            </Button>
-          </div>
         </>
+      )}
+
+      <details className="tc-more" open={hasMore || undefined}>
+        <summary>More details</summary>
+      {tx.materials.length === 0 ? null : (
+        <div className="tc-add">
+          <div>
+            <Field label="New material" error={addError}>
+              <TextInput
+                value={newMaterial}
+                placeholder="Add a material the clinic uses"
+                onChange={(event) => {
+                  setNewMaterial(event.target.value);
+                }}
+              />
+            </Field>
+          </div>
+          <Button variant="secondary" type="button" onClick={addMaterial} disabled={newMaterial.trim() === ""}>
+            Add
+          </Button>
+        </div>
       )}
 
       {allowsElsewhere(draft) ? (

@@ -12,42 +12,64 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.aarogyam.staff.analytics.AnalyticsTab
 import com.aarogyam.staff.analytics.AnalyticsView
+import com.aarogyam.staff.android.R
 import com.sakalya.mobile.design.Spacing
 import com.sakalya.mobile.designcompose.SkCard
+import com.sakalya.mobile.designcompose.SkChoiceChips
 import com.sakalya.mobile.designcompose.SkTheme
 import com.sakalya.mobile.designcompose.SkTypography
 import com.sakalya.mobile.designcompose.color
 
-/** All the cards of one range, top to bottom: numbers, money, patients, chairs, then the mix (as iOS `AnalyticsCards`). */
+/** All the cards of one range, split cleanly between Money and Practice when finance is visible. */
 @Composable
 fun AnalyticsCards(
     view: AnalyticsView,
     onAddExpense: (() -> Unit)?,
 ) {
-    KpiGrid(view)
-    if (view.revenue != null) {
+    val hasMoney = view.revenue != null
+    var tab by rememberSaveable { mutableStateOf(AnalyticsTab.Money) }
+    val active = if (hasMoney) tab else AnalyticsTab.Practice
+    if (hasMoney) {
+        val labels =
+            mapOf(
+                AnalyticsTab.Money to stringResource(R.string.an_tab_money),
+                AnalyticsTab.Practice to stringResource(R.string.an_tab_practice),
+            )
+        SkChoiceChips(AnalyticsTab.entries, setOf(active), { tab = it }, { labels.getValue(it) })
+    }
+    KpiGrid(view, active)
+    if (active == AnalyticsTab.Money) {
         MoneyChartCard(view)
         ExpenseCategoryCard(view, onAddExpense)
+        ProceduresCard(view)
+        DoctorPerformanceCard(view)
+    } else {
+        PatientsTrendCard(view)
+        ChairsCard(view)
+        ChairTimeCard(view)
+        HeatCard(view)
+        SourcesCard(view)
+        if (!hasMoney) ProceduresCard(view)
+        MixCard(view)
+        AgeCard(view)
+        SexCard(view)
+        LabCard(view)
     }
-    PatientsTrendCard(view)
-    ChairsCard(view)
-    ChairTimeCard(view)
-    HeatCard(view)
-    SourcesCard(view)
-    ProceduresCard(view)
-    MixCard(view)
-    AgeCard(view)
-    SexCard(view)
-    LabCard(view)
 }
 
 /** A rounded card with a heading and a quiet sub-line. */

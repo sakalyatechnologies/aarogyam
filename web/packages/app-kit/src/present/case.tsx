@@ -62,7 +62,40 @@ export function CaseForOption({ optionKey, situationKey }: { optionKey: string; 
   if (IMPLANT_OPTION_KEYS.includes(optionKey)) return <UsualCase data={IMPLANT_CASE} />;
   if (optionKey === "bridge" && situationKey === "missing") return <UsualCase data={BRIDGE_CASE} />;
   if (optionKey === "remove" && WISDOM_SITUATION_KEYS.includes(situationKey)) return <UsualCase data={WISDOM_CASE} />;
+  if (optionKey === "scaling") return <UsualCase data={SCALING_CASE} />;
+  if (optionKey === "veneer") return <UsualCase data={VENEER_CASE} />;
   if (optionKey === "orthodontic_fixed" || optionKey === "braces") return <Suspense fallback={null}><Straighter data={BRACES_CASE} /></Suspense>;
   if (optionKey === "aligners") return <Suspense fallback={null}><Straighter data={ALIGNERS_CASE} /></Suspense>;
   return null;
+}
+
+export const ALL_TOPICS: readonly { key: string; label: string; data: CaseData; animated?: boolean }[] = [
+  { key: "aligners", label: "Clear aligners", data: ALIGNERS_CASE, animated: true },
+  { key: "braces", label: "Braces", data: BRACES_CASE, animated: true },
+  { key: "implant", label: "Dental implant", data: IMPLANT_CASE },
+  { key: "bridge", label: "Dental bridge", data: BRIDGE_CASE },
+  { key: "veneer", label: "Veneers", data: VENEER_CASE },
+  { key: "scaling", label: "Scaling & polishing", data: SCALING_CASE },
+  { key: "wisdom", label: "Wisdom tooth", data: WISDOM_CASE },
+];
+
+export function TopicGuide({ topicKey }: { topicKey: string }): ReactElement | null {
+  const topic = ALL_TOPICS.find((t) => t.key === topicKey);
+  if (topic === undefined) return null;
+  if (topic.animated) return <Suspense fallback={<p className="ps-muted">Loading illustration…</p>}><Straighter data={topic.data} /></Suspense>;
+  return (
+    <div className="ps-topic-body">
+      <p className="ps-muted">{topic.data.lead}</p>
+      <ol className="ps-plan ps-plan-steps">
+        {topic.data.steps.map((s) => (
+          <li key={s.key} className="ps-fact">
+            <b>{s.label}</b>
+            <span>{s.words}</span>
+            {s.usual === undefined ? null : <small className="ps-muted">{usuallyWords(s.usual)}</small>}
+          </li>
+        ))}
+      </ol>
+      <small className="ps-muted">Usual plan · general guidance</small>
+    </div>
+  );
 }

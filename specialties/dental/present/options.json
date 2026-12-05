@@ -158,6 +158,97 @@
           "price_parts": []
         }
       ]
+    },
+    "cavity": {
+      "title": "Tooth decay (cavity)",
+      "if_wait": [
+        { "stage": "Now", "words": "Decay has started in the outer layer of the tooth. It can still be repaired simply." },
+        { "stage": "Usually next", "words": "The cavity gets deeper towards the nerve and may start to feel sensitive to cold or sweets." },
+        { "stage": "If it goes on", "words": "Once it reaches the nerve, a simple filling is no longer enough and a root canal is usually needed." }
+      ],
+      "options": [
+        {
+          "key": "filling", "label": "Tooth-coloured filling",
+          "summary": "Clean out the decay and seal the tooth with a tooth-coloured filling in one visit.",
+          "looks_like": "Blends in with your natural tooth and protects it from deeper decay.",
+          "visits": { "min": 1, "max": 1 }, "finish": { "min": 1, "max": 1, "unit": "days" },
+          "look": "scene:filling", "comfort": "numbed", "plan_models": ["filling"],
+          "price_parts": [{ "procedure": "filling" }]
+        },
+        {
+          "key": "wait", "label": "Wait and watch", "is_wait": true,
+          "summary": "Leave it for now and check again at your next visit.",
+          "looks_like": "Decay does not heal by itself and usually gets deeper over time.",
+          "visits": { "min": 0, "max": 0 }, "look": "overlay:caries", "comfort": "none",
+          "price_parts": []
+        }
+      ]
+    },
+    "fractured": {
+      "title": "A chipped or cracked tooth",
+      "if_wait": [
+        { "stage": "Now", "words": "Part of the tooth is chipped or cracked, leaving the remaining structure weaker." },
+        { "stage": "Usually next", "words": "Biting forces can widen the crack, trap food, or cause sharp sensitivity." },
+        { "stage": "If it goes on", "words": "The tooth can break further or reach the nerve, making it harder to restore." }
+      ],
+      "options": [
+        {
+          "key": "filling", "label": "Tooth-coloured repair",
+          "summary": "Rebuild the chipped edge with bonded tooth-coloured material.",
+          "looks_like": "Restores the shape of the tooth in a single visit.",
+          "visits": { "min": 1, "max": 1 }, "finish": { "min": 1, "max": 1, "unit": "days" },
+          "look": "scene:filling", "comfort": "numbed", "plan_models": ["filling"],
+          "price_parts": [{ "procedure": "filling" }]
+        },
+        {
+          "key": "crown", "label": "Protective cap (crown)",
+          "summary": "Cover and reinforce the whole tooth with a custom-fitted cap.",
+          "looks_like": "Protects a weakened tooth from splitting further when you chew.",
+          "visits": { "min": 2, "max": 2 }, "finish": { "min": 1, "max": 2, "unit": "weeks" },
+          "look": "scene:crown", "comfort": "numbed_longer", "plan_models": ["crown"],
+          "price_parts": [{ "procedure": "crown" }]
+        },
+        {
+          "key": "veneer", "label": "Veneer",
+          "summary": "Bond a thin porcelain or composite shell to the front of the tooth.",
+          "looks_like": "A natural, smooth front surface matched to your smile.",
+          "visits": { "min": 2, "max": 2 }, "finish": { "min": 1, "max": 2, "unit": "weeks" },
+          "look": "overlay:veneer", "comfort": "numbed_longer", "plan_models": ["veneer"],
+          "price_parts": [{ "procedure": "veneer" }]
+        },
+        {
+          "key": "wait", "label": "Leave it for now", "is_wait": true,
+          "summary": "Smooth any sharp edge and watch it at the next check-up.",
+          "looks_like": "The weakened area usually stays open to further chipping over time.",
+          "visits": { "min": 0, "max": 0 }, "look": "overlay:fracture", "comfort": "none",
+          "price_parts": []
+        }
+      ]
+    },
+    "gum_bleeding": {
+      "title": "Gum inflammation or build-up",
+      "if_wait": [
+        { "stage": "Now", "words": "Plaque and hardened tartar along the gumline are irritating the gums, causing bleeding or deeper pockets." },
+        { "stage": "Usually next", "words": "Hardened deposits cannot be brushed off at home, so gums stay swollen and bleed easily." },
+        { "stage": "If it goes on", "words": "Long-standing gum inflammation slowly weakens the bone supporting the teeth." }
+      ],
+      "options": [
+        {
+          "key": "scaling", "label": "Professional cleaning (scaling)",
+          "summary": "Gently remove hardened tartar above and along the gumline and polish the teeth.",
+          "looks_like": "Cleaner teeth and calmer gums that stop bleeding as they heal.",
+          "visits": { "min": 1, "max": 2 }, "finish": { "min": 1, "max": 7, "unit": "days" },
+          "look": "scene:scaling", "comfort": "numbed", "plan_models": ["scaling"],
+          "price_parts": [{ "procedure": "scaling" }]
+        },
+        {
+          "key": "wait", "label": "Brush at home and watch", "is_wait": true,
+          "summary": "Focus on gentle brushing and flossing, then check again next visit.",
+          "looks_like": "Soft plaque improves, but hardened tartar usually builds up over time until cleaned professionally.",
+          "visits": { "min": 0, "max": 0 }, "look": "tooth", "comfort": "none",
+          "price_parts": []
+        }
+      ]
     }
   }
 }

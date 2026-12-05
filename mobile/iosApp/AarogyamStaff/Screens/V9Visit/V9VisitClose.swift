@@ -108,7 +108,7 @@ struct V9Summary: View {
             // The same server-drafted WhatsApp message as the web and the wrap-up; the bare link only where the role can't send it.
             if WhatsAppSummaryStateHolderKt.canSendSummary(permissions: clinic.permissions) {
                 DoctorWhatsAppSummary(graph: graph, clinic: clinic, visitId: visitId)
-            } else if clinic.permissions.contains("clinical.read") {
+            } else if clinic.permissions.contains("clinical.write") {
                 V9ShareSummary(graph: graph, clinic: clinic, visitId: visitId, phone: phone)
             }
             SkPillButton(V9f("v9v.sum.back", firstName), variant: .fill, wide: true, action: onBack)

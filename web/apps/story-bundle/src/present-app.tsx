@@ -208,7 +208,7 @@ export function PresentApp({ snapshot, dark, send, controls, style, studio, plan
               xray={hasXray && xrays[0] !== undefined ? <Suspense fallback={wait}><StoryXrayPicture xray={xrays[0]} /></Suspense> : undefined}
             />
           ) : (slot) => (
-            <PaintedSlot model={model} slot={slot} orientation={orientation} onOrientation={setOrientation} shade={shade} onShade={setShade} shadeDirty={shade !== saved} onSaveShade={saveShade} theme={theme} />
+            <PaintedSlot model={model} slot={slot} orientation={orientation} onOrientation={setOrientation} shade={shade} onShade={setShade} shadeDirty={shade !== saved} onSaveShade={saveShade} theme={theme} load3d={load3d} />
           )}
           toothExtras={(tooth) => (needsDepth(snapshot, tooth) ? (
             <button type="button" className="pm-chip pm-depth" onClick={() => { send({ type: "add_depth", tooth }); }}>

@@ -108,13 +108,13 @@ internal fun ToothSheet(
                 }, wide = true)
             }
             ToothTreatmentRows(sheet, chart.canRecord, selection.history, chart.terms)
+            HistoryCard(tooth, selection.history, chart.canRecord) { entry ->
+                sheet.startEdit(entry, chart.terms)
+                adding = true
+            }
             MoreDetails {
                 NowCard(tooth)
                 if (chart.canRecord) ToothDetailsCard(sheet, tooth.number, selection.details)
-                HistoryCard(tooth, selection.history, chart.canRecord) { entry ->
-                    sheet.startEdit(entry, chart.terms)
-                    adding = true
-                }
             }
         }
     }

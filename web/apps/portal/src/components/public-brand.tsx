@@ -16,7 +16,7 @@ export function ClinicBadge({ name, logoUrl, size = 44 }: { name: string; logoUr
     return <img src={logoUrl} alt="" style={{ ...box, objectFit: "contain" }} />;
   }
   return (
-    <span aria-hidden="true" data-testid="clinic-badge" style={{ ...box, background: "#0f766e", color: "#fff", fontWeight: 800, fontSize: Math.round(size * 0.38) }}>
+    <span aria-hidden="true" data-testid="clinic-badge" style={{ ...box, background: "var(--vp-brand, #0f766e)", color: "#fff", fontWeight: 800, fontSize: Math.round(size * 0.38) }}>
       {initialsOf(name)}
     </span>
   );
@@ -30,8 +30,8 @@ export function PoweredBy() {
         <span>Powered by</span>
         <svg aria-hidden="true" viewBox="0 0 100 100" width="16" height="16" style={{ opacity: 0.75 }}>
           <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M22 82 L50 18 L78 82" stroke="#0F172A" strokeWidth="10" />
-            <path d="M34 60 H66" stroke="#0F766E" strokeWidth="8" />
+            <path d="M22 82 L50 18 L78 82" stroke="currentColor" strokeWidth="10" />
+            <path d="M34 60 H66" stroke="var(--vp-brand, #0F766E)" strokeWidth="8" />
           </g>
         </svg>
         <span style={{ fontWeight: 600 }}>Aarogyam</span>

@@ -109,6 +109,10 @@ class AnalyticsStateHolderTest {
                 listOf(ProcedureShare("root_canal", 7, 70000), ProcedureShare("filling", 2, 5000)),
                 rich.procedures,
             )
+            assertEquals(
+                listOf(DoctorRow("d1", "Dr. Patil", 12, 18, 90000, 75000)),
+                rich.doctors,
+            )
             val none = FakeBackend()
             // The range before fails, so no delta can arrive while the page is read (it raced on a busy machine).
             none.on(
@@ -118,6 +122,7 @@ class AnalyticsStateHolderTest {
             )
             val poor = holder(none, "analytics.view").loaded(deltas = false)
             assertEquals(listOf(null, null), poor.procedures.map { it.amountPaise })
+            assertEquals(listOf(DoctorRow("d1", "Dr. Patil", 12, 18, null, null)), poor.doctors)
             assertNull(poor.revenue)
             assertNull(poor.netPaise)
             assertNull(poor.payments)

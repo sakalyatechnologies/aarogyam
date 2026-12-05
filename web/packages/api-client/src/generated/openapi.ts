@@ -7447,6 +7447,11 @@ export interface components {
             chair_time: components["schemas"]["ChairTimeSplit"];
             /** @description Chairs: the active ones, and any other with bookings in the range, by name. */
             chairs: components["schemas"]["AnalyticsChair"][];
+            /**
+             * @description Per-doctor clinical and financial summary over the range, sorted by revenue collected.
+             *     Optional in the schema so older apps read on.
+             */
+            doctors?: components["schemas"]["DoctorPerformance"][];
             /** @description First day, `YYYY-MM-DD`. */
             from: string;
             /** @description Lab work received back in the range. */
@@ -9847,6 +9852,33 @@ export interface components {
         DismissRecall: {
             /** @description Optional, at most 200 characters. */
             reason?: string | null;
+        };
+        /** @description One doctor's clinical and financial summary over the report range. */
+        DoctorPerformance: {
+            /**
+             * Format: int64
+             * @description Issued invoice total (paise) on this doctor's visits; null without `finance.view`.
+             */
+            billed_paise?: number | null;
+            /**
+             * Format: int64
+             * @description Received payments (paise) allocated to this doctor's visits; null without `finance.view`.
+             */
+            collected_paise?: number | null;
+            /** @description Display name. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Distinct patients seen in the range.
+             */
+            patients_seen: number;
+            /** @description The practitioner's id. */
+            practitioner_id: string;
+            /**
+             * Format: int64
+             * @description Procedures marked done in the range.
+             */
+            procedures_done: number;
         };
         /** @description A short-lived link to a file. */
         DownloadLink: {
@@ -15308,6 +15340,18 @@ export interface components {
             /** @description What the patient reads. */
             words: string;
         };
+        /** @description A "from" price for one procedure + material pair. */
+        PresentMaterialPrice: {
+            /**
+             * Format: int64
+             * @description Active price item amount, in paise.
+             */
+            from_paise: number;
+            /** @description Seeded material id (`zirconia`, `pfm`, `composite`). */
+            material: string;
+            /** @description Seeded procedure id (`crown`, `filling`). */
+            procedure: string;
+        };
         /** @description One usual option for a situation. */
         PresentOption: {
             /** @description How it feels, in words. */
@@ -15390,6 +15434,11 @@ export interface components {
         };
         /** @description The studio layer of a visit. */
         PresentStudio: {
+            /**
+             * @description "From" prices per `procedure:material` key (e.g., `crown` + `zirconia`), when the clinic
+             *     mapped material prices and turned prices on.
+             */
+            material_prices?: components["schemas"]["PresentMaterialPrice"][] | null;
             /**
              * @description "From" prices; present only for a member with `billing.read` when the clinic turned
              *     prices on. An option with an unmapped part has no entry: show "Ask the front desk".
@@ -17708,15 +17757,21 @@ export interface components {
         };
         /** @description A medicine of the visit's issued prescriptions. */
         SummaryMedicine: {
+            /** @description Dose per intake, such as `1 tab`. */
+            dose?: string | null;
             /**
              * Format: int32
              * @description For how many days.
              */
             duration_days?: number | null;
+            /** @description Dosage form, such as `tablet` or `mouthwash`. */
+            form?: string | null;
             /** @description How often, such as `1-0-1` (morning, afternoon, night). */
             frequency: string;
             /** @description Generic name. */
             generic: string;
+            /** @description Special patient instructions. */
+            instructions?: string | null;
             /** @description Strength, such as `500 mg`. */
             strength?: string | null;
             /** @description When to take it, such as `after_food`. */
@@ -19038,6 +19093,8 @@ export interface components {
             follow_up_on?: string | null;
             /** @description The visit's medicines. */
             medicines?: components["schemas"]["SummaryMedicine"][] | null;
+            /** @description When the next booked or confirmed appointment starts (RFC 3339), if one exists. */
+            next_booked_at?: string | null;
             /**
              * @description The patient's live offers and rewards. The code is for this patient only: the response
              *     is `Cache-Control: no-store`, and no code goes in a URL, log or notification.

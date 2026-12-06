@@ -123,6 +123,12 @@ internal fun WrapUpSheet(
             finish.finish(collect)
         }
     }
+    LaunchedEffect(phase) {
+        val done = phase as? FinishPhase.Done ?: return@LaunchedEffect
+        if (done.summary.outcome == FinishOutcome.Collected && done.summary.invoiceId != null) {
+            onCollect(done.summary.invoiceId)
+        }
+    }
     SkBottomSheet(title = stringResource(R.string.vv_dv10_wrap_title), onDismiss = onClose) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.ML.dp)) {
             when (phase) {
@@ -149,13 +155,17 @@ internal fun WrapUpSheet(
                 }
 
                 else -> {
-                    Muted(stringResource(R.string.vv_dv10_wrap_followup))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.SM.dp)) {
-                        FollowUpChoice.entries.forEach { choice ->
-                            VisitChip(
-                                stringResource(choice.label()),
-                                state.followUp == choice,
-                            ) { finish.pickFollowUp(choice) }
+                    val canFollowUp = "patients.write" in clinic.permissions
+                    val canCollect = "billing.write" in clinic.permissions || "payments.collect" in clinic.permissions
+                    if (canFollowUp) {
+                        Muted(stringResource(R.string.vv_dv10_wrap_followup))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.SM.dp)) {
+                            FollowUpChoice.entries.forEach { choice ->
+                                VisitChip(
+                                    stringResource(choice.label()),
+                                    state.followUp == choice,
+                                ) { finish.pickFollowUp(choice) }
+                            }
                         }
                     }
                     BillEditorCard(state.bill, finish.bill)
@@ -181,20 +191,22 @@ internal fun WrapUpSheet(
                     // Every line needs a price (or to be removed) first, so the bill is exactly what shows.
                     val canFinish =
                         (phase !is FinishPhase.NeedsOverride || reason.isNotBlank()) && !state.bill.blocksFinish
-                    SkButton(
-                        stringResource(R.string.vv_dv10_wrap_collect),
-                        onClick = { go(true) },
-                        enabled =
-                            canFinish && !saving,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (canCollect) {
+                        SkButton(
+                            stringResource(R.string.vv_dv10_wrap_collect),
+                            onClick = { go(true) },
+                            enabled =
+                                canFinish && !saving,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // Nobody else collects: the second way is "Bill later" (the same finish), not the desk.
                     SkButton(
                         stringResource(
                             if (clinic.billsLater) R.string.vv_dv10_wrap_bill_later else R.string.vv_dv10_wrap_desk,
                         ),
                         onClick = { go(false) },
-                        variant = SkButtonVariant.Secondary,
+                        variant = if (canCollect) SkButtonVariant.Secondary else SkButtonVariant.Primary,
                         enabled =
                             canFinish && !saving,
                         modifier = Modifier.fillMaxWidth(),

@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Option A — Clinical Precision | Aarogyam Clinic OS</title>
+<style>
+  :root {
+    --bg: #ffffff; --bg-soft: #f4f7f9; --surface: #ffffff; --border: #e2e8f0;
+    --ink: #0f172a; --muted: #475569; --brand: #0d6e5b; --brand-dark: #095244;
+    --brand-soft: #e6f4f1; --amber: #d97706; --amber-soft: #fef3c7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.55; }
+  .wrap { max-width: 1140px; margin: 0 auto; padding: 0 22px; }
+  /* Nav */
+  nav { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .nav-in { display: flex; align-items: center; justify-content: space-between; height: 66px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; text-decoration: none; color: var(--ink); }
+  .mark { width: 34px; height: 34px; border-radius: 10px; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+  .nav-links { display: flex; gap: 26px; font-size: 14px; font-weight: 500; color: var(--muted); }
+  .nav-links a { color: inherit; text-decoration: none; }
+  .nav-links a:hover { color: var(--brand); }
+  .nav-cta { display: flex; gap: 10px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid transparent; transition: all 0.15s; }
+  .btn-primary { background: var(--brand); color: #fff; }
+  .btn-primary:hover { background: var(--brand-dark); }
+  .btn-outline { background: #fff; color: var(--ink); border-color: var(--border); }
+  .btn-outline:hover { border-color: var(--brand); color: var(--brand); }
+  /* Hero */
+  .hero { padding: 64px 0 56px; background: linear-gradient(180deg, #f8fbfa 0%, #ffffff 100%); }
+  .hero-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 44px; align-items: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--brand); background: var(--brand-soft); padding: 6px 12px; border-radius: 999px; margin-bottom: 18px; }
+  h1 { font-size: clamp(34px, 4.4vw, 50px); line-height: 1.08; letter-spacing: -0.03em; font-weight: 800; margin-bottom: 18px; }
+  .sub { font-size: 17px; color: var(--muted); margin-bottom: 26px; max-width: 520px; }
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 26px; }
+  .trust-row { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding-top: 16px; border-top: 1px solid var(--border); }
+  .trust-row span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); display: inline-block; }
+  /* Interactive Chairside Preview */
+  .preview-card { background: #fff; border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 22px 50px rgba(15, 23, 42, 0.08); overflow: hidden; }
+  .preview-tabs { display: flex; background: var(--bg-soft); padding: 6px; gap: 6px; border-bottom: 1px solid var(--border); }
+  .ptab { flex: 1; border: none; background: transparent; padding: 9px 10px; border-radius: 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); cursor: pointer; }
+  .ptab.active { background: #fff; color: var(--brand); box-shadow: 0 2px 6px rgba(15,23,42,0.06); }
+  .preview-body { padding: 20px; min-height: 310px; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .arch { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 12px 0; }
+  .tooth { border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 8px 4px; text-align: center; font-size: 11px; font-weight: 700; cursor: pointer; background: #fff; }
+  .tooth.treated { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+  .tooth.planned { background: var(--amber-soft); border-color: var(--amber); color: #92400e; }
+  .tooth-note { background: var(--bg-soft); border-radius: 12px; padding: 12px 14px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .pill { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--brand); color: #fff; }
+  /* Bento Grid */
+  section { padding: 64px 0; }
+  .alt { background: var(--bg-soft); }
+  .sec-head { text-align: center; max-width: 660px; margin: 0 auto 40px; }
+  .sec-head h2 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -0.025em; margin-bottom: 10px; }
+  .sec-head p { color: var(--muted); font-size: 16px; }
+  .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 22px; }
+  .card.span2 { grid-column: span 2; }
+  .icon-box { width: 38px; height: 38px; border-radius: 10px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 800; margin-bottom: 14px; font-size: 15px; }
+  .card h3 { font-size: 16px; margin-bottom: 6px; }
+  .card p { font-size: 14px; color: var(--muted); }
+  /* Free Website Banner */
+  .site-banner { background: #0f172a; color: #f8fafc; border-radius: 22px; padding: 36px; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 28px; align-items: center; }
+  .site-banner h2 { font-size: 28px; margin-bottom: 10px; }
+  .site-banner p { color: #cbd5e1; font-size: 15px; margin-bottom: 18px; }
+  .mini-sites { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .mini-site { border-radius: 12px; padding: 14px; font-size: 12px; font-weight: 700; min-height: 110px; display: flex; flex-direction: column; justify-content: space-between; }
+  /* Pricing */
+  .pricing { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .price-card { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+  .price-card.featured { border: 2px solid var(--brand); box-shadow: 0 14px 30px rgba(13,110,91,0.1); }
+  .price-val { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
+  .price-card ul { list-style: none; display: grid; gap: 8px; font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+  footer { border-top: 1px solid var(--border); padding: 34px 0; font-size: 13px; color: var(--muted); }
+  .foot-in { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+  @media (max-width: 860px) {
+    .hero-grid, .bento, .site-banner, .pricing { grid-template-columns: 1fr; }
+    .card.span2 { grid-column: span 1; }
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap nav-in">
+    <a class="brand" href="#"><span class="mark">A</span> Aarogyam</a>
+    <div class="nav-links">
+      <a href="#features">Chairside OS</a>
+      <a href="#website">Free Clinic Site</a>
+      <a href="#pricing">Pricing</a>
+    </div>
+    <div class="nav-cta">
+      <a class="btn btn-outline" href="#">Sign in</a>
+      <a class="btn btn-primary" href="#">Start free pilot</a>
+    </div>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="eyebrow">Built for Indian Dental Clinics · Live in 1 Day</div>
+      <h1>Chart in 15 seconds. Convert more treatment plans.</h1>
+      <p class="sub">One calm clinical workspace for your 32-tooth FDI chart, chairside visual explanations, GST + UPI billing, and impressive WhatsApp visit reports — on web, iOS, and Android.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#pricing">Start free pilot &rarr;</a>
+        <a class="btn btn-outline" href="#">Chat on WhatsApp (10-min demo)</a>
+      </div>
+      <div class="trust-row">
+        <span><i class="dot"></i> DPDP Compliant</span>
+        <span><i class="dot"></i> ISO 27001 Architecture</span>
+        <span><i class="dot"></i> English · हिन्दी · मराठी</span>
+      </div>
+    </div>
+
+    <div class="preview-card">
+      <div class="preview-tabs">
+        <button class="ptab active" data-pane="p-chart">32-Tooth Chart</button>
+        <button class="ptab" data-pane="p-present">Present Mode</button>
+        <button class="ptab" data-pane="p-report">WhatsApp Report</button>
+      </div>
+      <div class="preview-body">
+        <div id="p-chart" class="pane active">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:14px;">Meera Shah · Visit #14</strong>
+            <span class="pill">1-tap Done today</span>
+          </div>
+          <div class="arch" id="arch">
+            <div class="tooth" data-t="18">18</div><div class="tooth" data-t="17">17</div>
+            <div class="tooth treated" data-t="16">16</div><div class="tooth" data-t="15">15</div>
+            <div class="tooth" data-t="24">24</div><div class="tooth" data-t="25">25</div>
+            <div class="tooth planned" data-t="26">26</div><div class="tooth" data-t="27">27</div>
+          </div>
+          <div class="tooth-note" id="tooth-info">
+            <div><strong>Tooth 16 · Composite Filling (MO)</strong><div style="color:#475569;font-size:12px;">Done today · Auto-added to bill (₹1,800)</div></div>
+            <span style="color:var(--brand);font-weight:700;font-size:12px;">Tap any tooth</span>
+          </div>
+        </div>
+        <div id="p-present" class="pane">
+          <strong style="font-size:14px;">Chairside Treatment Comparison · Tooth 36</strong>
+          <p style="font-size:13px;color:var(--muted);margin:6px 0 12px;">Show patients real visuals, material options, and monthly split right at the chair.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div style="border:2px solid var(--brand);border-radius:12px;padding:12px;background:var(--brand-soft);">
+              <div style="font-size:11px;font-weight:700;color:var(--brand);">RECOMMENDED</div>
+              <strong>RCT + Zirconia Crown</strong>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">2–3 visits · From ₹11,500</div>
+              <div style="font-size:12px;font-weight:700;margin-top:6px;">~₹1,917/mo (6 mo)</div>
+            </div>
+            <div style="border:1px solid var(--border);border-radius:12px;padding:12px;">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);">IF YOU WAIT</div>
+              <strong>Decay reaches root</strong>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">Usually progresses over time into abscess &amp; extraction.</div>
+            </div>
+          </div>
+        </div>
+        <div id="p-report" class="pane">
+          <strong style="font-size:14px;">Patient Visit Summary · Shared on WhatsApp</strong>
+          <div style="margin-top:10px;border:1px solid var(--border);border-radius:12px;padding:12px;background:#f8fafc;font-size:13px;display:grid;gap:8px;">
+            <div><strong>Sunrise Dental Care</strong> · Dr. Asha Rao (BDS, MDS)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <span style="background:var(--brand-soft);color:var(--brand);padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;">1 treatment done</span>
+              <span style="background:var(--amber-soft);color:#92400e;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;">2 medicines</span>
+              <span style="background:#dcfce7;color:#166534;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;">Bill paid ✓</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted);">Includes interactive tooth map, morning/night medicine schedule, recovery timeline &amp; 1-tap Add to Calendar.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Everything a modern dental clinic needs. Zero clutter.</h2>
+      <p>Designed around real chairside speed — so doctors treat patients instead of clicking forms.</p>
+    </div>
+    <div class="bento">
+      <div class="card span2">
+        <div class="icon-box">01</div>
+        <h3>1-Tap Dental Charting &amp; Exact Visit-to-Bill Sync</h3>
+        <p>Record fillings, RCT stages, crowns, or full-mouth scaling in seconds. Every treated tooth flows directly into the itemized visit bill — no missed procedures, no double billing.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">02</div>
+        <h3>Chairside Presentation Mode</h3>
+        <p>Turn hesitant consults into accepted plans with 3D/2D visuals, PFM vs Zirconia pricing, and Take-Home QR codes.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">03</div>
+        <h3>Impressive WhatsApp Reports</h3>
+        <p>Every visit generates a clinic-branded HTML report with tooth visuals, medicine schedules, aftercare, and calendar invites.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">04</div>
+        <h3>Doctor &amp; Financial Analytics</h3>
+        <p>Track daily collections, monthly revenue targets, doctor-wise performance, unpaid dues, and 1-click CA-ready CSV exports.</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">05</div>
+        <h3>Voice Notes &amp; Safe e-Rx</h3>
+        <p>Dictate SOAP notes in English, Hindi, or Marathi; automatic drug-allergy checks before every prescription.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="website">
+  <div class="wrap">
+    <div class="site-banner">
+      <div>
+        <div style="font-size:12px;font-weight:700;color:#5eead4;letter-spacing:0.06em;margin-bottom:8px;">INCLUDED FREE WITH AAROGYAM</div>
+        <h2>Your clinic's own website — live in minutes.</h2>
+        <p>Choose from 9 clinical templates with online slot booking, Google Maps, doctor bios, and direct WhatsApp chat. Worth ₹25,000, included at ₹0.</p>
+        <a class="btn btn-primary" href="#">Claim your free clinic site &rarr;</a>
+      </div>
+      <div class="mini-sites">
+        <div class="mini-site" style="background:#f8fafc;color:#0f172a;"><span>Clinical</span><span style="font-size:11px;color:#0d6e5b;">Book Online &rarr;</span></div>
+        <div class="mini-site" style="background:#faf5eb;color:#1c1917;"><span>Hearth</span><span style="font-size:11px;color:#b45309;">Book Online &rarr;</span></div>
+        <div class="mini-site" style="background:#0f2e28;color:#ecfdf5;"><span>Aurora</span><span style="font-size:11px;color:#5eead4;">Book Online &rarr;</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="pricing" class="alt">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Simple, transparent pricing for Indian clinics</h2>
+      <p>Start free during onboarding. Upgrade only when your clinic grows.</p>
+    </div>
+    <div class="pricing">
+      <div class="price-card">
+        <strong>Starter</strong>
+        <div class="price-val">₹0 <span style="font-size:14px;font-weight:500;color:var(--muted);">/ mo</span></div>
+        <ul><li>✓ 1 doctor, unlimited patients</li><li>✓ Dental chart &amp; GST/UPI billing</li><li>✓ Free clinic website included</li></ul>
+        <a class="btn btn-outline" href="#">Start free</a>
+      </div>
+      <div class="price-card featured">
+        <strong style="color:var(--brand);">Clinic Pro · Most Popular</strong>
+        <div class="price-val">₹1,499 <span style="font-size:14px;font-weight:500;color:var(--muted);">/ mo</span></div>
+        <ul><li>✓ Up to 5 staff (Doctors, Desk, Assistants)</li><li>✓ Chairside Presentation Mode + WhatsApp Reports</li><li>✓ Financial &amp; Doctor Analytics + CA CSV</li></ul>
+        <a class="btn btn-primary" href="#">Start 30-day free pilot</a>
+      </div>
+      <div class="price-card">
+        <strong>Multi-Branch</strong>
+        <div class="price-val">Custom</div>
+        <ul><li>✓ Unlimited branches &amp; chairs</li><li>✓ Dedicated WhatsApp Business number</li><li>✓ Data migration &amp; priority onboarding</li></ul>
+        <a class="btn btn-outline" href="#">Talk to founder</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-in">
+    <div><strong>Aarogyam</strong> by Sakalya Technologies, Mumbai · DPDP Compliant</div>
+    <div style="display:flex;gap:18px;"><a href="#" style="color:inherit;">Privacy</a><a href="#" style="color:inherit;">Terms</a><a href="#" style="color:inherit;">Support</a></div>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll(".ptab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".ptab").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".pane").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.pane).classList.add("active");
+    });
+  });
+  const notes = {
+    "16": ["Tooth 16 · Composite Filling (MO)", "Done today · Auto-added to bill (₹1,800)"],
+    "26": ["Tooth 26 · Deep Caries (Planned RCT)", "Tap 'Show patient' to compare RCT + Crown"],
+  };
+  document.querySelectorAll(".tooth").forEach((t) => {
+    t.addEventListener("click", () => {
+      const id = t.dataset.t;
+      const [h, d] = notes[id] || ["Tooth " + id + " · Healthy", "Tap 'Done today' to record treatment in 1 click"];
+      document.getElementById("tooth-info").innerHTML = `<div><strong>${h}</strong><div style="color:#475569;font-size:12px;">${d}</div></div><span style="color:var(--brand);font-weight:700;font-size:12px;">Selected</span>`;
+    });
+  });
+</script>
+</body>
+</html>

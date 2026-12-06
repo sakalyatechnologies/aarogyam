@@ -53,6 +53,7 @@ export interface ClinicBrand {
     readonly name: string;
     readonly qualifications?: string | null;
     readonly registrationNumber?: string | null;
+    readonly specialty?: string | null;
   }[];
 }
 
@@ -141,6 +142,9 @@ export interface Bill {
   readonly number: string | null;
   readonly lines: readonly BillLine[];
   readonly totalPaise: number;
+  readonly subtotalPaise?: number | null;
+  readonly discountPaise?: number | null;
+  readonly taxPaise?: number | null;
   readonly paidPaise: number;
   readonly balancePaise: number;
 }
@@ -221,6 +225,9 @@ function billOf(body: unknown): { bill?: Bill } {
           : [{ description, tooth: optNumber(line["tooth"]), quantity: optNumber(line["quantity"]) ?? 1, amountPaise }];
       }),
       totalPaise,
+      subtotalPaise: optNumber(body["subtotal_paise"]),
+      discountPaise: optNumber(body["discount_paise"]),
+      taxPaise: optNumber(body["tax_paise"]),
       paidPaise: optNumber(body["paid_paise"]) ?? 0,
       balancePaise: optNumber(body["balance_paise"]) ?? 0,
     },
@@ -373,7 +380,7 @@ export async function fetchClinicBrand(token: string): Promise<ClinicBrand | und
   const addr = clinic !== undefined && isObject(clinic["address"]) ? clinic["address"] : undefined;
   const addressParts = addr === undefined
     ? []
-    : [optText(addr["line1"]), optText(addr["line2"]), optText(addr["city"]), optText(addr["state"]), optText(addr["postal_code"])].filter(
+    : [optText(addr["line1"]), optText(addr["line2"]), optText(addr["city"]), optText(addr["state"]), optText(addr["pincode"]) ?? optText(addr["postal_code"])].filter(
         (p): p is string => p !== null && p.trim() !== "",
       );
   const rawColor = (lh !== undefined ? optText(lh["accent"]) : null) ?? optText(body["brand"]);
@@ -382,7 +389,7 @@ export async function fetchClinicBrand(token: string): Promise<ClinicBrand | und
     const name = text(d["name"]);
     return name === undefined
       ? []
-      : [{ name, qualifications: optText(d["qualifications"]), registrationNumber: optText(d["registration_number"]) }];
+      : [{ name, qualifications: optText(d["qualifications"]), registrationNumber: optText(d["registration_number"]), specialty: optText(d["specialty"]) }];
   });
   return {
     logoUrl: optText(body["logo_url"]),

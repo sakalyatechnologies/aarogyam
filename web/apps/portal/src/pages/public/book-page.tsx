@@ -45,7 +45,7 @@ export function BookPage() {
       />
     );
   } else if (booked !== undefined) {
-    body = <Done booked={booked} asked={asked} timeZone={options.data.timezone} />;
+    body = <Done booked={booked} asked={asked} timeZone={options.data.timezone} onAnother={() => { setBooked(undefined); }} />;
   } else {
     body = <Flow host={host} options={options.data} initialDoctorId={requestedPractitioner} onBooked={(result, wasRequest) => { setAsked(wasRequest); setBooked(result); }} />;
   }
@@ -69,7 +69,36 @@ export function BookPage() {
   );
 }
 
-function Done({ booked, asked, timeZone }: { booked: Booked; asked: boolean; timeZone: string }) {
+function downloadBookingIcs(booked: Booked) {
+  const start = new Date(booked.starts_at);
+  if (Number.isNaN(start.getTime())) return;
+  const end = new Date(start.getTime() + 30 * 60_000);
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const clean = (s: string) => s.replace(/[\r\n,;\\]/g, " ").trim();
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Aarogyam//Booking//EN",
+    "BEGIN:VEVENT",
+    `UID:${stamp}@aarogyam`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    `SUMMARY:Appointment at ${clean(booked.clinic_name)}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+  ];
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "appointment.ics";
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+}
+
+function Done({ booked, asked, timeZone, onAnother }: { booked: Booked; asked: boolean; timeZone: string; onAnother: () => void }) {
   return (
     <MkCard>
       <div role="status" className="flex flex-col items-center gap-3 py-6 text-center">
@@ -85,6 +114,14 @@ function Done({ booked, asked, timeZone }: { booked: Booked; asked: boolean; tim
               ? `That time was already booked, so ${booked.clinic_name} will check and confirm it, or suggest another time, and we'll email you. Until then the time isn't guaranteed.`
               : `${booked.clinic_name} will confirm your appointment, and we'll email you as soon as they do. Until then the time isn't guaranteed.`}
         </p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          <Button variant="secondary" onClick={() => { downloadBookingIcs(booked); }}>
+            Add to calendar
+          </Button>
+          <Button variant="ghost" onClick={onAnother}>
+            Book another appointment
+          </Button>
+        </div>
       </div>
     </MkCard>
   );
@@ -155,23 +192,26 @@ function Flow({ host, options, initialDoctorId, onBooked }: { host: string; opti
             <p className="text-sm text-muted">No free times on this day. Try another day.</p>
           ) : (
             <>
-            {slots.data.slots.length === 0 ? <p className="text-sm text-muted">No free times on this day.</p> : null}
-            <div role="group" aria-label="Free times" className="flex flex-wrap gap-2">
-              {slots.data.slots.map((slot) => (
-                <button
-                  key={slot}
-                  type="button"
-                  className="mk-chipf"
-                  aria-pressed={slot === picked}
-                  onClick={() => {
-                    setNotice(undefined);
-                    setChoice({ doctorId, date, slot });
-                  }}
-                >
-                  {formatTime(slot, options.timezone)}
-                </button>
-              ))}
-            </div>
+            {slots.data.slots.length === 0 ? (
+              <p className="text-sm text-muted">No free times on this day.</p>
+            ) : (
+              <div role="group" aria-label="Free times" className="flex flex-wrap gap-2">
+                {slots.data.slots.map((slot) => (
+                  <button
+                    key={slot}
+                    type="button"
+                    className="mk-chipf"
+                    aria-pressed={slot === picked}
+                    onClick={() => {
+                      setNotice(undefined);
+                      setChoice({ doctorId, date, slot });
+                    }}
+                  >
+                    {formatTime(slot, options.timezone)}
+                  </button>
+                ))}
+              </div>
+            )}
             {slots.data.requestable_slots.length === 0 ? null : (
               <div role="group" aria-label="Request this time" className="flex flex-wrap items-center gap-2">
                 <span className="w-full text-xs font-semibold text-muted">Request this time · already booked; the clinic will confirm</span>
@@ -277,6 +317,7 @@ function Details({
   onTaken: (message: string) => void;
 }) {
   const services = useServices();
+  const auth = useAuth();
   const api = services.clinic(host);
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
@@ -289,6 +330,10 @@ function Details({
     if (busy) return;
     if (fullName.trim() === "" || phone.trim() === "") {
       setError("Enter your name and a phone number the clinic can reach you on.");
+      return;
+    }
+    if (phone.replace(/\D/g, "").length < 10) {
+      setError("Enter a valid 10-digit mobile number.");
       return;
     }
     setBusy(true);
@@ -316,9 +361,18 @@ function Details({
   return (
     <MkCard title="2 · Your details" hint={`${formatDateTime(slot, timeZone)} with ${doctorName}`}>
       <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Mail aria-hidden="true" className="size-4" /> Verified: {email ?? "your email"}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+          <p className="flex items-center gap-2">
+            <Mail aria-hidden="true" className="size-4" /> Verified: {email ?? "your email"}
+          </p>
+          <button
+            type="button"
+            className="text-xs font-medium text-primary-text underline"
+            onClick={() => { void auth.signOut(); }}
+          >
+            Use a different email
+          </button>
+        </div>
         <Field label="Full name" required>
           <TextInput autoComplete="name" value={fullName} onChange={(event) => { setFullName(event.currentTarget.value); }} onBlur={() => { setFullName(tidyNameCase(fullName)); }} />
         </Field>

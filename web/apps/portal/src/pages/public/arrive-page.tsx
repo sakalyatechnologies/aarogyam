@@ -66,7 +66,7 @@ export function ArrivePageRoute() {
   } else if (page.isError) {
     body = <EmptyState icon={<QrCode className="size-7" />} title="We couldn't reach the clinic" description="Please try again, or ask the front desk." />;
   } else if (firstName !== undefined) {
-    body = <Done firstName={firstName} />;
+    body = <Done firstName={firstName} onAnother={() => { setFirstName(undefined); }} />;
   } else {
     body = (
       <ArriveForm
@@ -94,12 +94,15 @@ export function ArrivePageRoute() {
   );
 }
 
-function Done({ firstName }: { firstName: string }) {
+function Done({ firstName, onAnother }: { firstName: string; onAnother: () => void }) {
   return (
     <div role="status" className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface px-5 py-10 text-center">
       <CircleCheck aria-hidden="true" className="size-12 text-primary" />
       <h2 className="text-2xl font-bold text-text">Please take a seat</h2>
       <p className="text-base text-muted">{`Thanks, ${firstName}. The front desk will call you.`}</p>
+      <Button variant="secondary" className="mt-2" onClick={onAnother}>
+        Check in another person
+      </Button>
     </div>
   );
 }
@@ -122,6 +125,7 @@ function ArriveForm({
   const [values, setValues] = useState<ArriveValues>(EMPTY_ARRIVE);
   const [honeypot, setHoneypot] = useState("");
   const [problems, setProblems] = useState<ArriveProblems>({});
+  const [moreOpen, setMoreOpen] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<ArriveValues>) => {
@@ -133,7 +137,18 @@ function ArriveForm({
     const found = arriveProblems(values, todayIso());
     setProblems(found);
     setFailure(undefined);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      if (
+        found.ageOrBirth !== undefined ||
+        found.email !== undefined ||
+        found.pincode !== undefined ||
+        Object.keys(found).some((k) => !["contactName", "relation", "firstName", "phone", "reasons", "consentCare"].includes(k))
+      ) {
+        setMoreOpen(true);
+      }
+      setFailure("Please fix the highlighted fields above.");
+      return;
+    }
     setBusy(true);
     void send(values, honeypot).then((result) => {
       setBusy(false);
@@ -193,7 +208,11 @@ function ArriveForm({
         {problems.reasons === undefined ? null : <p role="alert" className="text-sm text-danger-text">{problems.reasons}</p>}
       </div>
 
-      <details className="rounded-xl border border-border px-4 py-3">
+      <details
+        open={moreOpen}
+        onToggle={(event) => { setMoreOpen(event.currentTarget.open); }}
+        className="rounded-xl border border-border px-4 py-3"
+      >
         <summary className="min-h-10 cursor-pointer text-base font-medium text-text">A few more details (optional)</summary>
         <div className="mt-3 flex flex-col gap-5">
           <Field label="Age or date of birth" hint="Like 34, or 12/05/1990." {...(problems.ageOrBirth === undefined ? {} : { error: problems.ageOrBirth })}>

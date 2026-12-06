@@ -1,6 +1,7 @@
 package com.aarogyam.staff.android.ui.visit
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,8 +63,16 @@ internal fun VisitScreen(
             }
 
             is VisitState.Failed -> {
-                Column(Modifier.padding(Spacing.L.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    Modifier.padding(Spacing.L.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.M.dp),
+                ) {
                     SkEmptyState(stringResource(R.string.vv_v9v_failed_title), stringResource(current.error.message()))
+                    SkButton(
+                        stringResource(R.string.try_again),
+                        onClick = holder::retry,
+                    )
                     SkButton(
                         stringResource(R.string.vv_v9v_back),
                         onClick = onBack,

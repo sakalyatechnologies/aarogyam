@@ -48,6 +48,7 @@ private struct V9VisitStates: View {
         case .failed(let failed):
             VStack(spacing: SkSpacing.l) {
                 SkEmptyState(V9("v9v.failed.title"), message: failed.error.message)
+                SkPillButton(String(localized: "try_again"), variant: .fill) { holder.retry() }
                 SkPillButton(V9("v9v.back"), variant: .tonal) { dismiss() }
             }
             .padding(SkSpacing.l)

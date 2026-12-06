@@ -140,7 +140,7 @@ export function RecordShareDialog({ patient, open, onClose }: { patient: Patient
           <div className="flex flex-col gap-2">
             <p className="mono" style={{ wordBreak: "break-all" }}>{link}</p>
             <p>Works until {when(made?.expires_at ?? "")}. Anyone with the link can see it, so send it only to the patient.</p>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <Button
                 variant="secondary"
                 onClick={() => {
@@ -154,7 +154,7 @@ export function RecordShareDialog({ patient, open, onClose }: { patient: Patient
               </Button>
               {phone.replace(/\D/g, "") === "" ? null : (
                 <a
-                  className="mk-link font-semibold"
+                  className="mk-btn mk-btn-ghost font-semibold"
                   href={`https://wa.me/${waDigits(phone)}?text=${encodeURIComponent(message)}`}
                   target="_blank"
                   rel="noreferrer"

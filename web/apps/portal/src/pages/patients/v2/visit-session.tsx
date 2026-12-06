@@ -230,6 +230,24 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
     await editNote.mutateAsync({ id: draftNote.id, content: { sections } });
   }, [draftNote, editNote]);
 
+  // Debounced autosave (1.5s) + beforeunload guard so typed SOAP notes are never silently lost.
+  useEffect(() => {
+    if (!dirty || editNote.isPending) return;
+    const timer = window.setTimeout(() => {
+      void saveNote().catch(() => undefined);
+    }, 1500);
+    return () => { window.clearTimeout(timer); };
+  }, [dirty, editNote.isPending, saveNote, values]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); };
+  }, [dirty]);
+
   const startNote = useCallback(
     async (seed?: { key: SectionKey; text: string }) => {
       if (visit === undefined) return;
@@ -253,26 +271,46 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
     [draftNote, base],
   );
 
+  // Writes to the draft go one at a time, each built from what the one before saved, so a voice save landing while a
+  // line is deleted (or two quick-pick edits like "Same as last visit") can't create duplicate notes or overwrite each other.
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const run = writes.current.then(task, task);
+    writes.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
   const [error, setError] = useState<string | undefined>(undefined);
   const pick = useCallback(
     (key: SectionKey, text: string) => {
-      if (draftNote === undefined) {
-        setError(undefined);
-        startNote({ key, text }).catch((thrown: unknown) => {
-          setError(apiErrorOf(thrown)?.message ?? "Couldn't start the note.");
+      void enqueue(async () => {
+        if (visit === undefined) return;
+        let noteId = draftNoteIdRef.current ?? draftNote?.id;
+        if (noteId === undefined) {
+          setError(undefined);
+          try {
+            const created = await createNote.mutateAsync(visit.id);
+            noteId = created.id;
+            draftNoteIdRef.current = noteId;
+          } catch (thrown: unknown) {
+            setError(apiErrorOf(thrown)?.message ?? "Couldn't start the note.");
+            return;
+          }
+        }
+        const targetId = noteId;
+        setEdits((prev) => {
+          const current = prev !== undefined && prev.noteId === targetId ? prev.values : (draftNote?.id === targetId ? base : EMPTY);
+          if (current[key].includes(text)) return prev ?? { noteId: targetId, values: current };
+          const next = { ...current, [key]: current[key].trim() === "" ? text : `${current[key].trimEnd()}\n${text}` };
+          valuesRef.current = next;
+          return { noteId: targetId, values: next };
         });
-        return;
-      }
-      setEdits((prev) => {
-        const current = prev !== undefined && prev.noteId === draftNote.id ? prev.values : base;
-        if (current[key].includes(text)) return prev ?? { noteId: draftNote.id, values: current };
-        return { noteId: draftNote.id, values: { ...current, [key]: current[key].trim() === "" ? text : `${current[key].trimEnd()}\n${text}` } };
       });
     },
-    [draftNote, base, startNote],
+    [visit, draftNote, base, createNote, enqueue],
   );
 
-  // The prescription draft.
+  // The prescription draft: only bind drafts belonging to this visit (or unlinked drafts), never stale drafts from earlier visits.
   const prescriptions = usePrescriptions(canRx ? patientId : undefined);
   const last = useLastPrescription(canRx ? patientId : undefined);
   const createRx = useCreatePrescription(patientId);
@@ -281,7 +319,7 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["prescriptions", access.org_id, patientId] }),
   });
   const drafts = (prescriptions.data?.items ?? []).filter((r) => r.status === "draft");
-  const draftRx = drafts.find((r) => visit !== undefined && r.encounter_id === visit.id) ?? drafts[0];
+  const draftRx = drafts.find((r) => visit !== undefined && r.encounter_id === visit.id) ?? drafts.find((r) => r.encounter_id == null);
   const rxHandle = useRef<RxDraftHandle | null>(null);
   const [rxVersion, setRxVersion] = useState(0);
   const [issued, setIssued] = useState<{ rx: Prescription; message: PatientMessage } | undefined>(undefined);
@@ -324,15 +362,6 @@ export function VisitSessionProvider({ patientId, children }: { patientId: Patie
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [draftRx, createRx, editRx, visit?.id],
   );
-
-  // Writes to the draft go one at a time, each built from what the one before saved, so a voice save landing while a
-  // line is deleted (or two quick edits) can't overwrite each other.
-  const writes = useRef<Promise<unknown>>(Promise.resolve());
-  const enqueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
-    const run = writes.current.then(task, task);
-    writes.current = run.catch(() => undefined);
-    return run;
-  }, []);
 
   const addVoice = useCallback(
     (startedAt: Date, text: string): Promise<NoteId | undefined> =>

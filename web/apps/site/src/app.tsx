@@ -11,8 +11,9 @@ import "./styles.css";
 type State = { kind: "loading" } | { kind: "ready"; site: SitePage } | { kind: "unavailable" } | { kind: "failed" };
 
 /** Loads the clinic's published site, which is whatever the API says this host's clinic published. */
-function useSite(client: ApiClient): State {
+function useSite(client: ApiClient): [State, () => void] {
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     void client.getPublicSite({ signal: controller.signal }).then((result) => {
@@ -28,8 +29,12 @@ function useSite(client: ApiClient): State {
     return () => {
       controller.abort();
     };
-  }, [client]);
-  return state;
+  }, [client, attempt]);
+  const retry = useCallback(() => {
+    setState({ kind: "loading" });
+    setAttempt((n) => n + 1);
+  }, []);
+  return [state, retry];
 }
 
 /** The address bar is the page: `/about` opens About on a multi-page site. */
@@ -52,17 +57,22 @@ function usePage(): [PageId, (page: PageId) => void] {
   return [page, go];
 }
 
-function Notice({ title, children }: { title: string; children: string }) {
+function Notice({ title, children, onRetry }: { title: string; children: string; onRetry?: (() => void) | undefined }) {
   return (
     <main className="site-notice">
       <h1>{title}</h1>
       <p>{children}</p>
+      {onRetry === undefined ? null : (
+        <button type="button" onClick={onRetry} style={{ marginTop: 12, padding: "8px 16px", borderRadius: 8, cursor: "pointer" }}>
+          Try again
+        </button>
+      )}
     </main>
   );
 }
 
 export function App({ client, env }: { client: ApiClient; env: SiteEnv }) {
-  const state = useSite(client);
+  const [state, retry] = useSite(client);
   const [page, go] = usePage();
   const site = state.kind === "ready" ? state.site : null;
   const multi = site?.design.layout === "multi";
@@ -92,7 +102,7 @@ export function App({ client, env }: { client: ApiClient; env: SiteEnv }) {
     case "unavailable":
       return <Notice title="This website is not available yet">The clinic has not published it. Please check back soon.</Notice>;
     case "failed":
-      return <Notice title="We could not load this website">Please check your connection and try again.</Notice>;
+      return <Notice title="We could not load this website" onRetry={retry}>Please check your connection and try again.</Notice>;
     case "ready":
       return (
         <ClinicSite

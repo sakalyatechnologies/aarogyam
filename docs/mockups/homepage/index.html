@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Aarogyam Homepage Mockups — Compare Options A, B &amp; C</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; background: #0f172a; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; background: #0f172a; border-bottom: 1px solid #1e293b; flex-wrap: wrap; }
+  .title { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 11px; font-weight: 600; background: #134e4a; color: #5eead4; padding: 2px 8px; border-radius: 999px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab { border: 1px solid #334155; background: #1e293b; color: #cbd5e1; padding: 7px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+  .tab:hover { border-color: #14b8a6; color: #fff; }
+  .tab.active { background: #0f766e; border-color: #14b8a6; color: #fff; }
+  .viewport-btns { display: flex; gap: 6px; }
+  .vbtn { border: 1px solid #334155; background: transparent; color: #94a3b8; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .vbtn.active { background: #334155; color: #fff; }
+  .stage { flex: 1; display: flex; justify-content: center; align-items: stretch; background: #020617; overflow: hidden; padding: 0; }
+  iframe { width: 100%; height: 100%; border: none; background: #fff; transition: width 0.25s ease; }
+  iframe.mobile { width: 390px; border-left: 1px solid #334155; border-right: 1px solid #334155; }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <div class="title">Aarogyam Homepage Concepts <span class="badge">3 Interactive Options</span></div>
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-src="option-a-clinical-precision.html">Option A · Clinical Precision</button>
+      <button class="tab" data-src="option-b-warm-editorial.html">Option B · Warm Editorial</button>
+      <button class="tab" data-src="option-c-roi-growth.html">Option C · ROI &amp; Conversion</button>
+    </div>
+    <div class="viewport-btns">
+      <button class="vbtn active" data-vp="desktop">Desktop</button>
+      <button class="vbtn" data-vp="mobile">Mobile (390px)</button>
+    </div>
+  </header>
+  <main class="stage">
+    <iframe id="frame" src="option-a-clinical-precision.html" title="Aarogyam Homepage Mockup"></iframe>
+  </main>
+  <script>
+    const frame = document.getElementById("frame");
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        frame.src = btn.dataset.src;
+      });
+    });
+    document.querySelectorAll(".vbtn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".vbtn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        frame.classList.toggle("mobile", btn.dataset.vp === "mobile");
+      });
+    });
+  </script>
+</body>
+</html>

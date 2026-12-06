@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 
 import { addressLine } from "./patient-facts.js";
+import { useShowMoney } from "../../today/v2/money.js";
 
 import { apiErrorOf, type Patient } from "@aarogyam/api-client";
 import { ApiErrorNotice, formatDate, formatDateTime, formatRupees } from "@aarogyam/app-kit";
@@ -402,23 +403,28 @@ export function RxBlock({ flat = false }: { flat?: boolean }) {
 export function WrapBlock() {
   const session = useVisitSession();
   const { can } = useClinic();
+  const canFollowUp = session.canWrite && can("patients.write");
   return (
     <div className="p360-wrap">
-      <p className="p360-label">Follow-up</p>
-      <div className="p360-chips" role="group" aria-label="Follow-up">
-        {FOLLOW_UPS.map((option) => (
-          <Chip
-            key={option.label}
-            pressed={session.follow?.label === option.label}
-            disabled={!session.canWrite}
-            onClick={() => {
-              session.setFollow(session.follow?.label === option.label ? null : option);
-            }}
-          >
-            {option.label}
-          </Chip>
-        ))}
-      </div>
+      {canFollowUp ? (
+        <>
+          <p className="p360-label">Follow-up</p>
+          <div className="p360-chips" role="group" aria-label="Follow-up">
+            {FOLLOW_UPS.map((option) => (
+              <Chip
+                key={option.label}
+                pressed={session.follow?.label === option.label}
+                disabled={!canFollowUp}
+                onClick={() => {
+                  session.setFollow(session.follow?.label === option.label ? null : option);
+                }}
+              >
+                {option.label}
+              </Chip>
+            ))}
+          </div>
+        </>
+      ) : null}
       {can("billing.write") || can("clinical.write") ? (
         <Field label="Fee (₹)" hint="Leave blank to bill later." className="mt-3">
           <TextInput
@@ -539,8 +545,10 @@ export function BillingBlock({ patientId }: { patientId: Patient["id"] }) {
 /** Who the patient is: dates, language, contact (masked unless the role may see it), and the patient app. Money only with billing.read. */
 export function DetailsBlock({ patient }: { patient: Patient }) {
   const { can } = useClinic();
+  const [moneyShown] = useShowMoney();
   const age = patient.age_years ?? null;
   const revealable = can("patients.contact");
+  const moneyText = (paise: number | null | undefined): string => (!moneyShown ? "₹ ••••" : paise == null ? "—" : formatRupees(paise));
   return (
     <Bento title="Details">
       <dl className="p360-dl">
@@ -563,8 +571,8 @@ export function DetailsBlock({ patient }: { patient: Patient }) {
         />
         {can("billing.read") ? (
           <>
-            <Kv label="Lifetime value" value={patient.lifetime_paid_paise == null ? "—" : formatRupees(patient.lifetime_paid_paise)} />
-            <Kv label="Outstanding" value={patient.balance_paise == null ? "—" : formatRupees(patient.balance_paise)} />
+            <Kv label="Lifetime value" value={moneyText(patient.lifetime_paid_paise)} />
+            <Kv label="Outstanding" value={moneyText(patient.balance_paise)} />
           </>
         ) : null}
       </dl>

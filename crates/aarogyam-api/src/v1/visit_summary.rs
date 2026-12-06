@@ -409,6 +409,18 @@ pub struct VisitBill {
     pub lines: Vec<VisitBillLine>,
     /// The total, in paise.
     pub total_paise: i64,
+    /// Subtotal before discount and tax, in paise (when distinct from total).
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtotal_paise: Option<i64>,
+    /// Discount applied, in paise (when positive).
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discount_paise: Option<i64>,
+    /// Tax applied, in paise (when positive).
+    #[schema(required = false)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tax_paise: Option<i64>,
     /// Paid so far, in paise.
     pub paid_paise: i64,
     /// Still to pay, in paise.
@@ -444,6 +456,9 @@ impl From<aarogyam_app::visit_summary::PageBill> for VisitBill {
                 })
                 .collect(),
             total_paise: bill.total.get(),
+            subtotal_paise: (bill.subtotal != bill.total).then_some(bill.subtotal.get()),
+            discount_paise: (bill.discount.get() > 0).then_some(bill.discount.get()),
+            tax_paise: (bill.tax.get() > 0).then_some(bill.tax.get()),
             paid_paise: bill.paid.get(),
             balance_paise: bill.balance.get(),
         }

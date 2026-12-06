@@ -66,6 +66,7 @@ class VisitStateHolder(
     /** The saved note's server id, once it has one. */
     val currentNoteId: String? get() = noteId
     private var rowVersion: Long = 0
+    private var preservedAssessment: String? = null
     private var nextBullet = 1
     private var saveJob: Job? = null
     private var listenJob: Job? = null
@@ -273,6 +274,13 @@ class VisitStateHolder(
         }
     }
 
+    /** Retries starting or loading the visit after a failure. */
+    fun retry() {
+        if (mutableState.value !is VisitState.Failed) return
+        mutableState.value = VisitState.Starting
+        scope.launch { start() }
+    }
+
     private suspend fun start() {
         var restored: List<Bullet> = emptyList()
         val answer =
@@ -330,12 +338,14 @@ class VisitStateHolder(
             ?.id
 
     // The caller's draft note of a carried-on visit: its bullets come back and later saves edit it.
+    // An Assessment written on the web is preserved and round-tripped instead of hiding the note.
     private suspend fun restoreNote(visitId: String): List<Bullet> {
         val detail = (clinic.api.visit(visitId) as? Outcome.Success)?.value ?: return emptyList()
         val draft =
             detail.notes.firstOrNull { it.status == DRAFT && it.author.id == clinic.session.membership.id }
                 ?: return emptyList()
-        val bullets = bulletsOf(draft.sections) ?: return emptyList()
+        preservedAssessment = draft.sections.assessment?.takeIf { it.isNotBlank() }
+        val bullets = bulletsOf(draft.sections.copy(assessment = null)).orEmpty()
         noteId = draft.id
         rowVersion = draft.rowVersion
         nextBullet = bullets.size + 1
@@ -358,7 +368,7 @@ class VisitStateHolder(
     private suspend fun saveLocked(): Boolean {
         val view = open() ?: return false
         update { it.copy(save = NoteSave.Saving) }
-        val sections = sectionsOf(view.bullets)
+        val sections = sectionsOf(view.bullets).copy(assessment = preservedAssessment)
         val id = noteId
         if (mustQueue(view.visitId)) return queueNote(view, sections)
         val answer =

@@ -18749,6 +18749,11 @@ export interface components {
              * @description Still to pay, in paise.
              */
             balance_paise: number;
+            /**
+             * Format: int64
+             * @description Discount applied, in paise (when positive).
+             */
+            discount_paise?: number | null;
             /** @description The lines, in order. */
             lines: components["schemas"]["VisitBillLine"][];
             /** @description The bill's number, once issued. */
@@ -18760,6 +18765,16 @@ export interface components {
             paid_paise: number;
             /** @description `draft` (the clinic may still change it) or `issued`. */
             status: string;
+            /**
+             * Format: int64
+             * @description Subtotal before discount and tax, in paise (when distinct from total).
+             */
+            subtotal_paise?: number | null;
+            /**
+             * Format: int64
+             * @description Tax applied, in paise (when positive).
+             */
+            tax_paise?: number | null;
             /**
              * Format: int64
              * @description The total, in paise.

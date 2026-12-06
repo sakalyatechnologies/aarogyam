@@ -49,10 +49,10 @@ export function PatientFacts({ patient }: { patient: Patient }) {
         {patient.phone == null ? (
           "Not recorded"
         ) : (
-          <span className="p360-fact-line">
+          <a className="p360-fact-line" href={`tel:${patient.phone}`} style={{ color: "inherit", textDecoration: "none" }}>
             <Phone aria-hidden="true" />
             <span className="mk-mono">{formatPhone(patient.phone)}</span>
-          </span>
+          </a>
         )}
       </Fact>
       {patient.email == null ? null : (

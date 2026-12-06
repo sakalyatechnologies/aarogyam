@@ -157,6 +157,12 @@ pub struct PageBill {
     pub lines: Vec<PageBillLine>,
     /// The total.
     pub total: Paise,
+    /// Subtotal before discount and tax.
+    pub subtotal: Paise,
+    /// Total discount applied.
+    pub discount: Paise,
+    /// Total tax applied.
+    pub tax: Paise,
     /// Paid so far.
     pub paid: Paise,
     /// Still to pay.
@@ -180,6 +186,9 @@ impl From<crate::billing::InvoiceView> for PageBill {
                 })
                 .collect(),
             total: bill.amounts.total,
+            subtotal: bill.amounts.subtotal,
+            discount: bill.amounts.discount,
+            tax: bill.amounts.tax,
             paid: bill.paid,
             balance,
         }

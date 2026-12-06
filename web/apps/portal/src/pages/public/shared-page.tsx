@@ -77,6 +77,7 @@ function SharedPageView({ token }: { token: string }) {
   const [prescription, setPrescription] = useState<Prescription>();
   const [records, setRecords] = useState<SharedRecords>();
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const usable =
     preview.data?.ok === true &&
     preview.data.value.state === "usable" &&
@@ -111,7 +112,7 @@ function SharedPageView({ token }: { token: string }) {
     return () => {
       live = false;
     };
-  }, [usable, isRecords, token, services]);
+  }, [usable, isRecords, token, services, attempt]);
 
   if (preview.data === undefined || letterhead.data === undefined) {
     return (
@@ -166,7 +167,11 @@ function SharedPageView({ token }: { token: string }) {
           {records !== undefined ? (
             <RecordsBody records={records} />
           ) : prescription === undefined ? (
-            <Unavailable state={state} />
+            <Unavailable
+              state={state}
+              isRecords={isRecords}
+              onRetry={failed ? () => { setFailed(false); setAttempt((n) => n + 1); } : undefined}
+            />
           ) : (
             <PrescriptionBody prescription={prescription} />
           )}
@@ -177,11 +182,11 @@ function SharedPageView({ token }: { token: string }) {
   );
 }
 
-function Unavailable({ state }: { state: string }) {
+function Unavailable({ state, isRecords, onRetry }: { state: string; isRecords: boolean; onRetry?: (() => void) | undefined }) {
   if (state === "usable") {
     return (
       <p className="shp-muted" role="status">
-        Opening your prescription…
+        {isRecords ? "Opening your records…" : "Opening your prescription…"}
       </p>
     );
   }
@@ -191,6 +196,7 @@ function Unavailable({ state }: { state: string }) {
       title={
         state === "locked" ? "This link is locked" : "This link isn't available"
       }
+      action={onRetry === undefined ? undefined : <Button variant="secondary" onClick={onRetry}>Try again</Button>}
       description={
         state === "locked"
           ? "Please ask the clinic to send a new link."

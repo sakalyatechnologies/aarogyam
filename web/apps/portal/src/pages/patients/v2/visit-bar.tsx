@@ -90,16 +90,22 @@ export function VisitBar() {
   // does the same (draft saved, token to ready_to_bill) without implying anyone is told. Missing = as before.
   const billLater = canCollect && clinicSession.others_collect === false;
   // The bill's lines, shared by the suggested total below, Send for payment and the Collect panel.
-  const billVisitId = (session.ended?.visit ?? session.visit)?.id;
+  const billVisitId = (session.ended?.visit ?? session.finishedVisit ?? session.visit)?.id;
+  const isFinished = session.ended !== undefined || session.finishedVisit !== undefined;
   // Once the visit is ended the session no longer holds it, so read what was done from the visit itself.
-  const billVisit = useVisit(session.ended === undefined ? undefined : billVisitId);
+  const billVisit = useVisit(isFinished ? billVisitId : undefined);
   // A visit that can't be read bills what was charted rather than waiting for ever.
-  const procedures = session.ended === undefined ? session.procedures : billVisit.isError ? [] : billVisit.data?.procedures;
-  const draft = useBillDraft({ patientId: session.patientId, visitId: billVisitId, stage: session.ended === undefined ? "active" : "ended", enabled: session.canWrite && canBill, procedures });
+  const procedures = !isFinished ? session.procedures : billVisit.isError ? [] : billVisit.data?.procedures;
+  const draft = useBillDraft({ patientId: session.patientId, visitId: billVisitId, stage: isFinished ? "ended" : "active", enabled: session.canWrite && canBill, procedures });
   const [billError, setBillError] = useState<string | undefined>(undefined);
   if (!session.canWrite) return null;
 
   const { visit, rx, ended, voice, appointment, finishedVisit } = session;
+  const collectTarget =
+    ended ??
+    (finishedVisit === undefined
+      ? undefined
+      : { visit: finishedVisit, procedures: procedures?.length ?? 0, noteSigned: false, rx: undefined, followUp: null });
   // Not checked in yet: the one step is Check in, then Start visit.
   const checkingIn = visit === undefined && ended === undefined && finishedVisit === undefined && (appointment?.status === "booked" || appointment?.status === "confirmed");
   const latestIssued =
@@ -218,7 +224,7 @@ export function VisitBar() {
               <PillButton
                 icon={<Wallet aria-hidden="true" />}
                 onClick={() => {
-                  void navigate("/queue");
+                  setCollecting(true);
                 }}
               >
                 Collect payment
@@ -281,9 +287,9 @@ export function VisitBar() {
           }}
         />
       ) : null}
-      {collecting && ended !== undefined ? (
+      {collecting && collectTarget !== undefined ? (
         <CollectPanel
-          finished={ended}
+          finished={collectTarget}
           draft={draft}
           onClose={() => {
             setCollecting(false);

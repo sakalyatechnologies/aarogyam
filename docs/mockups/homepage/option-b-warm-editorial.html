@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Option B — Warm Editorial | Aarogyam (आरोग्यं)</title>
+<style>
+  :root {
+    --bg: #faf8f2; --surface: #ffffff; --ink: #1a2421; --muted: #55635d;
+    --forest: #183a32; --sage: #e8efe9; --gold: #c7933d; --border: #e4dfd3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "IBM Plex Sans", "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+  .serif { font-family: Georgia, "Newsreader", "Times New Roman", serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  nav { padding: 18px 0; border-bottom: 1px solid var(--border); background: rgba(250,248,242,0.94); position: sticky; top: 0; backdrop-filter: blur(10px); z-index: 20; }
+  .nav-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .logo { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: var(--forest); }
+  .logo strong { font-size: 22px; font-weight: 700; }
+  .logo span { font-size: 13px; color: var(--gold); font-weight: 600; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 999px; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid transparent; }
+  .btn-forest { background: var(--forest); color: #faf8f2; }
+  .btn-ghost { border-color: var(--border); color: var(--ink); background: transparent; }
+  /* Hero */
+  .hero { padding: 72px 0 56px; text-align: center; }
+  .kicker { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); font-weight: 700; margin-bottom: 16px; }
+  h1 { font-size: clamp(36px, 5vw, 56px); line-height: 1.08; font-weight: 600; color: var(--forest); max-width: 780px; margin: 0 auto 20px; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 600px; margin: 0 auto 28px; }
+  .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+  /* Calm Clinic Timeline */
+  .timeline-box { margin-top: 48px; background: var(--surface); border: 1px solid var(--border); border-radius: 24px; padding: 28px; text-align: left; box-shadow: 0 18px 44px rgba(24,58,50,0.06); }
+  .tl-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 22px; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+  .tl-btn { border: 1px solid var(--border); background: var(--bg); color: var(--muted); padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .tl-btn.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+  .tl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: center; }
+  .tl-panel { display: none; }
+  .tl-panel.active { display: grid; }
+  .tl-visual { background: var(--sage); border-radius: 16px; padding: 22px; border: 1px solid #d5e2d8; }
+  /* Narrative Split */
+  section { padding: 64px 0; }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 28px; }
+  .box h3 { font-size: 22px; margin-bottom: 12px; color: var(--forest); }
+  .box ul { list-style: none; display: grid; gap: 10px; font-size: 15px; color: var(--muted); }
+  /* Quote */
+  .quote-band { background: var(--forest); color: #faf8f2; border-radius: 26px; padding: 48px 36px; text-align: center; }
+  .quote-band blockquote { font-size: clamp(22px, 3vw, 30px); line-height: 1.35; max-width: 720px; margin: 0 auto 18px; }
+  .quote-band cite { font-style: normal; font-size: 14px; color: #c7d9d2; }
+  footer { padding: 36px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--muted); text-align: center; }
+  @media (max-width: 760px) { .tl-grid, .split { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap nav-in">
+    <a class="logo" href="#"><strong class="serif">Aarogyam</strong><span>आरोग्यं</span></a>
+    <div style="display:flex;gap:10px;">
+      <a class="btn btn-ghost" href="#">Sign in</a>
+      <a class="btn btn-forest" href="#">Begin free pilot</a>
+    </div>
+  </div>
+</nav>
+
+<section class="hero">
+  <div class="wrap">
+    <div class="kicker">Modern Indian Practice Software</div>
+    <h1 class="serif">A calmer way to run your dental clinic.</h1>
+    <p class="lead">Replace paper registers, Excel sheets, and scattered WhatsApp reminders with one quiet workspace built for doctors, receptionists, and patients.</p>
+    <div class="cta-row">
+      <a class="btn btn-forest" href="#">Start free pilot &rarr;</a>
+      <a class="btn btn-ghost" href="#">Book a 10-minute walkthrough</a>
+    </div>
+
+    <div class="timeline-box">
+      <div class="tl-tabs">
+        <button class="tl-btn active" data-step="s1">9:00 AM · Walk-in</button>
+        <button class="tl-btn" data-step="s2">9:12 AM · Chairside Chart</button>
+        <button class="tl-btn" data-step="s3">9:20 AM · Show Patient</button>
+        <button class="tl-btn" data-step="s4">9:28 AM · Bill &amp; WhatsApp</button>
+      </div>
+      <div id="s1" class="tl-grid tl-panel active">
+        <div>
+          <h3 class="serif" style="font-size:26px;color:var(--forest);margin-bottom:8px;">QR self check-in &amp; live queue</h3>
+          <p style="color:var(--muted);">Patients scan at the desk, confirm allergies and chief complaint on their own phone, and land straight on the doctor's Today screen.</p>
+        </div>
+        <div class="tl-visual">
+          <div style="font-size:12px;font-weight:700;color:var(--forest);">WAITING ROOM · 3 PATIENTS</div>
+          <div style="margin-top:10px;background:#fff;padding:12px;border-radius:12px;display:flex;justify-content:space-between;">
+            <div><strong>Token #04 · Aarav Kulkarni</strong><div style="font-size:12px;color:var(--muted);">Sensitivity in lower right molar</div></div>
+            <span style="color:var(--forest);font-weight:700;font-size:12px;">Send in &rarr;</span>
+          </div>
+        </div>
+      </div>
+      <div id="s2" class="tl-grid tl-panel">
+        <div>
+          <h3 class="serif" style="font-size:26px;color:var(--forest);margin-bottom:8px;">History visible. Treatments in one tap.</h3>
+          <p style="color:var(--muted);">Tap any tooth to see its full dated history immediately. Mark a filling, RCT stage, or crown done in seconds, or dictate notes in English, Hindi, or Marathi.</p>
+        </div>
+        <div class="tl-visual">
+          <div style="font-size:12px;font-weight:700;color:var(--forest);">TOOTH 36 · HISTORY &amp; DONE TODAY</div>
+          <div style="margin-top:10px;background:#fff;padding:12px;border-radius:12px;font-size:13px;">
+            <strong>Root canal · Access opening</strong> (In progress)<br/>
+            <span style="font-size:12px;color:var(--muted);">Previous: Deep caries noted 12 Nov</span>
+          </div>
+        </div>
+      </div>
+      <div id="s3" class="tl-grid tl-panel">
+        <div>
+          <h3 class="serif" style="font-size:26px;color:var(--forest);margin-bottom:8px;">Visual clarity builds patient trust</h3>
+          <p style="color:var(--muted);">Flip the screen to Presentation Mode: show tooth models, compare PFM vs Zirconia pricing, and let patients accept Visit 1 right in the chair.</p>
+        </div>
+        <div class="tl-visual">
+          <div style="font-size:12px;font-weight:700;color:var(--forest);">CHAIRSIDE PRESENTATION</div>
+          <div style="margin-top:10px;background:#fff;padding:12px;border-radius:12px;font-size:13px;">
+            <strong>Zirconia Crown</strong> · From ₹8,500<br/>
+            <span style="font-size:12px;color:var(--forest);font-weight:600;">✓ Patient accepted Phase 1</span>
+          </div>
+        </div>
+      </div>
+      <div id="s4" class="tl-grid tl-panel">
+        <div>
+          <h3 class="serif" style="font-size:26px;color:var(--forest);margin-bottom:8px;">Exact bill + impressive visit report</h3>
+          <p style="color:var(--muted);">Collect via UPI QR, issue the GST invoice, and send a branded HTML visit report on WhatsApp with medicine timings, aftercare, and a calendar reminder.</p>
+        </div>
+        <div class="tl-visual">
+          <div style="font-size:12px;font-weight:700;color:var(--forest);">WHATSAPP VISIT SUMMARY</div>
+          <div style="margin-top:10px;background:#fff;padding:12px;border-radius:12px;font-size:13px;">
+            <strong>Bill Paid · ₹3,500 (UPI)</strong><br/>
+            <span style="font-size:12px;color:var(--muted);">Visual report + .ics follow-up sent ✓</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div class="box">
+      <h3 class="serif">Without Aarogyam</h3>
+      <ul>
+        <li>— Hunting through registers for last year's tooth history</li>
+        <li>— Explaining root canals with hand sketches</li>
+        <li>— Missed procedures between chair and billing desk</li>
+        <li>— Patients forgetting medicines and follow-up dates</li>
+      </ul>
+    </div>
+    <div class="box" style="border-color:var(--forest);background:#f3f7f4;">
+      <h3 class="serif">With Aarogyam</h3>
+      <ul>
+        <li>✓ Full 32-tooth history &amp; X-rays in one tap</li>
+        <li>✓ Chairside visual mode that lifts plan acceptance</li>
+        <li>✓ Automatic treatment-to-bill sync &amp; UPI collection</li>
+        <li>✓ Branded visual visit reports shared over WhatsApp</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="quote-band">
+      <blockquote class="serif">"We replaced four registers and two Excel sheets in a single weekend. Patients now leave with a visual care report on WhatsApp and actually come back for Phase 2."</blockquote>
+      <cite>Pilot Clinic Partner · Pune &amp; Mumbai · Live in 1 day, free clinic website included</cite>
+      <div style="margin-top:24px;"><a class="btn" style="background:var(--gold);color:#1a2421;" href="#">Schedule your free clinic setup &rarr;</a></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">Aarogyam (आरोग्यं) · Sakalya Technologies, Mumbai · DPDP Compliant · Privacy · Terms · Support</div>
+</footer>
+
+<script>
+  document.querySelectorAll(".tl-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tl-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".tl-panel").forEach((p) => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.step).classList.add("active");
+    });
+  });
+</script>
+</body>
+</html>

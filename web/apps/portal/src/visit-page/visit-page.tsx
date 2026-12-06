@@ -13,6 +13,7 @@ import { ClinicBadge, PoweredBy } from "../components/public-brand.js";
 import { answerPlan, fetchClinicBrand, openVisit, previewLink, type Bill, type ClinicBrand, type Failure, type PlanChoice, type Visit } from "./public-client.js";
 import { OffersSection } from "./offers-section.js";
 import { BrushingBlock, MouthHero, ToothRow, foundRows } from "./mouth-sections.js";
+import { CourseDots, MiniArch, SlotIcon, TreatmentJourney, carePhaseLabel } from "./visit-visuals.js";
 import { dayWords, doses, firstName, rupees, timingWords, toothWords } from "./words.js";
 
 type Stage =
@@ -40,6 +41,7 @@ const leavePage = (url: string) => {
 
 export function VisitPage({ token, leave = leavePage }: { token: string; leave?: (url: string) => void }) {
   const [stage, setStage] = useState<Stage>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -65,7 +67,7 @@ export function VisitPage({ token, leave = leavePage }: { token: string; leave?:
     return () => {
       live = false;
     };
-  }, [token, leave]);
+  }, [token, leave, attempt]);
 
   useEffect(() => {
     document.title = stage.kind === "open" ? `Your visit · ${stage.visit.clinicName}` : "Your visit";
@@ -81,7 +83,7 @@ export function VisitPage({ token, leave = leavePage }: { token: string; leave?:
         </main>
       );
     case "stopped":
-      return <Stopped failure={stage.failure} clinicName={stage.clinicName} />;
+      return <Stopped failure={stage.failure} clinicName={stage.clinicName} onRetry={() => { setStage({ kind: "loading" }); setAttempt((n) => n + 1); }} />;
     case "open":
       return <VisitStory visit={stage.visit} token={token} />;
   }
@@ -94,7 +96,7 @@ const STOPPED: Readonly<Record<Failure["kind"], { title: string; body: string }>
   offline: { title: "No connection", body: "Check your internet and open the link again." },
 };
 
-function Stopped({ failure, clinicName }: { failure: Failure; clinicName?: string | undefined }) {
+function Stopped({ failure, clinicName, onRetry }: { failure: Failure; clinicName?: string | undefined; onRetry: () => void }) {
   const words = STOPPED[failure.kind];
   return (
     <main className="vp">
@@ -102,12 +104,21 @@ function Stopped({ failure, clinicName }: { failure: Failure; clinicName?: strin
         {clinicName === undefined || clinicName === "" ? null : <p className="vp-eyebrow">{clinicName}</p>}
         <h1 className="vp-title">{words.title}</h1>
         <p className="vp-muted">{words.body}</p>
+        {failure.kind === "offline" ? (
+          <button type="button" className="vp-button vp-button-wide" onClick={onRetry}>
+            Try again
+          </button>
+        ) : null}
       </section>
     </main>
   );
 }
 
-const digits = (phone: string) => phone.replace(/\D/g, "");
+/** Normalizes phone digits for wa.me links (prepends India country code 91 for 10-digit numbers). */
+const waDigits = (phone: string) => {
+  const d = phone.replace(/\D/g, "");
+  return d.length === 10 ? `91${d}` : d;
+};
 
 /** The booking page on this host, with the visit's doctor chosen; never carries the token. */
 export function bookingUrl(visit: Visit): string | undefined {
@@ -156,9 +167,12 @@ function downloadCalendarInvite(clinicName: string, address: string | null | und
     dtStart = `DTSTART:${start.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
     dtEnd = `DTEND:${end.toISOString().replace(/[-:]/g, "").slice(0, 15)}Z`;
   } else {
+    const base = new Date(`${dateIso.slice(0, 10)}T00:00:00Z`);
+    const next = Number.isNaN(base.getTime()) ? undefined : new Date(base.getTime() + 86_400_000);
     const ymd = dateIso.slice(0, 10).replace(/-/g, "");
+    const endYmd = next === undefined ? ymd : next.toISOString().slice(0, 10).replace(/-/g, "");
     dtStart = `DTSTART;VALUE=DATE:${ymd}`;
-    dtEnd = `DTEND;VALUE=DATE:${ymd}`;
+    dtEnd = `DTEND;VALUE=DATE:${endYmd}`;
   }
   const clean = (s: string) => s.replace(/[\r\n,;\\]/g, " ").trim();
   const lines = [
@@ -217,7 +231,11 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
     visit.doctorName === null || visit.doctorName === undefined
       ? undefined
       : brand?.doctors.find((d) => d.name.toLowerCase() === visit.doctorName?.toLowerCase());
-  const doctorCreds = [matchedDoctor?.qualifications, matchedDoctor?.registrationNumber === null || matchedDoctor?.registrationNumber === undefined ? undefined : `Reg. ${matchedDoctor.registrationNumber}`]
+  const doctorCreds = [
+    matchedDoctor?.specialty,
+    matchedDoctor?.qualifications,
+    matchedDoctor?.registrationNumber === null || matchedDoctor?.registrationNumber === undefined ? undefined : `Reg. ${matchedDoctor.registrationNumber}`,
+  ]
     .filter((v): v is string => v !== null && v !== undefined && v.trim() !== "")
     .join(" · ");
   const mainRef = useRef<HTMLElement>(null);
@@ -238,14 +256,17 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
     brand?.address !== null && brand?.address !== undefined && brand.address !== ""
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${visit.clinicName}, ${brand.address}`)}`
       : undefined;
-  const summaryPills: string[] = [];
-  if (visit.treatments.length > 0) summaryPills.push(`${String(visit.treatments.length)} ${visit.treatments.length === 1 ? "treatment" : "treatments"}`);
-  if (visit.medicines.length > 0) summaryPills.push(`${String(visit.medicines.length)} ${visit.medicines.length === 1 ? "medicine" : "medicines"}`);
+  const summaryPills: { label: string; href: string }[] = [];
+  if (visit.treatments.length > 0) summaryPills.push({ label: `${String(visit.treatments.length)} ${visit.treatments.length === 1 ? "treatment" : "treatments"}`, href: "#done-today" });
+  if (visit.medicines.length > 0) summaryPills.push({ label: `${String(visit.medicines.length)} ${visit.medicines.length === 1 ? "medicine" : "medicines"}`, href: "#medicines" });
   if (visit.bill !== undefined && visit.bill.lines.length > 0) {
-    summaryPills.push(visit.bill.balancePaise <= 0 ? "Bill paid ✓" : `Balance ${rupees(visit.bill.balancePaise)}`);
+    summaryPills.push({ label: visit.bill.balancePaise <= 0 ? "Bill paid ✓" : `Balance ${rupees(visit.bill.balancePaise)}`, href: "#bill" });
   }
-  if (nextBooked !== undefined) summaryPills.push(`Next visit ${dayWords(nextBooked)}`);
-  else if (followUp !== undefined) summaryPills.push(`Follow-up ${dayWords(followUp)}`);
+  if (nextBooked !== undefined) summaryPills.push({ label: `Next visit ${dayWords(nextBooked)}`, href: "#next-visit" });
+  else if (followUp !== undefined) summaryPills.push({ label: `Follow-up ${dayWords(followUp)}`, href: visit.plan.length > 0 ? "#your-plan" : "#next-visit" });
+  const treatedTeeth = new Set(visit.treatments.map((t) => t.tooth).filter((n): n is number => typeof n === "number"));
+  const plannedTeeth = new Set(visit.plan.map((p) => p.tooth).filter((n): n is number => typeof n === "number"));
+  const discussedTeeth = new Set(visit.discussed.map((d) => d.tooth).filter((n): n is number => typeof n === "number"));
 
   return (
     <main ref={mainRef} className={chart === undefined ? "vp" : "vp vp-has-chart"}>
@@ -273,13 +294,16 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
         {summaryPills.length === 0 ? null : (
           <div className="vp-chips" aria-label="Visit highlights">
             {summaryPills.map((pill) => (
-              <span key={pill} className="vp-chip">{pill}</span>
+              <a key={pill.label} className="vp-chip vp-chip-link" href={pill.href}>{pill.label}</a>
             ))}
           </div>
         )}
+        <TreatmentJourney doneCount={visit.treatments.length} planCount={visit.plan.length} planTotalPaise={total} nextDate={nextBooked ?? followUp} />
       </header>
 
-      {chart === undefined ? null : (
+      {chart === undefined ? (
+        <MiniArch treated={treatedTeeth} planned={plannedTeeth} discussed={discussedTeeth} />
+      ) : (
         <div ref={hero} className="vp-hero-mouth vp-reveal">
           <MouthHero chart={chart} name={name} open={open} onScreen={showHero} />
         </div>
@@ -292,7 +316,7 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
       )}
 
       {visit.treatments.length === 0 ? null : (
-        <Section title="Done today">
+        <Section id="done-today" title="Done today">
           <ul className="vp-list">
             {visit.treatments.map((treatment, index) => (
               <ToothRow key={index} tooth={treatment.tooth} canOpen={canOpen} onOpen={openTooth} dot="vp-dot vp-dot-done">
@@ -308,7 +332,7 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
       )}
 
       {nextBooked !== undefined || (followUp !== undefined && visit.plan.length === 0) ? (
-        <Section title="Your next visit">
+        <Section id="next-visit" title="Your next visit">
           <div className="vp-next-card">
             <div>
               <strong>{nextBooked !== undefined ? `Booked for ${formatDateTime(nextBooked)}` : `Follow-up due by ${dayWords(followUp ?? "")}`}</strong>
@@ -351,7 +375,7 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
       )}
 
       {visit.plan.length === 0 ? null : (
-        <Section title="Your plan">
+        <Section id="your-plan" title="Your plan">
           <ol className="vp-list vp-plan">
             {visit.plan.map((item) => (
               <ToothRow
@@ -404,7 +428,11 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
                   {option.material === null || option.material === undefined ? null : <span className="vp-tooth-pill">{option.material}</span>}
                   {option.preferred ? <span className="vp-pref-badge">You prefer this</span> : null}
                 </div>
-                <p className="vp-muted" style={{ marginTop: 4 }}>{option.summary} {option.looksLike} {option.comfort}</p>
+                <dl className="vp-opt-rows">
+                  {option.summary === "" ? null : <div><dt>What it is</dt><dd>{option.summary}</dd></div>}
+                  {option.looksLike === "" ? null : <div><dt>How it looks</dt><dd>{option.looksLike}</dd></div>}
+                  {option.comfort === "" ? null : <div><dt>Comfort</dt><dd>{option.comfort}</dd></div>}
+                </dl>
                 {option.fromPaise === null || option.fromPaise === undefined ? null : <p className="vp-price" style={{ marginTop: 6 }}>From {rupees(option.fromPaise)}</p>}
               </li>
             ))}
@@ -418,11 +446,20 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
           {visit.aftercare.map((care) => (
             <div key={care.key} className="vp-care">
               <h3 className="vp-care-title">{care.title}</h3>
-              <ul className="vp-steps">
-                {care.steps.map((step, index) => (
-                  <li key={index}>{step}</li>
-                ))}
-              </ul>
+              <ol className="vp-timeline">
+                {care.steps.map((step, index) => {
+                  const phase = carePhaseLabel(step);
+                  return (
+                    <li key={index} className="vp-tl-item">
+                      <span className="vp-tl-num" aria-hidden="true">{index + 1}</span>
+                      <div>
+                        {phase === undefined ? null : <span className="vp-tl-phase">{phase}</span>}
+                        <span>{step}</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
               {care.callIf === null || care.callIf === undefined ? null : (
                 <div className="vp-alert-box">
                   <p className="vp-call-if"><strong>When to call us:</strong> {care.callIf}</p>
@@ -437,7 +474,7 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
       )}
 
       {visit.medicines.length === 0 ? null : (
-        <Section title="Your medicines">
+        <Section id="medicines" title="Your medicines">
           <ul className="vp-meds">
             {visit.medicines.map((medicine, index) => {
               const plan = doses(medicine.frequency);
@@ -455,17 +492,26 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
                     <p className="vp-muted" style={{ marginTop: 4 }}>{[medicine.dose, medicine.frequency].filter(Boolean).join(" · ")}</p>
                   ) : (
                     <div className="vp-slots" style={{ gridTemplateColumns: `repeat(${String(plan.length)}, 1fr)` }} role="list">
-                      {plan.map((count, slot) => (
-                        <span key={slot} role="listitem" className={count > 0 ? "vp-slot vp-slot-on" : "vp-slot"}>
-                          {labels[slot]}
-                          <b>{count > 0 ? count : "–"}</b>
-                        </span>
-                      ))}
+                      {plan.map((count, slot) => {
+                        const slotLabel = labels[slot] ?? "";
+                        return (
+                          <span key={slot} role="listitem" className={count > 0 ? "vp-slot vp-slot-on" : "vp-slot"}>
+                            <SlotIcon label={slotLabel} />
+                            <span>{slotLabel}</span>
+                            <b>{count > 0 ? count : "–"}</b>
+                          </span>
+                        );
+                      })}
                     </div>
                   )}
                   <div className="vp-med-meta">
-                    {timing === undefined ? null : <span className="vp-med-tag">{timing}</span>}
-                    {days === undefined ? null : <span className="vp-med-tag">{days}</span>}
+                    {timing === undefined ? null : <span className="vp-med-tag vp-med-tag-time">{timing}</span>}
+                    {days === undefined ? null : (
+                      <span className="vp-med-tag">
+                        {days}
+                        {medicine.durationDays !== null && medicine.durationDays !== undefined ? <CourseDots days={medicine.durationDays} /> : null}
+                      </span>
+                    )}
                     {medicine.dose === null || medicine.dose === undefined ? null : <span className="vp-med-tag">{medicine.dose}</span>}
                   </div>
                   {medicine.instructions === null || medicine.instructions === undefined || medicine.instructions.trim() === "" ? null : (
@@ -488,7 +534,7 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
                 <a className="vp-button vp-button-soft" href={`tel:${phone}`}>
                   Call the clinic
                 </a>
-                <a className="vp-button vp-button-soft" href={`https://wa.me/${digits(phone)}`} rel="noreferrer">
+                <a className="vp-button vp-button-soft" href={`https://wa.me/${waDigits(phone)}`} rel="noreferrer">
                   WhatsApp the clinic
                 </a>
               </>
@@ -506,6 +552,8 @@ function VisitStory({ visit, token }: { visit: Visit; token: string }) {
           </div>
         </Section>
       )}
+
+      {chart === undefined ? null : <MiniArch treated={treatedTeeth} planned={plannedTeeth} discussed={discussedTeeth} printOnly />}
 
       <footer className="vp-foot">
         <p>This link works until {dayWords(visit.expiresAt)}. It opens your health record, so please don't forward it.</p>
@@ -549,7 +597,7 @@ function PlanReply({ token, phone }: { token: string; phone: string | undefined 
           {answered === "go_ahead" ? "Thanks, the clinic will call you to book." : "Thanks, the clinic will get back to you."}
         </p>
         {answered === "question" && phone !== undefined ? (
-          <a className="vp-button vp-button-wide" href={`https://wa.me/${digits(phone)}`} rel="noreferrer">
+          <a className="vp-button vp-button-wide" href={`https://wa.me/${waDigits(phone)}`} rel="noreferrer">
             WhatsApp the clinic
           </a>
         ) : null}
@@ -589,28 +637,48 @@ function PlanReply({ token, phone }: { token: string; phone: string | undefined 
   );
 }
 
-/** Today's bill, line by line like the clinic's, with the total and what is paid or still to pay. */
+/** Today's bill, line by line like the clinic's, with visual payment & savings bars. */
 export function BillSection({ bill }: { bill: Bill }) {
   const paid = bill.balancePaise <= 0;
+  const paidPct = bill.totalPaise > 0 ? Math.min(100, Math.round((bill.paidPaise / bill.totalPaise) * 100)) : paid ? 100 : 0;
+  const discount = bill.discountPaise !== null && bill.discountPaise !== undefined && bill.discountPaise > 0 ? bill.discountPaise : undefined;
   return (
-    <section className="vp-card vp-reveal" aria-label="Today's bill">
+    <section id="bill" className="vp-card vp-reveal" aria-label="Today's bill">
       <div className="vp-card-head">
         <h2 className="vp-h2" style={{ margin: 0 }}>Today's bill</h2>
         <span className={paid ? "vp-badge vp-badge-paid" : bill.status === "draft" ? "vp-badge" : "vp-badge vp-badge-due"}>
           {paid ? "Paid ✓" : bill.status === "draft" ? "Draft" : `${rupees(bill.balancePaise)} due`}
         </span>
       </div>
+      {bill.totalPaise > 0 ? (
+        <div className="vp-pay-bar-wrap" aria-hidden="true">
+          <div className="vp-progress-track">
+            <div className="vp-progress-fill" style={{ width: `${String(paidPct)}%` }} />
+          </div>
+          {discount === undefined ? null : <span className="vp-save-pill">You saved {rupees(discount)}</span>}
+        </div>
+      ) : null}
       <ul className="vp-list vp-bill">
-        {bill.lines.map((line, index) => (
-          <li key={index} className="vp-bill-line">
-            <span>
-              {line.description}
-              {line.tooth === null ? null : <span className="vp-muted"> · tooth {line.tooth}</span>}
-              {line.quantity > 1 ? <span className="vp-muted"> × {line.quantity}</span> : null}
-            </span>
-            <span className="vp-price">{rupees(line.amountPaise)}</span>
-          </li>
-        ))}
+        {bill.lines.map((line, index) => {
+          const share = bill.totalPaise > 0 ? Math.max(4, Math.min(100, Math.round((line.amountPaise / bill.totalPaise) * 100))) : 0;
+          return (
+            <li key={index} className="vp-bill-item">
+              <div className="vp-bill-line">
+                <span>
+                  {line.description}
+                  {line.tooth === null ? null : <span className="vp-muted"> · tooth {line.tooth}</span>}
+                  {line.quantity > 1 ? <span className="vp-muted"> × {line.quantity}</span> : null}
+                </span>
+                <span className="vp-price">{rupees(line.amountPaise)}</span>
+              </div>
+              {share > 0 ? (
+                <div className="vp-bill-bar" aria-hidden="true">
+                  <span style={{ width: `${String(share)}%` }} />
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       <p className="vp-bill-total">
         <strong>Total</strong> <strong className="vp-price">{rupees(bill.totalPaise)}</strong>
@@ -627,9 +695,9 @@ export function BillSection({ bill }: { bill: Bill }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="vp-card vp-reveal" aria-label={title}>
+    <section id={id} className="vp-card vp-reveal" aria-label={title}>
       <h2 className="vp-h2">{title}</h2>
       {children}
     </section>

@@ -135,12 +135,16 @@ private struct WrapUpBody: View {
 
     @ViewBuilder private var editor: some View {
         let r = theme.roles
+        let canFollowUp = clinic.permissions.contains("patients.write")
+        let canCollect = clinic.permissions.contains("billing.write") || clinic.permissions.contains("payments.collect")
         VStack(alignment: .leading, spacing: SkSpacing.m) {
-            Text(dv10("dv10.wrap.followup")).v7Text(14, .heavy).foregroundStyle(r.onSurfaceVariant.color)
-            FlowLayout(spacing: 8) {
-                ForEach([FollowUpChoice.oneWeek, .twoWeeks, .oneMonth, .sixMonths, .notNeeded], id: \.self) { choice in
-                    SkChoiceChip(DoctorV10Format.followUpLabel(choice), selected: state.followUp == choice) { finish.pickFollowUp(choice: choice) }
-                        .frame(minHeight: SkSpacing.minTouchTarget)
+            if canFollowUp {
+                Text(dv10("dv10.wrap.followup")).v7Text(14, .heavy).foregroundStyle(r.onSurfaceVariant.color)
+                FlowLayout(spacing: 8) {
+                    ForEach([FollowUpChoice.oneWeek, .twoWeeks, .oneMonth, .sixMonths, .notNeeded], id: \.self) { choice in
+                        SkChoiceChip(DoctorV10Format.followUpLabel(choice), selected: state.followUp == choice) { finish.pickFollowUp(choice: choice) }
+                            .frame(minHeight: SkSpacing.minTouchTarget)
+                    }
                 }
             }
             BillEditorView(draft: state.bill, editor: finish.bill)
@@ -149,9 +153,11 @@ private struct WrapUpBody: View {
             }
             .disabled(!state.hasRxDraft).frame(minHeight: SkSpacing.minTouchTarget)
             phaseNotes
-            SkPillButton(dv10("dv10.wrap.collect"), variant: .fill, wide: true) { go(collect: true) }.disabled(!canFinish || savingStaged)
+            if canCollect {
+                SkPillButton(dv10("dv10.wrap.collect"), variant: .fill, wide: true) { go(collect: true) }.disabled(!canFinish || savingStaged)
+            }
             // Nobody else collects: the second way is "Bill later" (the same finish), not the desk.
-            SkPillButton(dv10(clinic.billsLater ? "dv10.wrap.bill_later" : "dv10.wrap.desk"), variant: .tonal, wide: true) { go(collect: false) }.disabled(!canFinish || savingStaged)
+            SkPillButton(dv10(clinic.billsLater ? "dv10.wrap.bill_later" : "dv10.wrap.desk"), variant: canCollect ? .tonal : .fill, wide: true) { go(collect: false) }.disabled(!canFinish || savingStaged)
         }
     }
 

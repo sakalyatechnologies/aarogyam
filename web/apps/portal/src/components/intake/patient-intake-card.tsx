@@ -13,16 +13,21 @@ export function PatientIntakeCard({ patientId }: { patientId: PatientId }) {
   const intake = usePatientIntake(patientId);
   if (intake.data === undefined || Object.keys(intake.data).length === 0) return null;
   return (
-    <section aria-label="Registration details" className="mt-3 flex flex-col gap-2 rounded-2xl border border-border bg-surface px-4 py-3">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold text-text">Registration details</h2>
-        {can("patients.write") ? (
-          <Link className="text-sm font-medium text-primary-text underline" to={`${patientPath({ id: patientId })}/edit`}>
-            Edit
-          </Link>
-        ) : null}
+    <details aria-label="Registration details" className="mt-3 w-full basis-full rounded-2xl border border-border bg-surface px-4 py-2.5">
+      <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3">
+        <span className="text-sm font-semibold text-text">Registration details</span>
+        <span className="flex items-center gap-3">
+          {can("patients.write") ? (
+            <Link className="text-sm font-medium text-primary-text underline" to={`${patientPath({ id: patientId })}/edit`}>
+              Edit
+            </Link>
+          ) : null}
+          <span className="text-xs text-muted">Show / hide</span>
+        </span>
+      </summary>
+      <div className="mt-2">
+        <IntakeSummary intake={intake.data} label="Registration details list" />
       </div>
-      <IntakeSummary intake={intake.data} label="Registration details list" />
-    </section>
+    </details>
   );
 }

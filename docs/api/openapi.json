@@ -50686,6 +50686,14 @@
             "format": "int64",
             "description": "Still to pay, in paise."
           },
+          "discount_paise": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Discount applied, in paise (when positive)."
+          },
           "lines": {
             "type": "array",
             "items": {
@@ -50708,6 +50716,22 @@
           "status": {
             "type": "string",
             "description": "`draft` (the clinic may still change it) or `issued`."
+          },
+          "subtotal_paise": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Subtotal before discount and tax, in paise (when distinct from total)."
+          },
+          "tax_paise": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Tax applied, in paise (when positive)."
           },
           "total_paise": {
             "type": "integer",

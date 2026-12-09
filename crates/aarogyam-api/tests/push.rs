@@ -897,3 +897,178 @@ async fn a_doctors_remind_is_pushed_again() {
     assert_eq!(sent[1].body["message"]["data"]["kind"], "patient_waiting");
     app.finish().await;
 }
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+#[expect(
+    clippy::too_many_lines,
+    reason = "end-to-end test covers both new and existing patient QR check-ins"
+)]
+async fn qr_check_in_pushes_immediately_for_new_and_existing_patients() {
+    let f = fakes().await;
+    let apns = f.apns;
+    let fcm = f.fcm;
+    let push_for_api = f.push;
+    let app = TestApp::start_custom(sakalya_http::HttpConfig::default(), move |state| {
+        state.with_notifier(
+            aarogyam_notify::Notifier::log(aarogyam_notify::PortalLinks::default())
+                .with_push(push_for_api),
+        )
+    })
+    .await;
+    drain_old_rows(&app).await;
+
+    // Register both an iPhone (APNs) and Android (FCM) device for the doctor/owner.
+    let ios_token = "a".repeat(64);
+    register(&app, ALPHA_OWNER, "ios", &ios_token).await;
+    register(&app, ALPHA_OWNER, "android", "qr-android-doctor-token").await;
+
+    // Switch on QR self check-in for the clinic.
+    let owner = app.token(ALPHA_OWNER);
+    let (status, qr) = app
+        .send(
+            Method::PUT,
+            ALPHA,
+            "/api/v1/settings/self-check-in",
+            Some(&owner),
+            Some(json!({ "enabled": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{qr}");
+    let key = qr["url"]
+        .as_str()
+        .unwrap()
+        .split("?k=")
+        .nth(1)
+        .unwrap()
+        .to_owned();
+
+    // 1. NEW patient submits QR check-in -> push delivered immediately during submit (no outbox).
+    let started = std::time::Instant::now();
+    let (status, body) = app
+        .send(
+            Method::POST,
+            ALPHA,
+            "/api/v1/public/arrivals",
+            None,
+            Some(json!({
+                "k": key,
+                "first_name": "Kavita",
+                "last_name": "Deshmukh",
+                "phone": "98765 43210",
+                "reasons": ["tooth_pain"],
+                "consent_care": true,
+                "for_self": true,
+            })),
+        )
+        .await;
+    let elapsed = started.elapsed();
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert!(
+        elapsed < std::time::Duration::from_secs(2),
+        "expected sub-second push on QR submit, took {elapsed:?}"
+    );
+
+    let patient_id: Uuid = sqlx::query_scalar(
+        "select patient_id from aarogyam.self_check_ins order by created_at desc limit 1",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    let expected_href = format!("/patients/{patient_id}");
+
+    // Verify both APNs and FCM received the push immediately with /patients/<id> and zero PHI.
+    let apns_sent = apns.requests();
+    let fcm_sent = pushes(&fcm);
+    assert_eq!(apns_sent.len(), 1, "APNs should have pushed immediately");
+    assert_eq!(fcm_sent.len(), 1, "FCM should have pushed immediately");
+    assert_eq!(apns_sent[0].body["kind"], "patient_arrived");
+    assert_eq!(
+        apns_sent[0].body["aps"]["alert"]["loc-key"],
+        "push.patient_arrived"
+    );
+    assert_eq!(apns_sent[0].body["href"], expected_href);
+    assert!(!apns_sent[0].body.to_string().contains("Kavita"));
+    assert!(!apns_sent[0].body.to_string().contains("Deshmukh"));
+    assert_eq!(
+        fcm_sent[0].body["message"]["data"]["kind"],
+        "patient_arrived"
+    );
+    assert_eq!(fcm_sent[0].body["message"]["data"]["href"], expected_href);
+
+    // Verify foreground feed (unread_only=false, used by LiveBannerHolder) exposes it with href.
+    let (status, feed) = app
+        .send(
+            Method::GET,
+            ALPHA,
+            "/api/v1/notifications?unread_only=false&limit=20",
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{feed}");
+    let items = feed["items"].as_array().unwrap();
+    let arrived = items
+        .iter()
+        .find(|item| item["kind"] == "patient_arrived")
+        .expect("foreground feed must include patient_arrived");
+    assert_eq!(arrived["href"], expected_href);
+
+    // 2. EXISTING patient scans QR and submits again -> reuses exact patient, fills blank city,
+    //    and pushes immediately again with the same /patients/<id>.
+    let (status, body) = app
+        .send(
+            Method::POST,
+            ALPHA,
+            "/api/v1/public/arrivals",
+            None,
+            Some(json!({
+                "k": key,
+                "first_name": "Kavita",
+                "last_name": "Deshmukh",
+                "phone": "98765 43210",
+                "reasons": ["tooth_pain"],
+                "consent_care": true,
+                "for_self": true,
+                "address": { "city": "Pune", "pincode": "411001" },
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    let patient_count: i64 = sqlx::query_scalar("select count(*) from aarogyam.patients")
+        .fetch_one(&app.owner)
+        .await
+        .unwrap();
+    assert_eq!(patient_count, 1, "existing patient must not be duplicated");
+
+    let (status, saved_patient) = app
+        .send(
+            Method::GET,
+            ALPHA,
+            &format!("/api/v1/patients/{patient_id}"),
+            Some(&owner),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved_patient}");
+    assert_eq!(saved_patient["address"]["city"], "Pune");
+
+    let apns_sent = apns.requests();
+    let fcm_sent = pushes(&fcm);
+    assert_eq!(
+        apns_sent.len(),
+        2,
+        "APNs should have pushed for existing patient too"
+    );
+    assert_eq!(
+        fcm_sent.len(),
+        2,
+        "FCM should have pushed for existing patient too"
+    );
+    assert_eq!(apns_sent[1].body["kind"], "patient_arrived");
+    assert_eq!(apns_sent[1].body["href"], expected_href);
+    assert_eq!(fcm_sent[1].body["message"]["data"]["href"], expected_href);
+
+    app.finish().await;
+}

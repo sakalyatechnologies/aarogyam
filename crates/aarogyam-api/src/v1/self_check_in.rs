@@ -352,20 +352,30 @@ pub(crate) async fn send_arrival(
         self_check_in_id = %id,
         "arrival request received"
     );
-    // Deliver closed-app push notifications immediately when this instance has push configured;
-    // otherwise the periodic outbox job picks up the staff_notifications row.
+    // Deliver closed-app and foreground push notifications immediately inside this request
+    // (milliseconds, before Cloud Run's CPU throttling kicks in on response return), bounded by a
+    // short timeout so a slow push provider never delays check-in; the periodic outbox job retries
+    // anything left unclaimed.
     if state.notifier().push().enabled() {
-        let state = state.clone();
-        tokio::spawn(async move {
-            if let Err(error) = state
+        match tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            state
                 .notifier()
                 .push()
-                .run(state.db(), OffsetDateTime::now_utc())
-                .await
-            {
+                .run(state.db(), OffsetDateTime::now_utc()),
+        )
+        .await
+        {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
                 tracing::warn!(error = %error, "immediate self-check-in push flush failed");
             }
-        });
+            Err(_) => {
+                tracing::warn!(
+                    "immediate self-check-in push flush timed out; outbox job will retry"
+                );
+            }
+        }
     }
     Ok((StatusCode::CREATED, Json(Received {})))
 }

@@ -106,27 +106,28 @@ fi
 # (and every other secret) stays out of this job.
 MIGRATE_SECRETS="ARO_DB__OWNER_URL=${SECRET_DB_OWNER_URL}:latest,ARO_DB__URL=${SECRET_DB_OWNER_URL}:latest"
 
+# Staff push (APNs + FCM): enabled on both the API service (for sub-second QR check-in alerts)
+# and the outbox job (reliable fallback & scheduled alerts). Both run as RUN_SA.
+PUSH_ON=0
+if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_APNS"; then
+  SECRETS="${SECRETS},ARO_PUSH__APNS_KEY_P8=${SECRET_APNS}:latest"
+  ENV_VARS="${ENV_VARS}#ARO_PUSH__APNS_KEY_ID=${APNS_KEY_ID:-ZGKL4HJ4AY}#ARO_PUSH__APNS_TEAM_ID=${APNS_TEAM_ID:-WQCU2WYFHG}"
+  ENV_VARS="${ENV_VARS}#ARO_PUSH__APNS_TOPIC=${APNS_TOPIC:-com.aarogyam.ios}#ARO_PUSH__APNS_SANDBOX=${APNS_SANDBOX:-false}"
+  PUSH_ON=1
+fi
+if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_FCM"; then
+  SECRETS="${SECRETS},ARO_PUSH__FCM_SERVICE_ACCOUNT_JSON=${SECRET_FCM}:latest"
+  ENV_VARS="${ENV_VARS}#ARO_PUSH__FCM_PROJECT_ID=${FCM_PROJECT_ID:-aarogyam-3fe30}"
+  PUSH_ON=1
+fi
+if [ "$PUSH_ON" = "1" ]; then
+  ENV_VARS="${ENV_VARS}#ARO_PUSH__ENABLED=true"
+fi
+
 # The outbox job also gives new clinics their portal address and published sites their site address (one Worker each on workers.dev),
 # so only it gets the Cloudflare token; the API service never sees it.
 JOB_ENV_VARS="$ENV_VARS"
 JOB_SECRETS="$SECRETS"
-# Staff push (docs/decisions.md, "Staff push notifications"): only the outbox job sends, so only it
-# gets the keys. Each provider turns on when its secret exists; the ids are not secret.
-PUSH_ON=0
-if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_APNS"; then
-  JOB_SECRETS="${JOB_SECRETS},ARO_PUSH__APNS_KEY_P8=${SECRET_APNS}:latest"
-  JOB_ENV_VARS="${JOB_ENV_VARS}#ARO_PUSH__APNS_KEY_ID=${APNS_KEY_ID:-ZGKL4HJ4AY}#ARO_PUSH__APNS_TEAM_ID=${APNS_TEAM_ID:-WQCU2WYFHG}"
-  JOB_ENV_VARS="${JOB_ENV_VARS}#ARO_PUSH__APNS_TOPIC=${APNS_TOPIC:-com.aarogyam.ios}#ARO_PUSH__APNS_SANDBOX=${APNS_SANDBOX:-false}"
-  PUSH_ON=1
-fi
-if [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_FCM"; then
-  JOB_SECRETS="${JOB_SECRETS},ARO_PUSH__FCM_SERVICE_ACCOUNT_JSON=${SECRET_FCM}:latest"
-  JOB_ENV_VARS="${JOB_ENV_VARS}#ARO_PUSH__FCM_PROJECT_ID=${FCM_PROJECT_ID:-aarogyam-3fe30}"
-  PUSH_ON=1
-fi
-if [ "$PUSH_ON" = "1" ]; then
-  JOB_ENV_VARS="${JOB_ENV_VARS}#ARO_PUSH__ENABLED=true"
-fi
 CLOUDFLARE_ACCOUNT_ID="$(env_value .env.cloudflare CLOUDFLARE_ACCOUNT_ID)"
 if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && { [ "$DRY_RUN" = "1" ] || secret_exists "$SECRET_CLOUDFLARE"; }; then
   JOB_ENV_VARS="${JOB_ENV_VARS}#ARO_EDGE__HOSTS=workers_dev"

@@ -90,18 +90,6 @@ async fn pending(app: &TestApp, token: &str) -> Vec<Value> {
     body["items"].as_array().unwrap().clone()
 }
 
-async fn accept(app: &TestApp, token: &str, id: &str, body: Value) -> (StatusCode, Value) {
-    call(
-        app,
-        Method::POST,
-        ALPHA,
-        &format!("/api/v1/arrivals/{id}/accept"),
-        Some(token),
-        Some(body),
-    )
-    .await
-}
-
 async fn count(app: &TestApp, sql: &'static str, patient: &str) -> i64 {
     sqlx::query_scalar(sql)
         .bind(patient)
@@ -299,12 +287,12 @@ async fn an_arrival_carries_the_intake_to_the_patient() {
     });
     let (status, _) = send_arrival(&app, first).await;
     assert_eq!(status, StatusCode::CREATED);
-    let waiting = pending(&app, &desk).await;
-    assert_eq!(waiting[0]["intake"]["blood_group"], "B+");
-    let id = waiting[0]["id"].as_str().unwrap().to_owned();
-    let (status, walk_in) = accept(&app, &desk, &id, json!({})).await;
-    assert_eq!(status, StatusCode::CREATED, "{walk_in}");
-    let patient = walk_in["patient"]["id"].as_str().unwrap().to_owned();
+    let patient: uuid::Uuid = sqlx::query_scalar(
+        "select patient_id from aarogyam.self_check_ins order by created_at desc limit 1",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
     let path = format!("/api/v1/patients/{patient}/intake");
     let (_, saved) = call(&app, Method::GET, ALPHA, &path, Some(&desk), None).await;
     assert_eq!(saved["blood_group"], "B+");
@@ -316,10 +304,6 @@ async fn an_arrival_carries_the_intake_to_the_patient() {
     second["intake"] = json!({ "blood_group": "A+", "occupation": "Teacher" });
     let (status, _) = send_arrival(&app, second).await;
     assert_eq!(status, StatusCode::CREATED);
-    let waiting = pending(&app, &desk).await;
-    let id = waiting[0]["id"].as_str().unwrap().to_owned();
-    let (status, body) = accept(&app, &desk, &id, json!({ "patient_id": patient })).await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
     let (_, merged) = call(&app, Method::GET, ALPHA, &path, Some(&desk), None).await;
     assert_eq!(merged["blood_group"], "B+");
     assert_eq!(merged["occupation"], "Teacher");

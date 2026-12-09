@@ -1936,7 +1936,7 @@ async fn the_doctor_is_told_when_their_patient_checks_in() {
     assert_eq!(token_rows(&app, &token, "patient_arrived").await, 1);
     let row = about_token(&feed(&app, &doc_x).await, "patient_arrived", &token);
     assert_eq!(row.len(), 1);
-    assert_eq!(row[0]["href"], "/queue");
+    assert_eq!(row[0]["href"], format!("/patients/{patient}"));
     assert!(row[0]["queue_token"]["number"].is_number());
     assert!(row[0]["handled"].is_null());
     for other in [&doc_y, &owner] {

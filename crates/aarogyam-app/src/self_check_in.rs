@@ -5,12 +5,16 @@
 //! health data) is cleared the moment it is handled. See
 //! `docs/plans/patient-self-check-in-design.md`, section 14.
 
-use aarogyam_dal::{notices, self_check_ins as dal};
+use aarogyam_dal::consents::NoticeChoice;
+use aarogyam_dal::{
+    consents, facts, notices, patient_intakes as intakes_dal, patients as patients_dal,
+    self_check_ins as dal,
+};
 use aarogyam_domain::access::ClinicActor;
 use aarogyam_domain::clinical::clinical_text;
 use aarogyam_domain::consent::{DEFAULT_NOTICE_VERSION, Method, Purpose};
 use aarogyam_domain::ids::{PatientId, PractitionerId};
-use aarogyam_domain::patient::{Email, PersonName, Sex};
+use aarogyam_domain::patient::{Email, Language, NumberPrefix, PatientNumber, PersonName, Sex};
 use aarogyam_domain::patient_intake::RawIntake;
 use aarogyam_domain::permission::Permission;
 use aarogyam_domain::self_check_in::{
@@ -36,7 +40,8 @@ use crate::patients::{
     EditPatient, PatientView, PhoneLookupResult, RegisterPatient, edit_in, lookup_phone_in,
     parse_birth_date, parse_phone,
 };
-use crate::queue::MAX_REASON_CHARS;
+use crate::queue::{MAX_REASON_CHARS, TokenExtras, issue_token};
+use crate::schedule::resolve_branch;
 use crate::scope::{public_scope, staff_scope};
 use crate::walk_ins::{NewWalkIn, WalkInPatient, WalkInView, register_in};
 use aarogyam_domain::access::ClinicPlace;
@@ -390,14 +395,66 @@ fn check(
     Ok((arrival, phone))
 }
 
-/// Saves a patient's arrival request. Nothing is created in the patient list, and the answer is
-/// the same whether or not the clinic knows the phone or name.
+/// Normalises a person's name for case-insensitive matching across whitespace differences.
+fn norm_name(name: &str) -> String {
+    name.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Picks an existing patient from phone matches when the QR form clearly refers to them:
+/// - Exact normalised full-name match on the same phone, OR
+/// - Checking in for themselves (`for_self == true`) with a single active patient on that phone
+///   whose first name matches (e.g. "Rohan" matching "Rohan Sharma").
+///
+/// Otherwise returns `None` so a new patient is registered (e.g. a family member sharing a phone).
+fn match_existing_patient(
+    matches: &[patients_dal::PhoneMatch],
+    first_name: &str,
+    last_name: Option<&str>,
+    for_self: bool,
+) -> Option<Uuid> {
+    let submitted_full = match last_name {
+        Some(last) if !last.trim().is_empty() => norm_name(&format!("{first_name} {last}")),
+        _ => norm_name(first_name),
+    };
+    if let Some(exact) = matches
+        .iter()
+        .find(|m| norm_name(&m.full_name) == submitted_full)
+    {
+        return Some(exact.id);
+    }
+    if for_self && matches.len() == 1 {
+        let submitted_first = norm_name(first_name);
+        let existing_first = matches[0]
+            .full_name
+            .split_whitespace()
+            .next()
+            .map(str::to_lowercase)
+            .unwrap_or_default();
+        if !submitted_first.is_empty() && existing_first == submitted_first {
+            return Some(matches[0].id);
+        }
+    }
+    None
+}
+
+/// Checks in a patient who scanned the clinic's QR code: matches an existing patient (by phone
+/// and name) or registers a new one, records reported allergies/conditions/intake/consents, and
+/// issues a waiting queue token so doctors are immediately notified (push + foreground banner)
+/// with a direct link to the patient's profile. The public answer stays neutral and never says
+/// whether the clinic already knew the phone or name.
 ///
 /// # Errors
 /// [`AppError::NotFound`] for a wrong or missing key, or when the QR is off;
 /// [`AppError::Invalid`] for bad input; [`AppError::ArrivalListFull`] when the clinic has
 /// [`MAX_PENDING`] requests waiting; [`AppError::ArrivalBusy`] over the hourly caps for the
 /// clinic or the phone.
+#[expect(
+    clippy::too_many_lines,
+    reason = "single atomic check-in transaction for existing or new QR patients"
+)]
 pub async fn submit(
     db: &Db,
     clinic: &ClinicPlace,
@@ -425,9 +482,206 @@ pub async fn submit(
         if counts.clinic_last_hour >= CLINIC_PER_HOUR || counts.phone_last_hour >= PHONE_PER_HOUR {
             return Err(AppError::ArrivalBusy);
         }
-        let payload =
-            serde_json::to_value(&arrival).map_err(|_| AppError::Internal("arrival not saved"))?;
-        Ok(dal::insert(tx.conn(), None, &payload, phone.as_e164()).await?)
+
+        let lists = catalogue();
+        let full_name = match &arrival.last_name {
+            Some(last) => format!("{} {last}", arrival.first_name),
+            None => arrival.first_name.clone(),
+        };
+        let dob_input = arrival
+            .date_of_birth
+            .as_deref()
+            .map(|text| Date::parse(text, &time::format_description::well_known::Iso8601::DATE))
+            .transpose()
+            .map_err(|_| AppError::Internal("unreadable date of birth"))?;
+        let parsed_birth = parse_birth_date(dob_input, arrival.age_years, today)?;
+
+        // Match an existing patient on this phone or register a new one.
+        let phone_matches =
+            patients_dal::lookup_phone(tx.conn(), phone.as_e164(), 20, None).await?;
+        let matched_id = match_existing_patient(
+            &phone_matches,
+            &arrival.first_name,
+            arrival.last_name.as_deref(),
+            arrival.for_self,
+        );
+
+        let (patient_id, is_new) = if let Some(existing_id) = matched_id {
+            if let Some(existing_row) = patients_dal::get(tx.conn(), existing_id, None).await? {
+                let new_sex = if existing_row.sex == "unknown" {
+                    arrival.sex.as_deref().unwrap_or(existing_row.sex.as_str())
+                } else {
+                    existing_row.sex.as_str()
+                };
+                let (new_dob, new_est) = if existing_row.date_of_birth.is_none() {
+                    match parsed_birth {
+                        Some(b) => (Some(b.date()), b.is_estimated()),
+                        None => (None, false),
+                    }
+                } else {
+                    (
+                        existing_row.date_of_birth,
+                        existing_row.birth_date_estimated,
+                    )
+                };
+                let new_email = existing_row.email.as_deref().or(arrival.email.as_deref());
+                let details_changed = new_sex != existing_row.sex
+                    || new_dob != existing_row.date_of_birth
+                    || new_est != existing_row.birth_date_estimated
+                    || new_email != existing_row.email.as_deref();
+                if details_changed {
+                    patients_dal::update(
+                        tx.conn(),
+                        existing_id,
+                        &patients_dal::PatientDetails {
+                            full_name: &existing_row.full_name,
+                            sex: new_sex,
+                            date_of_birth: new_dob,
+                            birth_date_estimated: new_est,
+                            phone_e164: existing_row.phone_e164.as_deref(),
+                            email: new_email,
+                            preferred_language: &existing_row.preferred_language,
+                        },
+                    )
+                    .await?;
+                }
+                if let Some(given) = &arrival.address {
+                    let existing_addr = patients_dal::get_flagged(tx.conn(), existing_id, None)
+                        .await?
+                        .and_then(|row| row.address)
+                        .and_then(|val| serde_json::from_value::<PatientAddress>(val).ok())
+                        .unwrap_or_default();
+                    let fill = |have: &Option<String>, given: &Option<String>| {
+                        have.clone().or_else(|| given.clone())
+                    };
+                    let merged = PatientAddress {
+                        line1: fill(&existing_addr.line1, &given.line1),
+                        locality: fill(&existing_addr.locality, &given.locality),
+                        city: fill(&existing_addr.city, &given.city),
+                        district: fill(&existing_addr.district, &given.district),
+                        state: fill(&existing_addr.state, &given.state),
+                        pincode: fill(&existing_addr.pincode, &given.pincode),
+                    };
+                    if merged != existing_addr
+                        && let Ok(val) = serde_json::to_value(&merged)
+                    {
+                        patients_dal::set_address(tx.conn(), existing_id, Some(&val)).await?;
+                    }
+                }
+            }
+            (existing_id, false)
+        } else {
+            let prefix = NumberPrefix::parse(&clinic.number_prefix).map_err(AppError::patient)?;
+            let seq = patients_dal::next_number(tx.conn(), "patient").await?;
+            let seq =
+                u64::try_from(seq).map_err(|_| AppError::Internal("negative patient number"))?;
+            let number = PatientNumber::new(&prefix, seq);
+            let id = PatientId::new_v7().uuid();
+            let row = patients_dal::insert(
+                tx.conn(),
+                &patients_dal::NewPatientRow {
+                    id,
+                    number: number.as_str(),
+                    full_name: &full_name,
+                    sex: arrival.sex.as_deref().unwrap_or("unknown"),
+                    date_of_birth: parsed_birth.map(aarogyam_domain::patient::BirthDate::date),
+                    birth_date_estimated: parsed_birth
+                        .is_some_and(aarogyam_domain::patient::BirthDate::is_estimated),
+                    phone_e164: Some(phone.as_e164()),
+                    email: arrival.email.as_deref(),
+                    preferred_language: Language::english_india().as_str(),
+                },
+            )
+            .await?;
+            if let Some(addr) = &arrival.address
+                && let Ok(val) = serde_json::to_value(addr)
+            {
+                patients_dal::set_address(tx.conn(), row.id, Some(&val)).await?;
+            }
+            (row.id, true)
+        };
+
+        // Record reported allergies, health flags, case-paper intake, consents, and guardian note.
+        let allergies = allergy_list(arrival.allergies_text.as_deref());
+        if !allergies.is_empty() {
+            facts::insert_reported(tx.conn(), patient_id, &allergies).await?;
+        }
+        let conds = conditions(&arrival.health);
+        if !conds.is_empty() {
+            facts::insert_reported_conditions(tx.conn(), patient_id, &conds).await?;
+        }
+        let case = CasePaper {
+            intake: arrival.intake.as_ref().map(parse_intake).transpose()?,
+            health: arrival.health.clone(),
+            allergies_text: None,
+        };
+        let (_, mut fields) = case.checked()?;
+        if !fields.is_empty() {
+            if !is_new && let Some(existing_raw) = intakes_dal::get(tx.conn(), patient_id).await? {
+                let mut merged = parse_intake(&existing_raw)?;
+                merged.fill_from(&fields);
+                fields = merged;
+            }
+            intakes_dal::upsert(tx.conn(), patient_id, &fields).await?;
+        }
+        if let Some(recorder) = dal::default_recorder(tx.conn()).await? {
+            let mut purposes = vec![Purpose::Care.as_str().to_owned()];
+            let mut methods = vec![Method::App.as_str().to_owned()];
+            if arrival.reminders {
+                purposes.push(Purpose::Reminders.as_str().to_owned());
+                methods.push(Method::App.as_str().to_owned());
+            }
+            let note = consent_note(&arrival, today);
+            consents::insert_many(
+                tx.conn(),
+                patient_id,
+                &purposes,
+                &methods,
+                NoticeChoice::Named(&arrival.notice_version, arrival.notice_id),
+                recorder,
+                Some(&note),
+            )
+            .await?;
+        }
+        if let (Some(name), Some(relation)) = (&arrival.contact_name, &arrival.relation) {
+            let words = lists
+                .relations
+                .iter()
+                .find(|c| &c.code == relation)
+                .map_or(relation.as_str(), |c| c.label.as_str());
+            dal::append_patient_note(
+                tx.conn(),
+                patient_id,
+                &format!("Registered by {name}, {}", words.to_lowercase()),
+            )
+            .await?;
+        }
+
+        // Issue a waiting queue token; the queue_token_insert_notify trigger automatically writes
+        // a `patient_arrived` notification (href = `/patients/<patient_id>`, audience = 'doctor').
+        let branch_id = resolve_branch(tx, None).await?;
+        let token_id = issue_token(
+            tx,
+            &clinic.timezone,
+            branch_id,
+            patient_id,
+            TokenExtras {
+                appointment_id: None,
+                practitioner_id: None,
+                reason: reason_line(&arrival, lists),
+            },
+            now,
+        )
+        .await?;
+
+        Ok(dal::insert_accepted(
+            tx.conn(),
+            Some(branch_id),
+            phone.as_e164(),
+            patient_id,
+            token_id,
+        )
+        .await?)
     })
     .await
 }
@@ -874,5 +1128,46 @@ mod tests {
             vec!["Penicillin", "dust", "latex"]
         );
         assert_eq!(allergy_list(None), Vec::<String>::new());
+    }
+
+    #[test]
+    fn existing_patient_matching_handles_self_and_family_cleanly() {
+        let p1 = Uuid::now_v7();
+        let p2 = Uuid::now_v7();
+        let row = |id, name: &str| patients_dal::PhoneMatch {
+            id,
+            number: "SD-1".into(),
+            full_name: name.into(),
+            sex: "male".into(),
+            date_of_birth: None,
+            birth_date_estimated: false,
+        };
+        // Exact full-name match (case & whitespace insensitive)
+        assert_eq!(
+            match_existing_patient(&[row(p1, "Rohan Sharma")], " rohan ", Some("SHARMA"), true),
+            Some(p1)
+        );
+        // Sole match on phone with matching first name for self -> existing patient
+        assert_eq!(
+            match_existing_patient(&[row(p1, "Rohan Sharma")], "Rohan", None, true),
+            Some(p1)
+        );
+        // Different person on same phone (e.g. child checked in by parent) -> new patient
+        assert_eq!(
+            match_existing_patient(&[row(p1, "Rohan Sharma")], "Aarav", Some("Sharma"), false),
+            None
+        );
+        // Multiple family members on same phone, only exact full name matches
+        assert_eq!(
+            match_existing_patient(
+                &[row(p1, "Rohan Sharma"), row(p2, "Aarav Sharma")],
+                "Aarav",
+                Some("Sharma"),
+                false,
+            ),
+            Some(p2)
+        );
+        // No phone matches -> new patient
+        assert_eq!(match_existing_patient(&[], "Asha", None, true), None);
     }
 }

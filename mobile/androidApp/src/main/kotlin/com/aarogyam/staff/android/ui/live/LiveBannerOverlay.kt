@@ -53,7 +53,7 @@ import com.sakalya.mobile.designcompose.color
 @Composable
 fun LiveBannerOverlay(
     clinic: ClinicContext,
-    onOpen: () -> Unit,
+    onOpen: (LiveBanner) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val holder = remember(clinic.slug) { LiveBannerHolder(clinic, scope) }
@@ -66,7 +66,7 @@ fun LiveBannerOverlay(
         val now = banner ?: return@LaunchedEffect
         if (LiveLogic.line(now.kind, now.tokenNumber) == null) return@LaunchedEffect
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        if (now.kind == "send_in") {
+        if (now.kind == "send_in" || now.kind == "patient_arrived") {
             runCatching {
                 ToneGenerator(
                     AudioManager.STREAM_NOTIFICATION,
@@ -107,7 +107,7 @@ fun LiveBannerOverlay(
                             .background(p.primaryContainer.color, RoundedCornerShape(BANNER_RADIUS.dp))
                             .clickable(onClickLabel = sentIn, role = Role.Button) {
                                 holder.dismiss()
-                                onOpen()
+                                onOpen(current)
                             }.semantics { liveRegion = LiveRegionMode.Polite }
                             .padding(Spacing.M.dp),
                 )

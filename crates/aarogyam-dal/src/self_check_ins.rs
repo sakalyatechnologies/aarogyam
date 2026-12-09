@@ -124,6 +124,52 @@ pub async fn insert(
     Ok(id)
 }
 
+/// Saves an arrival request that was checked in automatically on submission (payload cleared,
+/// linked to the matched or newly registered patient and their queue token). Keeps the
+/// `phone_hash` so hourly per-phone rate limits and patient erasure continue to apply.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn insert_accepted(
+    conn: &mut PgConnection,
+    branch_id: Option<Uuid>,
+    phone: &str,
+    patient_id: Uuid,
+    token_id: Uuid,
+) -> Result<Uuid, DbError> {
+    let id: Uuid = sqlx::query_scalar(
+        "insert into aarogyam.self_check_ins \
+           (branch_id, status, payload, phone_hash, patient_id, token_id, handled_at) \
+         values ($1, 'accepted', null, sha256(convert_to(app.tenant_id()::text || $2, 'UTF8')), \
+                 $3, $4, now()) \
+         returning id",
+    )
+    .bind(branch_id)
+    .bind(phone)
+    .bind(patient_id)
+    .bind(token_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(id)
+}
+
+/// Returns an active membership id of the current clinic (preferring an owner/doctor), used as
+/// `recorded_by` when a patient records self-check-in consents on the public QR form.
+///
+/// # Errors
+/// [`DbError`] on a database failure.
+pub async fn default_recorder(conn: &mut PgConnection) -> Result<Option<Uuid>, DbError> {
+    let id: Option<Uuid> = sqlx::query_scalar(
+        "select id from aarogyam.memberships \
+         where status = 'active' \
+         order by created_at asc, id asc \
+         limit 1",
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(id)
+}
+
 /// The pending requests, oldest first.
 ///
 /// # Errors

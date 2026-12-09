@@ -14,11 +14,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** A banner for one new notification: its [kind] and token number only, never a patient's name. */
+/** A banner for one new notification: its [kind], token number and in-app [href] (ids only, never a patient's name). */
 data class LiveBanner(
     val notificationId: String,
     val kind: String,
     val tokenNumber: Int?,
+    val href: String? = null,
 )
 
 /** [banner] boxed, because SwiftUI's screen host cannot take a nullable flow. */
@@ -70,14 +71,16 @@ class LiveBannerHolder(
     }
 
     private suspend fun load() {
-        when (val result = clinic.api.notificationEntries(unreadOnly = true, limit = 20)) {
+        // Poll unreadOnly = false so `patient_arrived` (excluded from unread badge counts on the
+        // server) still raises an immediate foreground banner when a patient checks in.
+        when (val result = clinic.api.notificationEntries(unreadOnly = false, limit = 20)) {
             is Outcome.Success -> {
                 val fresh = result.value.items.filter { it.raiseKey !in seen }
                 fresh.forEach { seen.add(it.raiseKey) }
                 while (seen.size > MAX_SEEN) seen.remove(seen.first())
                 if (primed) {
-                    fresh.firstOrNull { it.kind in KINDS && !it.isHandled }?.let {
-                        show(LiveBanner(it.id, it.kind, it.queueToken?.number))
+                    fresh.firstOrNull { it.kind in KINDS && !it.read && !it.isHandled }?.let {
+                        show(LiveBanner(it.id, it.kind, it.queueToken?.number, it.href))
                     }
                 }
                 primed = true

@@ -125,7 +125,13 @@ struct RootView: View {
                 )
                 .id("main-\(clinic.slug)")
                 .pushPrompt(graph: graph)
-                .overlay(alignment: .top) { RoutesV10Live.hook(graph: graph, clinic: clinic) }
+                .overlay(alignment: .top) {
+                    RoutesV10Live.hook(graph: graph, clinic: clinic) { banner in
+                        if let href = banner.href {
+                            app.pushTarget = PushTarget(destination: PushLogic.destination(href: href))
+                        }
+                    }
+                }
             } else {
                 let autoOpen = !app.choseToLeave
                 NavigationStack {

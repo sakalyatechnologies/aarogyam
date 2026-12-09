@@ -31,11 +31,13 @@ import com.aarogyam.staff.android.ui.desk.deskDestinations
 import com.aarogyam.staff.android.ui.desk.openDeskLookup
 import com.aarogyam.staff.android.ui.live.LiveBannerOverlay
 import com.aarogyam.staff.android.ui.more.shellDestinations
+import com.aarogyam.staff.android.ui.patient.openPatient
 import com.aarogyam.staff.android.ui.patient.patientDestinations
 import com.aarogyam.staff.android.ui.visit.openVisitForPatient
 import com.aarogyam.staff.android.ui.visit.visitDestinations
 import com.aarogyam.staff.android.ui.walkin.WalkInScreen
 import com.aarogyam.staff.clinic.ClinicBranding
+import com.aarogyam.staff.notifications.PushTap
 import com.sakalya.mobile.auth.SessionState
 import com.sakalya.mobile.core.Outcome
 import com.sakalya.mobile.designcompose.SkEmptyState
@@ -200,7 +202,14 @@ private fun Signed(
                 if (target == Routes.MAIN) PushPrompt(graph)
                 // The live banner shows over every screen of the signed-in app (iOS `RoutesV10Live.hook`).
                 clinic?.takeIf { target == Routes.MAIN }?.let { open ->
-                    LiveBannerOverlay(open) { nav.popBackStack(Routes.MAIN, inclusive = false) }
+                    LiveBannerOverlay(open) { banner ->
+                        val patient = PushTap.patientIdFor(banner.href)
+                        if (patient != null) {
+                            nav.openPatient(patient)
+                        } else {
+                            nav.popBackStack(Routes.MAIN, inclusive = false)
+                        }
+                    }
                 }
             }
         }

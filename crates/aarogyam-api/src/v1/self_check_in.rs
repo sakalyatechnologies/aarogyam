@@ -352,6 +352,21 @@ pub(crate) async fn send_arrival(
         self_check_in_id = %id,
         "arrival request received"
     );
+    // Deliver closed-app push notifications immediately when this instance has push configured;
+    // otherwise the periodic outbox job picks up the staff_notifications row.
+    if state.notifier().push().enabled() {
+        let state = state.clone();
+        tokio::spawn(async move {
+            if let Err(error) = state
+                .notifier()
+                .push()
+                .run(state.db(), OffsetDateTime::now_utc())
+                .await
+            {
+                tracing::warn!(error = %error, "immediate self-check-in push flush failed");
+            }
+        });
+    }
     Ok((StatusCode::CREATED, Json(Received {})))
 }
 

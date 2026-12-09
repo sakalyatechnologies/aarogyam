@@ -324,10 +324,10 @@ async fn the_public_side_checks_input_keeps_the_honeypot_empty_and_caps_the_list
     none["reason_text"] = json!("sore gums");
     let (status, _) = send_arrival(&app, none).await;
     assert_eq!(status, StatusCode::CREATED);
-    // Nothing public ever made a patient.
+    // Submitting checks the patient in automatically and records their profile.
     assert_eq!(
         rows(&app, "select count(*) from aarogyam.patients").await,
-        0
+        1
     );
 
     // A phone makes at most 6 requests an hour; the answer is the same for a known phone.
@@ -382,27 +382,48 @@ async fn accepting_registers_the_patient_records_consent_and_clears_the_payload(
     let (status, _) = send_arrival(&app, family).await;
     assert_eq!(status, StatusCode::CREATED);
 
-    let waiting = pending(&app, &desk, ALPHA).await;
-    assert_eq!(waiting.len(), 1);
-    let card = &waiting[0];
-    assert_eq!(card["first_name"], "Meera");
-    assert_eq!(card["reason_labels"], json!(["Tooth pain"]));
-    assert_eq!(card["health_labels"], json!(["Diabetes"]));
-    assert_eq!(card["matches"]["items"], json!([]));
-    assert!(card["phone"].is_string());
-    let id = card["id"].as_str().unwrap().to_owned();
-
-    let (status, walk_in) = accept(&app, &desk, &id, json!({})).await;
-    assert_eq!(status, StatusCode::CREATED, "{walk_in}");
-    assert_eq!(walk_in["registered"], true);
-    assert_eq!(walk_in["patient"]["full_name"], "Meera Rao");
-    assert_eq!(walk_in["patient"]["address"]["pincode"], "411001");
-    assert_eq!(walk_in["token"]["status"], "waiting");
-    assert_eq!(walk_in["token"]["reason"], "Tooth pain, sore gums");
-    assert_eq!(walk_in["allergies_recorded"], 2);
-    assert_eq!(walk_in["conditions_recorded"], 1);
-    assert_eq!(walk_in["consents_recorded"], json!(["care", "reminders"]));
-    let patient = walk_in["patient"]["id"].as_str().unwrap().to_owned();
+    let (id, patient_uuid, token_uuid): (Uuid, Uuid, Uuid) = sqlx::query_as(
+        "select id, patient_id, token_id from aarogyam.self_check_ins order by created_at desc limit 1",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    let id = id.to_string();
+    let patient = patient_uuid.to_string();
+    let (status, saved_patient) = call(
+        &app,
+        Method::GET,
+        ALPHA,
+        &format!("/api/v1/patients/{patient}"),
+        Some(&desk),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved_patient}");
+    assert_eq!(saved_patient["full_name"], "Meera Rao");
+    assert_eq!(saved_patient["address"]["pincode"], "411001");
+    let (token_status, token_reason): (String, Option<String>) =
+        sqlx::query_as("select status, reason from aarogyam.queue_tokens where id = $1")
+            .bind(token_uuid)
+            .fetch_one(&app.owner)
+            .await
+            .unwrap();
+    assert_eq!(token_status, "waiting");
+    assert_eq!(token_reason.as_deref(), Some("Tooth pain, sore gums"));
+    let allergy_count: i64 =
+        sqlx::query_scalar("select count(*) from aarogyam.allergies where patient_id = $1::uuid")
+            .bind(&patient)
+            .fetch_one(&app.owner)
+            .await
+            .unwrap();
+    assert_eq!(allergy_count, 2);
+    let cond_count: i64 =
+        sqlx::query_scalar("select count(*) from aarogyam.conditions where patient_id = $1::uuid")
+            .bind(&patient)
+            .fetch_one(&app.owner)
+            .await
+            .unwrap();
+    assert_eq!(cond_count, 1);
 
     // Consent: method app, the notice version the patient was shown, and who agreed.
     let consents: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
@@ -465,19 +486,37 @@ async fn accepting_registers_the_patient_records_consent_and_clears_the_payload(
     );
 }
 
+async fn seed_pending(app: &TestApp) -> String {
+    let alpha = app.clinic_id("alpha").await;
+    let payload = json!({
+        "first_name": "Asha",
+        "last_name": "Rao",
+        "phone": "+919876543210",
+        "reasons": ["tooth_pain"],
+        "for_self": true,
+        "health": [],
+        "reminders": false,
+        "notice_version": "v1"
+    });
+    let id: Uuid = sqlx::query_scalar(
+        "insert into aarogyam.self_check_ins (org_id, payload, phone_hash)
+         values ($1, $2, '\\x01'::bytea) returning id",
+    )
+    .bind(alpha)
+    .bind(payload)
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    id.to_string()
+}
+
 #[tokio::test]
 #[ignore = "needs DATABASE_URL"]
 async fn two_desks_accepting_at_once_make_one_patient() {
     let app = TestApp::start().await;
-    let key = enable(&app).await;
     let desk = app.token(ALPHA_FRONT_DESK);
     let owner = app.token(ALPHA_OWNER);
-    let (status, _) = send_arrival(&app, arrival(&key, "98765 43210")).await;
-    assert_eq!(status, StatusCode::CREATED);
-    let id = pending(&app, &desk, ALPHA).await[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let id = seed_pending(&app).await;
 
     let (first, second) = tokio::join!(
         accept(&app, &desk, &id, json!({})),
@@ -530,21 +569,6 @@ async fn an_existing_patient_gets_blanks_filled_and_nothing_overwritten() {
     let (status, _) = send_arrival(&app, again).await;
     assert_eq!(status, StatusCode::CREATED);
 
-    // The card offers the registered patient with the same phone.
-    let waiting = pending(&app, &owner, ALPHA).await;
-    assert_eq!(waiting[0]["matches"]["items"][0]["id"], json!(patient_id));
-    let id = waiting[0]["id"].as_str().unwrap().to_owned();
-
-    let (status, walk_in) = accept(
-        &app,
-        &owner,
-        &id,
-        json!({ "patient_id": patient_id, "check_in": false }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CREATED, "{walk_in}");
-    assert_eq!(walk_in["registered"], false);
-    assert!(walk_in.get("token").is_none());
     let (status, now) = call(
         &app,
         Method::GET,
@@ -571,12 +595,6 @@ async fn an_existing_patient_gets_blanks_filled_and_nothing_overwritten() {
     third["address"] = json!({ "city": "Mumbai", "state": "Maharashtra" });
     let (status, _) = send_arrival(&app, third).await;
     assert_eq!(status, StatusCode::CREATED);
-    let id = pending(&app, &owner, ALPHA).await[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let (status, _) = accept(&app, &owner, &id, json!({ "patient_id": patient_id })).await;
-    assert_eq!(status, StatusCode::CREATED);
     let (_, now) = call(
         &app,
         Method::GET,
@@ -594,17 +612,11 @@ async fn an_existing_patient_gets_blanks_filled_and_nothing_overwritten() {
 #[ignore = "needs DATABASE_URL"]
 async fn dismissing_clears_the_request_and_other_clinics_see_nothing() {
     let app = TestApp::start().await;
-    let key = enable(&app).await;
     let desk = app.token(ALPHA_FRONT_DESK);
     let beta_owner = app.token(BETA_OWNER);
     let nothing = app.token(ALPHA_NOTHING);
 
-    let (status, _) = send_arrival(&app, arrival(&key, "98765 43210")).await;
-    assert_eq!(status, StatusCode::CREATED);
-    let id = pending(&app, &desk, ALPHA).await[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let id = seed_pending(&app).await;
 
     // Permissions: a role with nothing can't list, accept or dismiss.
     let (status, _) = call(
@@ -746,16 +758,15 @@ async fn the_sweep_deletes_old_pending_and_old_handled_requests_only() {
 async fn erasing_a_patient_deletes_their_arrival_request() {
     let app = TestApp::start().await;
     let key = enable(&app).await;
-    let owner = app.token(ALPHA_OWNER);
     let (status, _) = send_arrival(&app, arrival(&key, "98765 43210")).await;
     assert_eq!(status, StatusCode::CREATED);
-    let id = pending(&app, &owner, ALPHA).await[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let (status, walk_in) = accept(&app, &owner, &id, json!({})).await;
-    assert_eq!(status, StatusCode::CREATED, "{walk_in}");
-    let patient = walk_in["patient"]["id"].as_str().unwrap().to_owned();
+    let patient: Uuid = sqlx::query_scalar(
+        "select patient_id from aarogyam.self_check_ins order by created_at desc limit 1",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    let patient = patient.to_string();
     assert_eq!(
         rows(&app, "select count(*) from aarogyam.self_check_ins").await,
         1
@@ -922,23 +933,44 @@ async fn the_pin_code_route_names_district_and_state() {
 async fn accepting_a_qr_check_in_tells_the_doctors() {
     let app = TestApp::start().await;
     let key = enable(&app).await;
-    let desk = app.token(ALPHA_FRONT_DESK);
+    // 1. New patient QR check-in immediately creates a patient, token, and doctor notification
+    //    deep-linked to /patients/<patient_id>.
     let (status, _) = send_arrival(&app, arrival(&key, "98765 43210")).await;
     assert_eq!(status, StatusCode::CREATED);
-    let id = pending(&app, &desk, ALPHA).await[0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let (status, walk_in) = accept(&app, &desk, &id, json!({})).await;
-    assert_eq!(status, StatusCode::CREATED, "{walk_in}");
-    let token: Uuid = walk_in["token"]["id"].as_str().unwrap().parse().unwrap();
-    let written: i64 = sqlx::query_scalar(
-        "select count(*) from aarogyam.staff_notifications
+    let (patient, token): (Uuid, Uuid) = sqlx::query_as(
+        "select patient_id, token_id from aarogyam.self_check_ins order by created_at desc limit 1",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    let href: String = sqlx::query_scalar(
+        "select href from aarogyam.staff_notifications
          where kind = 'patient_arrived' and queue_token_id = $1",
     )
     .bind(token)
     .fetch_one(&app.owner)
     .await
     .unwrap();
-    assert_eq!(written, 1);
+    assert_eq!(href, format!("/patients/{patient}"));
+
+    // 2. Existing patient QR check-in reuses the same patient record and notifies the doctor again.
+    let (status, _) = send_arrival(&app, arrival(&key, "98765 43210")).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (patient2, token2): (Uuid, Uuid) = sqlx::query_as(
+        "select patient_id, token_id from aarogyam.self_check_ins order by created_at desc, id desc limit 1",
+    )
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(patient2, patient);
+    assert_ne!(token2, token);
+    let href2: String = sqlx::query_scalar(
+        "select href from aarogyam.staff_notifications
+         where kind = 'patient_arrived' and queue_token_id = $1",
+    )
+    .bind(token2)
+    .fetch_one(&app.owner)
+    .await
+    .unwrap();
+    assert_eq!(href2, format!("/patients/{patient}"));
 }

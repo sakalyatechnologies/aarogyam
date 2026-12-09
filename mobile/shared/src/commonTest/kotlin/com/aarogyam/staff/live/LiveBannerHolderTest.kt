@@ -27,7 +27,9 @@ class LiveBannerHolderTest {
         token: Int? = 7,
         handled: Boolean = false,
         reminded: String? = null,
+        href: String? = null,
     ) = """{"id":"$id","kind":"$kind","created_at":"2026-10-08T04:00:00Z","read":false,
+        "href":${href?.let { "\"$it\"" } ?: "null"},
         "reminded_at":${reminded?.let { "\"$it\"" } ?: "null"},
         "queue_token":${token?.let { """{"id":"t$it","number":$it}""" } ?: "null"},
         "handled":${if (handled) """{"at":"2026-10-08T04:01:00Z"}""" else "null"}}"""
@@ -91,9 +93,9 @@ class LiveBannerHolderTest {
         runTest {
             val r = rig(items())
             until { r.backend.count(url) >= 1 }
-            r.backend.on(url, { json(items(row("n9", "patient_arrived"))) })
+            r.backend.on(url, { json(items(row("n9", "patient_arrived", href = "/patients/p-42"))) })
             until { r.shown.any { it != null } }
-            assertEquals(LiveBanner("n9", "patient_arrived", 7), r.shown.filterNotNull().first())
+            assertEquals(LiveBanner("n9", "patient_arrived", 7, "/patients/p-42"), r.shown.filterNotNull().first())
         }
 
     @Test

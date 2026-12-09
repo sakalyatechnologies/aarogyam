@@ -4,11 +4,13 @@ import SakalyaUI
 import SwiftUI
 import UIKit
 
-/// The app-wide banner for a patient waiting, send in and collect payment. It shows over any tab for 6 seconds,
-/// a tap dismisses it, VoiceOver is told, and with Reduce Motion it fades instead of sliding.
+/// The app-wide banner for a patient arriving, waiting, send in and collect payment. It shows over
+/// any tab for 6 seconds, a tap opens its destination (e.g. the checked-in patient's profile) and
+/// dismisses it, VoiceOver is told, and with Reduce Motion it fades instead of sliding.
 struct LiveBannerView: View {
     let holder: LiveBannerHolder
     let banner: LiveBanner?
+    var onTap: (LiveBanner) -> Void = { _ in }
     @State private var shown: LiveBanner?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.skTheme) private var theme
@@ -17,7 +19,11 @@ struct LiveBannerView: View {
         let r = theme.roles
         ZStack {
             if let shown, let text = LiveV10Logic.text(kind: shown.kind, token: shown.tokenNumber?.intValue) {
-                Button { close() } label: {
+                Button {
+                    let tapped = shown
+                    close()
+                    onTap(tapped)
+                } label: {
                     Text(text).v7Text(16, .bold).foregroundStyle(r.onPrimaryContainer.color)
                         .multilineTextAlignment(.leading)
                         .padding(SkSpacing.m).frame(maxWidth: .infinity, minHeight: SkSpacing.minTouchTarget, alignment: .leading)
@@ -42,7 +48,7 @@ struct LiveBannerView: View {
         guard let text = LiveV10Logic.text(kind: banner.kind, token: banner.tokenNumber?.intValue) else { return }
         shown = banner
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        if banner.kind == "send_in" { AudioServicesPlaySystemSound(1007) }
+        if banner.kind == "send_in" || banner.kind == "patient_arrived" { AudioServicesPlaySystemSound(1007) }
         UIAccessibility.post(notification: .announcement, argument: text)
     }
 

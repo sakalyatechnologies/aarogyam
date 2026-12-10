@@ -8,6 +8,8 @@ struct PatientsScreen: View {
     let holder: PatientsStateHolder
     let state: PatientsState
     let onOpen: (String) -> Void
+    /// Optional filter requested from outside (e.g. tapping a `recall_due` notification).
+    var filterRequest: Binding<PatientFilter?> = .constant(nil)
     @State private var text = ""
     @State private var filter = PatientFilter.all
     @Environment(\.skTheme) private var theme
@@ -38,10 +40,18 @@ struct PatientsScreen: View {
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: pv("pv.patients.search"))
         .onChange(of: text) { _, new in holder.search(text: new) }
+        .onAppear { applyFilterRequest(filterRequest.wrappedValue) }
+        .onChange(of: filterRequest.wrappedValue) { _, asked in applyFilterRequest(asked) }
         .skSoftScrollEdge()
         #if DEBUG && AARO_ENV_Local
         .onChange(of: openFirst) { _, id in if DevLaunch.openFirstPatient, let id { onOpen(id) } }
         #endif
+    }
+
+    private func applyFilterRequest(_ asked: PatientFilter?) {
+        guard let asked else { return }
+        filter = asked
+        filterRequest.wrappedValue = nil
     }
 
     private var openFirst: String? {

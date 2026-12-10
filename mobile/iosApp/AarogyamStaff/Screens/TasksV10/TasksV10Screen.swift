@@ -91,7 +91,7 @@ private struct TasksV10Content: View {
                         Text("tasks10.not_allowed", tableName: "TasksV10").skTextStyle(SkTypeScale.body).foregroundStyle(r.onSurfaceVariant.color)
                     } else if s.loading {
                         SkLoadingIndicator(TasksV10.t("tasks10.loading")).frame(maxWidth: .infinity)
-                    } else if s.rows.isEmpty {
+                    } else if s.rows.isEmpty && s.teamRows.isEmpty && s.recentTeamRows.isEmpty {
                         if let e = s.loadError {
                             Text(e.message).skTextStyle(SkTypeScale.footnote).foregroundStyle(r.error.color)
                             SkPillButton(TasksV10.t("tasks10.retry"), variant: .tonal) { model.holder.refresh() }
@@ -99,8 +99,31 @@ private struct TasksV10Content: View {
                             SkEmptyState(TasksV10.emptyLabel(), message: "")
                         }
                     } else {
-                        ForEach(s.rows, id: \.id) { row in
-                            TaskRowView(row: row, canProve: model.holder.proofSupported, onDone: { start(row) }, onRetry: { start(row) }, onProof: { proofs[row.id] = $0; start(row, proof: true) })
+                        if !s.rows.isEmpty {
+                            if !s.teamRows.isEmpty || !s.recentTeamRows.isEmpty {
+                                Text("tasks10.section.mine", tableName: "TasksV10")
+                                    .font(.caption.weight(.bold)).textCase(.uppercase).foregroundStyle(r.onSurfaceVariant.color)
+                                    .padding(.top, 4)
+                            }
+                            ForEach(s.rows, id: \.id) { row in
+                                TaskRowView(row: row, canProve: model.holder.proofSupported, onDone: { start(row) }, onRetry: { start(row) }, onProof: { proofs[row.id] = $0; start(row, proof: true) })
+                            }
+                        }
+                        if !s.teamRows.isEmpty {
+                            Text("tasks10.section.team", tableName: "TasksV10")
+                                .font(.caption.weight(.bold)).textCase(.uppercase).foregroundStyle(r.onSurfaceVariant.color)
+                                .padding(.top, s.rows.isEmpty ? 4 : 12)
+                            ForEach(s.teamRows, id: \.id) { row in
+                                TeamTaskRowView(row: row)
+                            }
+                        }
+                        if !s.recentTeamRows.isEmpty {
+                            Text("tasks10.section.recent", tableName: "TasksV10")
+                                .font(.caption.weight(.bold)).textCase(.uppercase).foregroundStyle(r.onSurfaceVariant.color)
+                                .padding(.top, (s.rows.isEmpty && s.teamRows.isEmpty) ? 4 : 12)
+                            ForEach(s.recentTeamRows, id: \.id) { row in
+                                TeamTaskRowView(row: row)
+                            }
                         }
                     }
                 }
@@ -138,6 +161,60 @@ private struct TasksV10Content: View {
 }
 
 extension TaskRow: @retroactive Identifiable {}
+
+/// A clinic-wide task shown to managers (`tasks.manage`): overdue/open team tasks and recently missed/done tasks.
+private struct TeamTaskRowView: View {
+    let row: TeamTaskRow
+    @Environment(\.skTheme) private var theme
+
+    var body: some View {
+        let r = theme.roles
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 8) {
+                Text(row.title)
+                    .skTextStyle(SkTypeScale.bodyStrong)
+                    .foregroundStyle(r.onSurface.color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                statusPill
+            }
+            HStack(spacing: 8) {
+                if let assignee = row.assigneeLabel, !assignee.isEmpty {
+                    Text(String(format: TasksV10.t("tasks10.assigned_to"), assignee))
+                        .v7Text(12.5, .semibold)
+                        .foregroundStyle(r.onSurfaceVariant.color)
+                }
+                if let due = TasksV10.dueLabel(row.dueAt) {
+                    Text(due)
+                        .v7Text(12.5)
+                        .foregroundStyle(row.overdue ? r.error.color : r.onSurfaceVariant.color)
+                }
+            }
+            if row.status == "done", let who = row.completedByName, !who.isEmpty {
+                Text(String(format: TasksV10.t("tasks10.status.done_by"), who))
+                    .v7Text(12)
+                    .foregroundStyle(r.onSurfaceVariant.color)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(r.surface2.color, in: RoundedRectangle(cornerRadius: 16))
+        .opacity(row.status == "open" ? 1 : 0.72)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var statusPill: some View {
+        if row.overdue {
+            V7Pill(text: TasksV10.overdueLabel(), kind: .error)
+        } else if row.status == "missed" {
+            V7Pill(text: TasksV10.t("tasks10.status.missed"), kind: .error)
+        } else if row.status == "done" {
+            V7Pill(text: TasksV10.t("tasks10.done"), kind: .done)
+        } else {
+            V7Pill(text: TasksV10.t("tasks10.status.open"), kind: .warm)
+        }
+    }
+}
 
 private struct TaskRowView: View {
     let row: TaskRow

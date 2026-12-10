@@ -124,22 +124,204 @@ data class AlertRow(
     val amountPaise: Long? = null,
     /** Days of stock cover left (`stock_alert`). */
     val daysCover: Double? = null,
+    /** Number of individual alerts collapsed into this row (`1` for a single alert). */
+    val groupCount: Int = 1,
+    /** Every notification id represented by this row so tapping marks the entire group read. */
+    val groupedIds: List<String> = listOf(id),
 )
 
 /**
- * Drops redundant `patient_waiting` rows when a `patient_arrived` row already exists for the same
- * queue token, keeping the richer `patient_arrived` row (which opens the patient profile directly).
+ * Cleans and groups raw notification rows so the bell stays concise and actionable:
+ * 1. Drops redundant `patient_waiting` when `patient_arrived` exists for the same queue token.
+ * 2. Hides stale handled batch alerts when an unhandled alert of the same batch family exists.
+ * 3. Collapses multi-entry batch alerts (`stock_alert`, `lab_overdue`, `recall_due`, `payment_due` /
+ *    unattributed `collect_payment`, `task_escalated`, `task_due`/`task_reminder`, `time_off_requested`,
+ *    and >2 `booking_requested`) into one summary row that opens the full list screen and marks all
+ *    grouped alerts read together. Individual patient/queue/visit alerts always stay 1-to-1.
  */
-fun dedupeAlerts(rows: List<AlertRow>): List<AlertRow> {
+fun organizeAlerts(rows: List<AlertRow>): List<AlertRow> {
     val arrivedTokens =
         rows
             .asSequence()
             .filter { it.kind == "patient_arrived" && it.tokenId != null }
             .mapNotNull { it.tokenId }
             .toSet()
-    if (arrivedTokens.isEmpty()) return rows
-    return rows.filterNot { it.kind == "patient_waiting" && it.tokenId != null && it.tokenId in arrivedTokens }
+    val deduped =
+        if (arrivedTokens.isEmpty()) {
+            rows
+        } else {
+            rows.filterNot { it.kind == "patient_waiting" && it.tokenId != null && it.tokenId in arrivedTokens }
+        }
+
+    fun batchKey(row: AlertRow): String? =
+        when (row.kind) {
+            "stock_alert" -> "stock"
+            "lab_overdue" -> "lab"
+            "recall_due" -> "recall"
+            "payment_due" -> "payment"
+            "collect_payment" -> if (row.patientId == null) "payment" else null
+            "task_escalated" -> "task_escalated"
+            "task_due", "task_reminder" -> "task_mine"
+            "time_off_requested" -> "time_off"
+            "booking_requested" -> "booking_requested"
+            else -> null
+        }
+
+    val activeBatchKeys =
+        deduped
+            .asSequence()
+            .filter { !it.handled }
+            .mapNotNull { batchKey(it) }
+            .toSet()
+
+    // Drop old handled batch noise when active unhandled rows of the same batch family exist.
+    val cleaned =
+        deduped.filterNot { row ->
+            val key = batchKey(row)
+            key != null && row.handled && key in activeBatchKeys
+        }
+
+    // Group eligible batch rows by (batchKey, handled) while preserving first-seen (newest) position.
+    val buckets = linkedMapOf<Pair<String, Boolean>, MutableList<AlertRow>>()
+    val order = mutableListOf<Any>() // AlertRow (standalone) or Pair<String, Boolean> (bucket key)
+    for (row in cleaned) {
+        val key = batchKey(row)
+        if (key == null) {
+            order += row
+        } else {
+            val bucketKey = key to row.handled
+            val list = buckets[bucketKey]
+            if (list == null) {
+                buckets[bucketKey] = mutableListOf(row)
+                order += bucketKey
+            } else {
+                list += row
+            }
+        }
+    }
+
+    val out = mutableListOf<AlertRow>()
+    for (entry in order) {
+        if (entry is AlertRow) {
+            out += entry
+            continue
+        }
+        @Suppress("UNCHECKED_CAST")
+        val bucketKey = entry as Pair<String, Boolean>
+        val items = buckets[bucketKey].orEmpty()
+        val (kindGroup, _) = bucketKey
+        val minToGroup = if (kindGroup == "booking_requested") 3 else 2
+        if (items.size < minToGroup) {
+            out += items
+        } else {
+            out += collapseBucket(kindGroup, items)
+        }
+    }
+    return out
 }
+
+private fun summarizeNames(
+    names: List<String>,
+    totalCount: Int,
+): String? {
+    val unique = names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (unique.isEmpty()) return null
+    val head = unique.take(2)
+    val rest = maxOf(unique.size, totalCount) - head.size
+    return if (rest > 0) "${head.joinToString(", ")}, +$rest more" else head.joinToString(", ")
+}
+
+private fun collapseBucket(
+    kindGroup: String,
+    items: List<AlertRow>,
+): AlertRow {
+    val first = items.first()
+    val allIds = items.flatMap { it.groupedIds }.distinct()
+    val allRead = items.all { it.read }
+    return when (kindGroup) {
+        "stock" -> {
+            val uniqueItems = items.mapNotNull { it.subject?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+            val count = if (uniqueItems.isNotEmpty()) uniqueItems.size else items.size
+            first.copy(
+                read = allRead,
+                subject = summarizeNames(uniqueItems, count),
+                daysCover = items.mapNotNull { it.daysCover }.minOrNull(),
+                groupCount = count,
+                groupedIds = allIds,
+            )
+        }
+
+        "lab" -> {
+            val refs = items.mapNotNull { it.refNumber?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+            val vendors = items.mapNotNull { it.subtitle?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+            val count = if (refs.isNotEmpty()) refs.size else items.size
+            first.copy(
+                read = allRead,
+                refNumber = summarizeNames(refs, count),
+                subtitle = vendors.singleOrNull(),
+                whenAt = null,
+                groupCount = count,
+                groupedIds = allIds,
+            )
+        }
+
+        "payment" -> {
+            val byBill = items.distinctBy { it.refNumber ?: it.id }
+            val totalPaise =
+                byBill
+                    .mapNotNull { it.amountPaise }
+                    .filter { it > 0 }
+                    .sum()
+                    .takeIf { it > 0 }
+            first.copy(
+                kind = "payment_due",
+                read = allRead,
+                refNumber = null,
+                tokenNumber = null,
+                amountPaise = totalPaise,
+                groupCount = byBill.size,
+                groupedIds = allIds,
+            )
+        }
+
+        "recall" -> {
+            val kinds = items.mapNotNull { it.subtitle?.trim()?.takeIf(String::isNotEmpty) }
+            first.copy(
+                read = allRead,
+                subtitle = summarizeNames(kinds, items.size),
+                whenAt = null,
+                groupCount = items.size,
+                groupedIds = allIds,
+            )
+        }
+
+        "task_escalated", "task_mine" -> {
+            val titles = items.mapNotNull { it.subject?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+            val count = if (titles.isNotEmpty()) titles.size else items.size
+            first.copy(
+                read = allRead,
+                subject = summarizeNames(titles, count),
+                whenAt = null,
+                groupCount = count,
+                groupedIds = allIds,
+            )
+        }
+
+        else -> {
+            val doctors = items.mapNotNull { it.doctor?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+            first.copy(
+                read = allRead,
+                doctor = summarizeNames(doctors, items.size),
+                whenAt = null,
+                groupCount = items.size,
+                groupedIds = allIds,
+            )
+        }
+    }
+}
+
+/** Backwards-compatible alias for [organizeAlerts]. */
+fun dedupeAlerts(rows: List<AlertRow>): List<AlertRow> = organizeAlerts(rows)
 
 /** Loads one list once (again on [refresh]) when [permission] is held. */
 abstract class SimpleListHolder<T>(
@@ -393,7 +575,7 @@ class NotificationsStateHolder(
                             daysCover = it.daysCover,
                         )
                     }
-                Outcome.Success(dedupeAlerts(mapped))
+                Outcome.Success(organizeAlerts(mapped))
             }
 
             is Outcome.Failure -> {
@@ -402,15 +584,32 @@ class NotificationsStateHolder(
         }
 
     /** Marks one notification read optimistically and persists it on the server. */
-    fun markRead(id: String) {
+    fun markRead(id: String) = markReadMany(listOf(id))
+
+    /** Marks every notification id in [ids] read optimistically and persists each on the server. */
+    fun markReadMany(ids: List<String>) {
+        val idSet = ids.toSet()
+        if (idSet.isEmpty()) return
         mutableState.update { current ->
             if (current is ListState.Loaded) {
-                ListState.Loaded(current.items.map { if (it.id == id && !it.read) it.copy(read = true) else it })
+                ListState.Loaded(
+                    current.items.map { row ->
+                        if (!row.read && (row.id in idSet || row.groupedIds.any { it in idSet })) {
+                            row.copy(read = true)
+                        } else {
+                            row
+                        }
+                    },
+                )
             } else {
                 current
             }
         }
-        scope.launch { clinic.api.markNotificationRead(id) }
+        scope.launch {
+            for (nid in idSet) {
+                clinic.api.markNotificationRead(nid)
+            }
+        }
     }
 
     fun readAll() {

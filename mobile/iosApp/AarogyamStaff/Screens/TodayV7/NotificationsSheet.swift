@@ -123,7 +123,7 @@ struct NotificationsSheet: View {
 
     private func cell(_ row: AlertRow, now: Date) -> some View {
         Button {
-            if !row.read { holder.markRead(id: row.id) }
+            if !row.read { holder.markReadMany(ids: row.groupedIds) }
             if let destination = TasksV10.destination(for: row) {
                 onNavigate(destination)
             }
@@ -146,5 +146,103 @@ struct NotificationsSheet: View {
         case .tasks: String(localized: "t7.notif.filter.tasks", table: "TodayV7")
         case .bookings: String(localized: "t7.notif.filter.bookings", table: "TodayV7")
         }
+    }
+}
+
+/// Pending payments / unpaid bills sheet opened from `payment_due` / `collect_payment` notifications,
+/// backed by `GET /queue/to-collect` with 1-tap `Collect` per patient.
+struct UnpaidBillsSheet: View {
+    let graph: AppGraph
+    let clinic: ClinicContext
+    @State private var paying: DeskPayTarget?
+    @State private var refreshTick = 0
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.skTheme) private var theme
+
+    private var canCollect: Bool { clinic.permissions.contains("payments.collect") }
+    private var canSplit: Bool { clinic.permissions.contains("billing.read") && clinic.permissions.contains("billing.write") }
+
+    var body: some View {
+        NavigationStack {
+            ScreenHost(make: { graph.toCollect(clinic: clinic, screen: $0) }, state: { $0.state }) { holder, state in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        content(holder: holder, state: state)
+                    }
+                    .padding(.horizontal, SkSpacing.l)
+                    .padding(.vertical, SkSpacing.m)
+                }
+                .refreshable { holder.refresh() }
+                .onChange(of: refreshTick) { holder.refresh() }
+            }
+            .navigationTitle(String(localized: "t7.notif.unpaid.title", table: "TodayV7"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(a11("a11.close"))
+                }
+            }
+            .sheet(item: $paying, onDismiss: { refreshTick += 1 }) { target in
+                DeskPaymentSheet(graph: graph, clinic: clinic, target: target, refreshTick: refreshTick)
+            }
+        }
+        .skGlassSheet(large: true)
+    }
+
+    @ViewBuilder private func content(holder: ToCollectHolder, state: ToCollectState) -> some View {
+        let r = theme.roles
+        switch onEnum(of: state) {
+        case .loading:
+            SkLoadingIndicator(String(localized: "v7.loading")).frame(maxWidth: .infinity).padding(.top, SkSpacing.xl)
+        case .notAllowed:
+            Text("today.not_allowed.message").font(.footnote).foregroundStyle(r.onSurfaceVariant.color)
+        case .failed(let failed):
+            Text(failed.error.message).font(.footnote).foregroundStyle(r.error.color)
+            SkPillButton(String(localized: "try_again"), variant: .tonal) { holder.refresh() }
+        case .loaded(let loaded):
+            if loaded.patients.isEmpty {
+                SkEmptyState(String(localized: "t7.notif.unpaid.title", table: "TodayV7"), message: String(localized: "t7.notif.unpaid.empty", table: "TodayV7"))
+            } else {
+                Text(
+                    String(
+                        format: String(localized: "t7.notif.unpaid.summary", table: "TodayV7"),
+                        Int64(loaded.items.count),
+                        ClinicFormat.rupees(paise: loaded.totalPaise)
+                    )
+                )
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(r.onSurfaceVariant.color)
+                ForEach(loaded.patients, id: \.patientId) { patient in
+                    patientRow(patient)
+                }
+            }
+        }
+    }
+
+    private func patientRow(_ patient: ToCollectPatient) -> some View {
+        let r = theme.roles
+        let item = patient.bills[0]
+        let count = Int(patient.billCount)
+        let sub = count > 1
+            ? String(format: dx("dx.earlier.bills_other"), count) + " · " + DeskV10Earlier.dayText(item.day)
+            : dxf("dx.earlier.token", Int(item.tokenNumber)) + " · " + DeskV10Earlier.dayText(item.day)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(patient.patientNumber).v7Text(15, .bold).foregroundStyle(r.onSurface.color)
+                Text(sub).v7Text(12.5).foregroundStyle(r.onSurfaceVariant.color)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(ClinicFormat.rupees(paise: patient.totalPaise)).v7Text(15, .bold).monospacedDigit().foregroundStyle(r.onSurface.color)
+            if canCollect {
+                SkPillButton(dx("dx.earlier.collect"), variant: .tonal) {
+                    let whole = count > 1 && canSplit
+                    paying = DeskPayTarget(patientId: item.patientId, name: item.patientNumber, invoiceId: whole ? nil : item.invoiceId)
+                }
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .background(r.card.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

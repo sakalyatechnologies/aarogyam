@@ -83,6 +83,10 @@ enum NotificationDestination: Equatable {
     case labs
     case timeOff
     case stock
+    /// Opens the Patients tab pre-filtered to patients with follow-ups/recalls due.
+    case patientsRecalls
+    /// Opens the clinic's pending payments / unpaid bills list with direct Collect actions.
+    case unpaidBills
 }
 
 extension TasksV10 {
@@ -111,6 +115,8 @@ extension TasksV10 {
     /// Resolves where tapping a notification row should open, using `patientId`, `href`, and `kind` fallback.
     static func destination(for row: AlertRow) -> NotificationDestination? {
         if let patient = row.patientId, !patient.isEmpty { return .patient(patient) }
+        if row.kind == "payment_due" || row.kind == "collect_payment" { return .unpaidBills }
+        if row.kind == "recall_due" { return .patientsRecalls }
         if let href = row.href {
             if let patient = PushTap.companion.patientIdFor(href: href) { return .patient(patient) }
             let path = href.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -128,18 +134,19 @@ extension TasksV10 {
             }
         }
         switch NotificationKinds.shared.of(kind: row.kind).category {
-        case .queue, .payment: return .schedule(0)
+        case .queue: return .schedule(0)
+        case .payment: return .unpaidBills
         case .booking: return row.kind == "booking_requested" ? .schedule(3) : .schedule(1)
         case .task: return .tasks
         case .lab: return .labs
         case .timeOff: return .timeOff
         case .stock: return .stock
-        case .recall: return .schedule(1)
+        case .recall: return .patientsRecalls
         case .patient, .generic: return nil
         }
     }
 
-    /// Rich, zero-PHI second-line detail for any notification kind (Option A).
+    /// Rich, zero-PHI second-line detail for any notification kind (single or grouped).
     static func notificationDetail(
         for row: AlertRow,
         now: Date = Date(),
@@ -148,6 +155,7 @@ extension TasksV10 {
     ) -> String? {
         var parts: [String] = []
         let cat = NotificationKinds.shared.of(kind: row.kind).category
+        let grouped = row.groupCount > 1
 
         switch cat {
         case .queue:
@@ -159,36 +167,60 @@ extension TasksV10 {
             }
         case .task:
             if let subject = row.subject, !subject.isEmpty { parts.append(subject) }
-            if let when = row.whenAt, let due = dueLabel(when, zone: zone, now: now, locale: locale) {
+            if !grouped, let when = row.whenAt, let due = dueLabel(when, zone: zone, now: now, locale: locale) {
                 parts.append(due)
+            } else if grouped, parts.isEmpty {
+                parts.append(String(localized: "t7.notif.tap_tasks", table: "TodayV7"))
             }
         case .payment:
-            if let ref = row.refNumber, !ref.isEmpty { parts.append(ref) }
-            if let paise = row.amountPaise?.int64Value, paise > 0 {
-                parts.append(ClinicFormat.rupees(paise: paise))
+            if grouped, let paise = row.amountPaise?.int64Value, paise > 0 {
+                parts.append(
+                    String(
+                        format: String(localized: "t7.notif.unpaid.summary", table: "TodayV7"),
+                        Int64(row.groupCount),
+                        ClinicFormat.rupees(paise: paise)
+                    )
+                )
+            } else {
+                if let ref = row.refNumber, !ref.isEmpty { parts.append(ref) }
+                if let paise = row.amountPaise?.int64Value, paise > 0 {
+                    parts.append(ClinicFormat.rupees(paise: paise))
+                }
+                if let token = row.tokenNumber?.intValue { parts.append("#\(token)") }
             }
-            if let token = row.tokenNumber?.intValue { parts.append("#\(token)") }
+            if parts.isEmpty {
+                parts.append(String(localized: "t7.notif.tap_collect", table: "TodayV7"))
+            }
         case .booking:
             if let doctor = row.doctor, !doctor.isEmpty { parts.append(doctor) }
-            if let when = row.whenAt, let label = shortDateTime(when, zone: zone, now: now, locale: locale) {
+            if !grouped, let when = row.whenAt, let label = shortDateTime(when, zone: zone, now: now, locale: locale) {
                 parts.append(label)
             }
         case .lab:
             if let ref = row.refNumber, !ref.isEmpty { parts.append(ref) }
             if let vendor = row.subtitle, !vendor.isEmpty { parts.append(vendor) }
-            if let when = row.whenAt, let label = shortDate(when, zone: zone, now: now, locale: locale) {
+            if !grouped, let when = row.whenAt, let label = shortDate(when, zone: zone, now: now, locale: locale) {
                 parts.append(label)
+            }
+            if parts.isEmpty {
+                parts.append(String(localized: "t7.notif.tap_labs", table: "TodayV7"))
             }
         case .stock:
             if let item = row.subject, !item.isEmpty { parts.append(item) }
-            if let days = row.daysCover?.doubleValue {
+            if !grouped, let days = row.daysCover?.doubleValue {
                 let rounded = days < 1 ? "<1" : "\(Int(days.rounded()))"
                 parts.append(String(format: String(localized: "t7.notif.days_left", table: "TodayV7"), rounded))
             }
+            if parts.isEmpty {
+                parts.append(String(localized: "t7.notif.tap_stock", table: "TodayV7"))
+            }
         case .recall:
             if let kind = row.subtitle, !kind.isEmpty { parts.append(kind.capitalized) }
-            if let when = row.whenAt, let label = shortDate(when, zone: zone, now: now, locale: locale) {
+            if !grouped, let when = row.whenAt, let label = shortDate(when, zone: zone, now: now, locale: locale) {
                 parts.append(label)
+            }
+            if parts.isEmpty {
+                parts.append(String(localized: "t7.notif.tap_recalls", table: "TodayV7"))
             }
         case .patient:
             if row.patientId != nil {

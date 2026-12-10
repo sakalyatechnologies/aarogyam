@@ -33,6 +33,8 @@ struct MainTabs: View {
     @State private var intake: IntakeRequest?
     @State private var intakeBooking: DeskPayTarget?
     @State private var tasksOpen = false
+    @State private var unpaidBillsOpen = false
+    @State private var patientsFilterRequest: PatientFilter?
     @State private var deskRevision = 0
 
     private var nav: NavModel { NavModel.companion.of(permissions: clinic.permissions, clinicCount: clinicCount) }
@@ -81,6 +83,7 @@ struct MainTabs: View {
             }
         }
         .sheet(isPresented: $tasksOpen) { RoutesV10Tasks.screen(graph: graph, clinic: clinic) }
+        .sheet(isPresented: $unpaidBillsOpen) { UnpaidBillsSheet(graph: graph, clinic: clinic) }
         .sheet(isPresented: $walkIn) { RoutesDesk.sheet(graph: graph, clinic: clinic) }
         .sheet(isPresented: $patientQR) { PatientQRSheet(graph: graph, clinic: clinic, start: qrTab) }
         .sheet(isPresented: $addExpense, onDismiss: { expenseRevision += 1 }) { ExpenseSheetHost(graph: graph, clinic: clinic) }
@@ -167,7 +170,7 @@ struct MainTabs: View {
         case .patients:
             NavigationStack(path: $patientsPath) {
                 ScreenHost(make: { graph.patients(clinic: clinic, screen: $0) }, state: { $0.state }) { holder, state in
-                    PatientsScreen(holder: holder, state: state) { patientsPath.append(PatientRoute(id: $0)) }
+                    PatientsScreen(holder: holder, state: state, onOpen: { patientsPath.append(PatientRoute(id: $0)) }, filterRequest: $patientsFilterRequest)
                 }
                 .barAction(nav.action, walkIn: $walkIn, addExpense: $addExpense, permissions: clinic.permissions)
                 .brandMark(onTap: goHome)
@@ -231,6 +234,19 @@ struct MainTabs: View {
         case .stock where nav.tabs.contains(.more) && nav.tiles.contains(.stock):
             selected = .more
             morePath = [.stock]
+        case .patientsRecalls where nav.tabs.contains(.patients):
+            patientsPath = []
+            patientsFilterRequest = .recalls
+            selected = .patients
+        case .unpaidBills:
+            if clinic.permissions.contains("payments.collect") || clinic.permissions.contains("billing.read") {
+                unpaidBillsOpen = true
+            } else if nav.tabs.contains(.more) && nav.tiles.contains(.analytics) {
+                selected = .more
+                morePath = [.analytics]
+            } else {
+                selected = .today
+            }
         default:
             selected = .today
         }

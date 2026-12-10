@@ -40,11 +40,27 @@ data class TaskRow(
     val error: ScreenError?,
 )
 
+/** One clinic-wide task shown to managers (`tasks.manage`), such as overdue or escalated team tasks. */
+data class TeamTaskRow(
+    val id: String,
+    val title: String,
+    /** RFC 3339, the clinic's offset. */
+    val dueAt: String,
+    /** Clinic calendar day, `YYYY-MM-DD`. */
+    val localDate: String,
+    /** `open`, `missed`, `done`, or `skipped`. */
+    val status: String,
+    val overdue: Boolean,
+    /** Assigned staff member or role name (e.g. `Assistant`, `Front desk`), when known. */
+    val assigneeLabel: String? = null,
+    val completedByName: String? = null,
+)
+
 data class MyTasksState(
     val loading: Boolean = true,
     /** The role lacks `tasks.use`; nothing was requested. */
     val notAllowed: Boolean = false,
-    /** Open tasks, overdue first, then by due time. */
+    /** Open tasks assigned to this member or their role, overdue first, then by due time. */
     val rows: List<TaskRow> = emptyList(),
     /** `/me/badges.tasks_open` (open tasks of every day); the row count when the badge call fails. */
     val openCount: Int = 0,
@@ -52,6 +68,10 @@ data class MyTasksState(
     val doneCount: Int = 0,
     /** The list failed to load and nothing was loaded before; after a first load a failed refresh keeps the rows. */
     val loadError: ScreenError? = null,
+    /** Open/overdue clinic tasks assigned to other staff/roles (populated when the caller holds `tasks.manage`). */
+    val teamRows: List<TeamTaskRow> = emptyList(),
+    /** Recently missed or completed clinic tasks (populated when the caller holds `tasks.manage`). */
+    val recentTeamRows: List<TeamTaskRow> = emptyList(),
 )
 
 /**
@@ -104,6 +124,7 @@ private class MyTasksStateHolder(
     private val log: Logger = Logger("aarogyam.tasks"),
 ) : MyTasksHolder {
     private val allowed = "tasks.use" in clinic.permissions
+    private val canManage = "tasks.manage" in clinic.permissions
     private val mutable = MutableStateFlow(MyTasksState(loading = allowed, notAllowed = !allowed))
     private val events = MutableSharedFlow<Unit>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -112,6 +133,8 @@ private class MyTasksStateHolder(
     override val proofSupported: Boolean = true
 
     private var items: List<TaskOccurrence> = emptyList()
+    private var historyItems: List<TaskOccurrence> = emptyList()
+    private var assigneesByTemplate: Map<String, String> = emptyMap()
     private var badge: Int? = null
     private var loaded = false
     private var loading = false
@@ -230,6 +253,23 @@ private class MyTasksStateHolder(
         val tasks = clinic.api.myTasks()
         val counts = clinic.api.badges()
         if (counts is Outcome.Success) badge = counts.value.tasksOpen.toInt()
+        if (canManage) {
+            val hist = clinic.api.taskHistory()
+            if (hist is Outcome.Success) historyItems = hist.value.items
+            if (assigneesByTemplate.isEmpty()) {
+                val templates = clinic.api.taskTemplates()
+                if (templates is Outcome.Success) {
+                    assigneesByTemplate =
+                        templates.value.items
+                            .mapNotNull { t ->
+                                val label =
+                                    t.assigneeName?.takeIf { it.isNotBlank() }
+                                        ?: t.assigneeRoleName?.takeIf { it.isNotBlank() }
+                                label?.let { t.id to it }
+                            }.toMap()
+                }
+            }
+        }
         when (tasks) {
             is Outcome.Success -> {
                 val fresh = tasks.value.items
@@ -261,15 +301,50 @@ private class MyTasksStateHolder(
         val at = now()
         val open = items.filter { it.status == OPEN }
         val rows = open.map { it.toRow(at) }.sortedWith(taskOrder)
+        val myIds = open.map { it.id }.toSet()
+        val teamOpen =
+            if (canManage) {
+                historyItems
+                    .filter { it.status == OPEN && it.id !in myIds }
+                    .map { it.toTeamRow(at) }
+                    .sortedWith(teamTaskOrder)
+            } else {
+                emptyList()
+            }
+        val teamRecent =
+            if (canManage) {
+                historyItems
+                    .filter { it.status != OPEN }
+                    .take(10)
+                    .map { it.toTeamRow(at) }
+            } else {
+                emptyList()
+            }
+        val personalOpen = badge ?: rows.size
+        val totalOpen = if (teamOpen.isNotEmpty()) maxOf(personalOpen, rows.size + teamOpen.size) else personalOpen
         mutable.value =
             MyTasksState(
                 loading = false,
                 notAllowed = !allowed,
                 rows = rows,
-                openCount = badge ?: rows.size,
+                openCount = totalOpen,
                 doneCount = items.count { it.status == "done" },
+                teamRows = teamOpen,
+                recentTeamRows = teamRecent,
             )
     }
+
+    private fun TaskOccurrence.toTeamRow(at: Instant) =
+        TeamTaskRow(
+            id = id,
+            title = title,
+            dueAt = dueAt,
+            localDate = localDate,
+            status = status,
+            overdue = status == OPEN && (dueInstant(dueAt)?.let { it < at } ?: false),
+            assigneeLabel = assigneesByTemplate[templateId],
+            completedByName = completedByName,
+        )
 
     private fun TaskOccurrence.toRow(at: Instant) =
         TaskRow(
@@ -293,6 +368,12 @@ private fun dueInstant(text: String): Instant? = runCatching { Instant.parse(tex
 /** Overdue first, then the soonest due; the id keeps equal times stable. */
 internal val taskOrder: Comparator<TaskRow> =
     compareBy<TaskRow> { !it.overdue }
+        .thenBy { dueInstant(it.dueAt)?.toEpochMilliseconds() ?: Long.MAX_VALUE }
+        .thenBy { it.dueAt }
+        .thenBy { it.id }
+
+internal val teamTaskOrder: Comparator<TeamTaskRow> =
+    compareBy<TeamTaskRow> { !it.overdue }
         .thenBy { dueInstant(it.dueAt)?.toEpochMilliseconds() ?: Long.MAX_VALUE }
         .thenBy { it.dueAt }
         .thenBy { it.id }

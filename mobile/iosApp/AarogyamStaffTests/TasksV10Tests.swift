@@ -83,7 +83,7 @@ final class TodayV10LogicTests: XCTestCase {
             id: "1", kind: "patient_arrived", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
             tokenId: "t1", tokenNumber: KotlinInt(int: 4), patientNumber: nil, doctor: nil,
             patientId: "p-42", href: "/patients/p-42", handled: false, subject: nil, whenAt: nil,
-            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil, groupCount: 1, groupedIds: ["1"]
         )
         XCTAssertEqual(TasksV10.destination(for: arrived), .patient("p-42"))
 
@@ -91,7 +91,7 @@ final class TodayV10LogicTests: XCTestCase {
             id: "2", kind: "task_due", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
             tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
             patientId: nil, href: "/tasks", handled: false, subject: "Autoclave cycle", whenAt: "2026-11-21T11:00:00Z",
-            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil, groupCount: 1, groupedIds: ["2"]
         )
         XCTAssertEqual(TasksV10.destination(for: task), .tasks)
 
@@ -99,7 +99,7 @@ final class TodayV10LogicTests: XCTestCase {
             id: "3", kind: "booking_requested", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "a1",
             tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: "Dr. Patil",
             patientId: nil, href: nil, handled: false, subject: nil, whenAt: "2026-11-21T12:00:00Z",
-            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil, groupCount: 1, groupedIds: ["3"]
         )
         XCTAssertEqual(TasksV10.destination(for: booking), .schedule(3))
 
@@ -107,11 +107,40 @@ final class TodayV10LogicTests: XCTestCase {
             id: "4", kind: "lab_overdue", read: true, at: "2026-11-20T06:00:00Z", appointmentId: "",
             tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
             patientId: nil, href: "/labs", handled: false, subject: nil, whenAt: "2026-11-19",
-            refNumber: "LAB-088", subtitle: "Crown Lab", amountPaise: nil, daysCover: nil
+            refNumber: "LAB-088", subtitle: "Crown Lab", amountPaise: nil, daysCover: nil, groupCount: 1, groupedIds: ["4"]
         )
         XCTAssertEqual(TasksV10.destination(for: lab), .labs)
         XCTAssertTrue(TasksV10.notificationDetail(for: lab)?.contains("LAB-088") == true)
         XCTAssertTrue(TasksV10.notificationDetail(for: task)?.contains("Autoclave cycle") == true)
+
+        let stockGroup = AlertRow(
+            id: "5", kind: "stock_alert", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
+            tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
+            patientId: nil, href: "/stock", handled: false, subject: "Gloves, Composite, +6 more", whenAt: nil,
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: KotlinDouble(double: 1.5),
+            groupCount: 8, groupedIds: ["5", "6"]
+        )
+        XCTAssertEqual(TasksV10.destination(for: stockGroup), .stock)
+        XCTAssertEqual(TasksV10.notificationDetail(for: stockGroup), "Gloves, Composite, +6 more")
+
+        let unpaidGroup = AlertRow(
+            id: "7", kind: "payment_due", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
+            tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
+            patientId: nil, href: nil, handled: false, subject: nil, whenAt: nil,
+            refNumber: nil, subtitle: nil, amountPaise: KotlinLong(longLong: 150_000), daysCover: nil,
+            groupCount: 4, groupedIds: ["7", "8", "9", "10"]
+        )
+        XCTAssertEqual(TasksV10.destination(for: unpaidGroup), .unpaidBills)
+        XCTAssertTrue(TasksV10.notificationDetail(for: unpaidGroup)?.contains("4") == true)
+
+        let recallGroup = AlertRow(
+            id: "11", kind: "recall_due", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
+            tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
+            patientId: nil, href: nil, handled: false, subject: nil, whenAt: nil,
+            refNumber: nil, subtitle: "Cleaning, Scaling, +2 more", amountPaise: nil, daysCover: nil,
+            groupCount: 4, groupedIds: ["11"]
+        )
+        XCTAssertEqual(TasksV10.destination(for: recallGroup), .patientsRecalls)
     }
 
     func testTodayAndEarlierSplitOnTheCalendarDay() throws {

@@ -360,6 +360,58 @@ class V9WireTest {
             assertTrue(updated.items.first { it.id == "n-arrived" }.read)
         }
 
+    @Test
+    fun notifications_group_batch_alerts_and_mark_all_grouped_ids_read() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(
+                "$SUNRISE/api/v1/notifications",
+                {
+                    json(
+                        """{"items":[
+                          {"id":"s1","kind":"stock_alert","created_at":"2026-10-08T09:00:00Z","read":false,
+                           "href":"/stock","item_id":"i1","item_name":"Gloves","days_cover":1.5},
+                          {"id":"s2","kind":"stock_alert","created_at":"2026-10-08T08:55:00Z","read":true,
+                           "href":"/stock","item_id":"i2","item_name":"Composite","days_cover":3.0},
+                          {"id":"s3","kind":"stock_alert","created_at":"2026-10-08T08:50:00Z","read":false,
+                           "href":"/stock","item_id":"i3","item_name":"Needles","days_cover":2.0},
+                          {"id":"s-old","kind":"stock_alert","created_at":"2026-10-07T08:50:00Z","read":true,
+                           "handled":{"at":"2026-10-07T10:00:00Z"},"href":"/stock","item_id":"i1","item_name":"Gloves"},
+                          {"id":"p1","kind":"payment_due","created_at":"2026-10-08T08:00:00Z","read":false,
+                           "invoice":{"id":"inv1","number":"INV-1","total_paise":100000,"balance_paise":100000}},
+                          {"id":"p2","kind":"collect_payment","created_at":"2026-10-08T07:50:00Z","read":false,
+                           "invoice":{"id":"inv2","number":"INV-2","total_paise":50000,"balance_paise":50000}}
+                        ]}""",
+                    )
+                },
+            )
+            for (nid in listOf("s1", "s2", "s3")) {
+                backend.on("$SUNRISE/api/v1/notifications/$nid/read", { json("", HttpStatusCode.NoContent) })
+            }
+            val ctx = clinic(backend, listOf("clinical.write", "inventory.read", "billing.write"))
+            val holder =
+                com.aarogyam.staff.team
+                    .NotificationsStateHolder(ctx, backgroundScope)
+            val list = holder.state.first { it is ListState.Loaded } as ListState.Loaded
+            assertEquals(2, list.items.size)
+
+            val stock = list.items[0]
+            assertEquals("stock_alert", stock.kind)
+            assertEquals(3, stock.groupCount)
+            assertEquals(listOf("s1", "s2", "s3"), stock.groupedIds)
+            assertEquals("Gloves, Composite, +1 more", stock.subject)
+            assertFalse(stock.read)
+
+            val pay = list.items[1]
+            assertEquals("payment_due", pay.kind)
+            assertEquals(2, pay.groupCount)
+            assertEquals(150000L, pay.amountPaise)
+
+            holder.markReadMany(stock.groupedIds)
+            val updated = holder.state.value as ListState.Loaded
+            assertTrue(updated.items[0].read)
+        }
+
     // BE6: payment proof.
 
     @Test

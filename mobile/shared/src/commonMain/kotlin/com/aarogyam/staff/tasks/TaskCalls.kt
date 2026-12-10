@@ -19,12 +19,46 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/** Tolerant response for `GET /api/v1/tasks/history` (`tasks.manage`). */
+@Serializable
+internal data class TaskHistoryDto(
+    val items: List<TaskOccurrence> = emptyList(),
+)
+
+/** Minimal fields from `GET /api/v1/tasks` (`tasks.manage`) to resolve who a clinic task is assigned to. */
+@Serializable
+internal data class TaskTemplateSummaryDto(
+    val id: String,
+    @SerialName("assignee_name") val assigneeName: String? = null,
+    @SerialName("assignee_role_name") val assigneeRoleName: String? = null,
+)
+
+@Serializable
+internal data class TaskTemplateListDto(
+    val items: List<TaskTemplateSummaryDto> = emptyList(),
+)
 
 /** `GET /api/v1/tasks/mine` (`listMyTasks`): the caller's tasks for [date] (`YYYY-MM-DD`, today by default). */
 internal suspend fun ClinicApi.myTasks(date: String? = null): Outcome<MyTasks, ApiError> =
     client.call {
         url("api/v1/tasks/mine")
         date?.let { parameter("date", it) }
+    }
+
+/** `GET /api/v1/tasks/history` (`listTaskHistory`): clinic-wide occurrences for `tasks.manage`, newest first. */
+internal suspend fun ClinicApi.taskHistory(status: String? = null): Outcome<TaskHistoryDto, ApiError> =
+    client.call {
+        url("api/v1/tasks/history")
+        status?.let { parameter("status", it) }
+    }
+
+/** `GET /api/v1/tasks` (`listTasks`): task templates with assignee names/roles for `tasks.manage`. */
+internal suspend fun ClinicApi.taskTemplates(): Outcome<TaskTemplateListDto, ApiError> =
+    client.call {
+        url("api/v1/tasks")
     }
 
 /** `POST /api/v1/tasks/occurrences/{id}/complete` (`completeTask`); the same `client_id` makes a retry harmless. */

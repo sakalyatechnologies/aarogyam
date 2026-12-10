@@ -82,6 +82,48 @@ class MyTasksHolderTest {
         }
 
     @Test
+    fun manager_with_zero_personal_tasks_sees_overdue_and_recent_team_tasks() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(MINE, { json(mine()) })
+            backend.on(BADGES, { json(badges(0)) })
+            backend.on(
+                "$SUNRISE/api/v1/tasks/history",
+                {
+                    json(
+                        """{"items":[
+                          ${occurrence("team-open", "2026-10-12T04:00:00Z", status = "open")},
+                          ${occurrence("team-missed", "2026-10-11T09:00:00Z", status = "missed")}
+                        ]}""",
+                    )
+                },
+            )
+            backend.on(
+                "$SUNRISE/api/v1/tasks",
+                {
+                    json(
+                        """{"items":[
+                          {"id":"tteam-open","assignee_role_name":"Assistant"},
+                          {"id":"tteam-missed","assignee_role_name":"Front desk"}
+                        ]}""",
+                    )
+                },
+            )
+            val graph = testGraph(backend, backgroundScope)
+            val clinic = openClinic(backend, graph, this, listOf("tasks.use", "tasks.manage"))
+            val state = createMyTasks(clinic, backgroundScope) { now }.state.first { !it.loading }
+            assertTrue(state.rows.isEmpty())
+            assertEquals(1, state.teamRows.size)
+            assertEquals("team-open", state.teamRows.single().id)
+            assertTrue(state.teamRows.single().overdue)
+            assertEquals("Assistant", state.teamRows.single().assigneeLabel)
+            assertEquals(1, state.recentTeamRows.size)
+            assertEquals("missed", state.recentTeamRows.single().status)
+            assertEquals("Front desk", state.recentTeamRows.single().assigneeLabel)
+            assertEquals(1, state.openCount)
+        }
+
+    @Test
     fun the_open_count_comes_from_the_badge_and_falls_back_to_the_rows() =
         runTest {
             val backend = FakeBackend()

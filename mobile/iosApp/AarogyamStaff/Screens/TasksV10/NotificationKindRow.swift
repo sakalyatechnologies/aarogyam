@@ -41,6 +41,14 @@ struct NotificationKindRow: View {
                         .font(.subheadline.weight(row.read ? .medium : .bold))
                         .foregroundStyle(r.onSurface.color)
                         .lineLimit(1)
+                    if row.groupCount > 1 {
+                        Text("\(row.groupCount)")
+                            .font(.caption2.weight(.bold)).monospacedDigit()
+                            .foregroundStyle(tint)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(tint.opacity(0.14), in: Capsule())
+                    }
                     if row.handled {
                         Text("t7.notif.done", tableName: "TodayV7")
                             .font(.caption2.weight(.bold))

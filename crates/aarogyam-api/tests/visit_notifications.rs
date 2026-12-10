@@ -1963,10 +1963,12 @@ async fn the_doctor_is_told_when_their_patient_checks_in() {
         about_token(&feed(&app, &doc_x).await, "patient_arrived", &token)[0]["handled"].is_object()
     );
 
-    // No doctor on the token: the doctors on duty are told (both here), the desk is not.
+    // No doctor on the token: the doctors on duty and clinic owner (no practitioner row) are told,
+    // the desk is not.
     let open = walk_in(&app, &owner, &patient, None).await;
     assert!(sees(&app, &doc_x, "patient_arrived", &open).await);
     assert!(sees(&app, &doc_y, "patient_arrived", &open).await);
+    assert!(sees(&app, &owner, "patient_arrived", &open).await);
     assert!(!sees(&app, &app.token(ALPHA_FRONT_DESK), "patient_arrived", &open).await);
 
     // A doctor who checks in their own patient is not told: the row is muted history.

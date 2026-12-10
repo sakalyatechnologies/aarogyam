@@ -326,6 +326,40 @@ class V9WireTest {
             assertEquals("collect_payment", list.items[1].kind)
         }
 
+    @Test
+    fun notifications_dedupe_patient_waiting_and_mark_read_optimistically() =
+        runTest {
+            val backend = FakeBackend()
+            backend.on(
+                "$SUNRISE/api/v1/notifications",
+                {
+                    json(
+                        """{"items":[
+                          {"id":"n-arrived","kind":"patient_arrived","created_at":"2026-10-08T04:10:00Z","read":false,
+                           "href":"/patients/p-42","queue_token":{"id":"t-1","number":4}},
+                          {"id":"n-waiting","kind":"patient_waiting","created_at":"2026-10-08T04:10:00Z","read":false,
+                           "href":"/queue","queue_token":{"id":"t-1","number":4}},
+                          {"id":"n-task","kind":"task_due","created_at":"2026-10-08T04:05:00Z","read":false,
+                           "href":"/tasks","title":"Sterilise autoclave","due_at":"2026-10-08T11:00:00Z"}
+                        ]}""",
+                    )
+                },
+            )
+            backend.on("$SUNRISE/api/v1/notifications/n-arrived/read", { json("", HttpStatusCode.NoContent) })
+            val ctx = clinic(backend, listOf("clinical.write"))
+            val holder =
+                com.aarogyam.staff.team
+                    .NotificationsStateHolder(ctx, backgroundScope)
+            val list = holder.state.first { it is ListState.Loaded } as ListState.Loaded
+            assertEquals(listOf("n-arrived", "n-task"), list.items.map { it.id })
+            assertEquals("p-42", list.items[0].patientId)
+            assertEquals("Sterilise autoclave", list.items[1].subject)
+
+            holder.markRead("n-arrived")
+            val updated = holder.state.value as ListState.Loaded
+            assertTrue(updated.items.first { it.id == "n-arrived" }.read)
+        }
+
     // BE6: payment proof.
 
     @Test

@@ -73,7 +73,45 @@ final class TodayV10LogicTests: XCTestCase {
         XCTAssertFalse(TasksV10.matches(.unread, kind: "patient_waiting", read: true))
         XCTAssertTrue(TasksV10.matches(.queue, kind: "send_in", read: true))
         XCTAssertFalse(TasksV10.matches(.queue, kind: "booking_requested", read: false))
+        XCTAssertTrue(TasksV10.matches(.tasks, kind: "task_due", read: false))
+        XCTAssertFalse(TasksV10.matches(.tasks, kind: "booking_requested", read: false))
         XCTAssertTrue(TasksV10.matches(.bookings, kind: "booking_conflict", read: true))
+    }
+
+    func testNotificationDestinationsRouteEveryKind() {
+        let arrived = AlertRow(
+            id: "1", kind: "patient_arrived", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
+            tokenId: "t1", tokenNumber: KotlinInt(int: 4), patientNumber: nil, doctor: nil,
+            patientId: "p-42", href: "/patients/p-42", handled: false, subject: nil, whenAt: nil,
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil
+        )
+        XCTAssertEqual(TasksV10.destination(for: arrived), .patient("p-42"))
+
+        let task = AlertRow(
+            id: "2", kind: "task_due", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "",
+            tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
+            patientId: nil, href: "/tasks", handled: false, subject: "Autoclave cycle", whenAt: "2026-11-21T11:00:00Z",
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil
+        )
+        XCTAssertEqual(TasksV10.destination(for: task), .tasks)
+
+        let booking = AlertRow(
+            id: "3", kind: "booking_requested", read: false, at: "2026-11-21T06:00:00Z", appointmentId: "a1",
+            tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: "Dr. Patil",
+            patientId: nil, href: nil, handled: false, subject: nil, whenAt: "2026-11-21T12:00:00Z",
+            refNumber: nil, subtitle: nil, amountPaise: nil, daysCover: nil
+        )
+        XCTAssertEqual(TasksV10.destination(for: booking), .schedule(3))
+
+        let lab = AlertRow(
+            id: "4", kind: "lab_overdue", read: true, at: "2026-11-20T06:00:00Z", appointmentId: "",
+            tokenId: nil, tokenNumber: nil, patientNumber: nil, doctor: nil,
+            patientId: nil, href: "/labs", handled: false, subject: nil, whenAt: "2026-11-19",
+            refNumber: "LAB-088", subtitle: "Crown Lab", amountPaise: nil, daysCover: nil
+        )
+        XCTAssertEqual(TasksV10.destination(for: lab), .labs)
+        XCTAssertTrue(TasksV10.notificationDetail(for: lab)?.contains("LAB-088") == true)
+        XCTAssertTrue(TasksV10.notificationDetail(for: task)?.contains("Autoclave cycle") == true)
     }
 
     func testTodayAndEarlierSplitOnTheCalendarDay() throws {

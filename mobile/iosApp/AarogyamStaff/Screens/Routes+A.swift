@@ -7,13 +7,15 @@ enum RoutesA {
     /// v7 Today: its state holder and the notifications holder behind the bell.
     @ViewBuilder static func today(
         graph: AppGraph, clinic: ClinicContext,
-        onOpenPatient: @escaping (String) -> Void, onOpenSchedule: @escaping (Int) -> Void, onAddExpense: (() -> Void)?
+        onOpenPatient: @escaping (String) -> Void, onOpenSchedule: @escaping (Int) -> Void,
+        onOpenNotification: @escaping (NotificationDestination) -> Void = { _ in }, onAddExpense: (() -> Void)?
     ) -> some View {
         ScreenHost(make: { graph.today(clinic: clinic, screen: $0) }, state: { $0.state }) { holder, state in
             ScreenHost(make: { graph.notifications(clinic: clinic, screen: $0) }, state: { $0.state }) { notifications, list in
                 TodayV7Screen(
                     graph: graph, clinic: clinic, holder: holder, state: state, notifications: notifications, notificationsState: list,
-                    onOpenPatient: onOpenPatient, onOpenSchedule: onOpenSchedule, onAddExpense: onAddExpense
+                    onOpenPatient: onOpenPatient, onOpenSchedule: onOpenSchedule,
+                    onOpenNotification: onOpenNotification, onAddExpense: onAddExpense
                 )
             }
         }

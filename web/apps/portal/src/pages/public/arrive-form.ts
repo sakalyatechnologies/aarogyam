@@ -46,7 +46,17 @@ export const EMPTY_ARRIVE: ArriveValues = {
   intake: EMPTY_INTAKE,
 };
 
-export type ArriveField = "contactName" | "relation" | "firstName" | "phone" | "reasons" | "consentCare" | "email" | "ageOrBirth" | "pincode";
+export type ArriveField =
+  | "contactName"
+  | "relation"
+  | "firstName"
+  | "phone"
+  | "email"
+  | "ageOrBirth"
+  | "sex"
+  | "reasons"
+  | "consentCare"
+  | "pincode";
 
 export type ArriveProblems = Partial<Record<ArriveField, string>> & IntakeProblems;
 
@@ -78,16 +88,31 @@ export function arriveProblems(values: ArriveValues, today: string): ArriveProbl
   const problems: ArriveProblems = intakeProblems(values.intake);
   if (values.firstName.trim() === "") problems.firstName = "Enter the first name.";
   if (!/^[6-9]\d{9}$/.test(values.phone)) problems.phone = "Enter a 10-digit mobile number.";
+  if (values.email.trim() === "") {
+    problems.email = "Enter an email address.";
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) {
+    problems.email = "Enter a valid email address.";
+  }
+  const ageCheck = parseAgeOrBirth(values.ageOrBirth, today);
+  if (ageCheck.kind === "none") {
+    problems.ageOrBirth = "Enter an age or date of birth.";
+  } else if (ageCheck.kind === "bad") {
+    problems.ageOrBirth = "Enter an age like 34, or a date of birth like 12/05/1990.";
+  }
+  if (values.sex === "") problems.sex = "Choose a sex.";
   if (values.reasons.length === 0 && values.reasonText.trim() === "") problems.reasons = "Choose what brings you in, or write a few words.";
-  if (!values.consentCare) problems.consentCare = "Please agree so the clinic can treat you.";
+  if (!values.consentCare) problems.consentCare = "Please accept the terms, risks and conditions to continue.";
   if (!values.forSelf) {
     if (values.contactName.trim() === "") problems.contactName = "Enter your name.";
     if (values.relation === "") problems.relation = "Choose how you are related.";
   }
-  if (values.email.trim() !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) problems.email = "Enter a valid email address, or leave it empty.";
-  if (parseAgeOrBirth(values.ageOrBirth, today).kind === "bad") problems.ageOrBirth = "Enter an age like 34, or a date of birth like 12/05/1990.";
   if (values.pin.pincode !== "" && !isPin(values.pin.pincode)) problems.pincode = "A PIN code has six digits.";
   return problems;
+}
+
+/** True only when every required field is valid, consent is accepted, and filled optional fields have no errors. */
+export function canSubmitArrive(values: ArriveValues, today: string): boolean {
+  return Object.keys(arriveProblems(values, today)).length === 0;
 }
 
 const text = (value: string): string | null => (value.trim() === "" ? null : value.trim());

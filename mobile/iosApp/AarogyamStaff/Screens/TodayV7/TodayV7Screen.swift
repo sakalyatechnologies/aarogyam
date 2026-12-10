@@ -12,8 +12,10 @@ struct TodayV7Screen: View {
     let notifications: NotificationsStateHolder
     let notificationsState: ListState
     let onOpenPatient: (String) -> Void
-    /// Opens the Schedule tab on a segment: 0 Queue, 1 Day.
+    /// Opens the Schedule tab on a segment: 0 Queue, 1 Day, 3 Online bookings.
     let onOpenSchedule: (Int) -> Void
+    /// Opens a tapped notification's destination (patient, tasks, schedule, labs, time off, stock).
+    var onOpenNotification: (NotificationDestination) -> Void = { _ in }
     let onAddExpense: (() -> Void)?
     @State private var bell = false
     @State private var avatars = false
@@ -51,9 +53,13 @@ struct TodayV7Screen: View {
         }
         #endif
         .sheet(isPresented: $bell) {
-            NotificationsSheet(holder: notifications, state: notificationsState) { id in
+            NotificationsSheet(holder: notifications, state: notificationsState) { destination in
                 bell = false
-                onOpenPatient(id)
+                switch destination {
+                case .patient(let id): onOpenPatient(id)
+                case .schedule(let segment): onOpenSchedule(segment)
+                default: onOpenNotification(destination)
+                }
             }
         }
         .sheet(isPresented: $avatars) {
@@ -133,8 +139,10 @@ private struct DayContent: View {
     let cycles: CycleLogHolder
     let state: TodayStateLoaded
     let onOpenPatient: (String) -> Void
-    /// Opens the Schedule tab on a segment: 0 Queue, 1 Day.
+    /// Opens the Schedule tab on a segment: 0 Queue, 1 Day, 3 Online bookings.
     let onOpenSchedule: (Int) -> Void
+    /// Opens a tapped notification's destination (patient, tasks, schedule, labs, time off, stock).
+    var onOpenNotification: (NotificationDestination) -> Void = { _ in }
     let onAddExpense: (() -> Void)?
     let onEditAvatar: () -> Void
     @State private var logCycle = false

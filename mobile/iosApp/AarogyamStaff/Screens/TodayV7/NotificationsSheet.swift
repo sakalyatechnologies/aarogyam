@@ -2,20 +2,19 @@ import AarogyamShared
 import SakalyaUI
 import SwiftUI
 
-/// The bell's sheet (Clear Glass): the system glass sheet with Close and Read all in the toolbar,
-/// a segmented filter, and the rows grouped into Today and Earlier on calm grouped cards. Everything
-/// comes from the row's kind, read flag and time; there is no per-row mark-read on the server.
+/// The bell's sheet (Option A · Clear Glass): scrollable filter pills, grouped Today and Earlier
+/// cards, pull-to-refresh, per-row mark-read, and tap-to-open navigation for every notification kind.
 struct NotificationsSheet: View {
     let holder: NotificationsStateHolder
     let state: ListState
-    /// A row about one patient (a plan reply) opens them; the sheet closes first.
-    var onOpenPatient: (String) -> Void = { _ in }
+    /// Opens the tapped notification's screen; the sheet closes first.
+    var onNavigate: (NotificationDestination) -> Void = { _ in }
     @State private var filter = NotificationFilter.all
     @Environment(\.dismiss) private var dismiss
     @Environment(\.skTheme) private var theme
 
     private var rows: [AlertRow] {
-        if case .loaded(let loaded) = onEnum(of: state) { Array(loaded.items.compactMap { $0 as? AlertRow }.prefix(30)) } else { [] }
+        if case .loaded(let loaded) = onEnum(of: state) { Array(loaded.items.compactMap { $0 as? AlertRow }.prefix(50)) } else { [] }
     }
 
     var body: some View {
@@ -24,12 +23,13 @@ struct NotificationsSheet: View {
                 VStack(alignment: .leading, spacing: 0) { content }
                     .padding(.horizontal, SkSpacing.l).padding(.bottom, SkSpacing.xxl)
             }
+            .refreshable { holder.refresh() }
             .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(String(localized: "t7.notifications", table: "TodayV7"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
         }
-        .skGlassSheet()
+        .skGlassSheet(large: true)
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -64,22 +64,43 @@ struct NotificationsSheet: View {
                 Text("t7.notifications.none", tableName: "TodayV7").font(.body).foregroundStyle(r.onSurfaceVariant.color)
                     .padding(.top, SkSpacing.l)
             } else {
-                filterPicker.padding(.top, SkSpacing.s)
+                filterPills.padding(.top, SkSpacing.s).padding(.bottom, SkSpacing.xs)
                 grouped(rows.filter { TasksV10.matches(filter, kind: $0.kind, read: $0.read) })
             }
         }
     }
 
-    private var filterPicker: some View {
+    private var filterPills: some View {
+        let r = theme.roles
         let unread = rows.filter { !$0.read }.count
-        return Picker(selection: $filter) {
-            ForEach(NotificationFilter.allCases, id: \.self) { option in
-                Text(NotificationsSheet.label(option, unread: unread)).tag(option)
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(NotificationFilter.allCases, id: \.self) { option in
+                    let active = filter == option
+                    Button {
+                        filter = option
+                    } label: {
+                        Text(NotificationsSheet.label(option, unread: unread))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(active ? r.onInverseSurface.color : r.onSurfaceVariant.color)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(
+                                active ? r.inverseSurface.color : r.card.color,
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().stroke(active ? Color.clear : r.outline.color.opacity(0.4), lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
             }
-        } label: {
-            Text("t7.notif.filter", tableName: "TodayV7")
+            .padding(.horizontal, SkSpacing.l)
+            .padding(.vertical, 2)
         }
-        .pickerStyle(.segmented)
+        .padding(.horizontal, -SkSpacing.l)
     }
 
     @ViewBuilder private func grouped(_ shown: [AlertRow]) -> some View {
@@ -100,17 +121,20 @@ struct NotificationsSheet: View {
         }
     }
 
-    @ViewBuilder private func cell(_ row: AlertRow, now: Date) -> some View {
-        if let patient = row.patientId {
-            Button { onOpenPatient(patient) } label: { NotificationKindRow(row: row, now: now).padding(.horizontal, GroupedSizes.rowPaddingH) }
-                .buttonStyle(.plain)
-        } else {
+    private func cell(_ row: AlertRow, now: Date) -> some View {
+        Button {
+            if !row.read { holder.markRead(id: row.id) }
+            if let destination = TasksV10.destination(for: row) {
+                onNavigate(destination)
+            }
+        } label: {
             NotificationKindRow(row: row, now: now).padding(.horizontal, GroupedSizes.rowPaddingH)
         }
+        .buttonStyle(.plain)
     }
 
-    /// Separators start at the title: padding, the dot, the tile and their gaps.
-    private static let inset: CGFloat = GroupedSizes.rowPaddingH + 9 + 12 + 38 + 12
+    /// Separators start at the title: padding, the 40pt tile and its gap.
+    private static let inset: CGFloat = GroupedSizes.rowPaddingH + 40 + 12
 
     static func label(_ filter: NotificationFilter, unread: Int) -> String {
         switch filter {
@@ -119,6 +143,7 @@ struct NotificationsSheet: View {
             ? String(format: String(localized: "t7.notif.filter.unread_count", table: "TodayV7"), unread)
             : String(localized: "t7.notif.filter.unread", table: "TodayV7")
         case .queue: String(localized: "t7.notif.filter.queue", table: "TodayV7")
+        case .tasks: String(localized: "t7.notif.filter.tasks", table: "TodayV7")
         case .bookings: String(localized: "t7.notif.filter.bookings", table: "TodayV7")
         }
     }

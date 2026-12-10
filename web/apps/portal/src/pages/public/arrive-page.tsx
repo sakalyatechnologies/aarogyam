@@ -12,7 +12,7 @@ import { MOCKUP_BRAND, mockupTheme } from "../../layout/mockup-theme.js";
 import { Chip, IntakeSections } from "../../components/intake/intake-sections.js";
 import { ClinicBadge, PoweredBy } from "../../components/public-brand.js";
 import { PinCodeFields } from "../../components/pin-code-fields.js";
-import { arriveBody, arriveProblems, EMPTY_ARRIVE, type ArriveProblems, type ArriveValues } from "./arrive-form.js";
+import { arriveBody, arriveProblems, EMPTY_ARRIVE, type ArriveField, type ArriveProblems, type ArriveValues } from "./arrive-form.js";
 
 /** The patient's own phone sets "today" for a date of birth, in ISO form. */
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
@@ -124,29 +124,44 @@ function ArriveForm({
 }) {
   const [values, setValues] = useState<ArriveValues>(EMPTY_ARRIVE);
   const [honeypot, setHoneypot] = useState("");
-  const [problems, setProblems] = useState<ArriveProblems>({});
+  const [touched, setTouched] = useState<Partial<Record<ArriveField, boolean>>>({});
+  const [submitted, setSubmitted] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
+
   const set = (patch: Partial<ArriveValues>) => {
     setValues((now) => ({ ...now, ...patch }));
   };
+  const touch = (field: ArriveField) => {
+    setTouched((now) => (now[field] ? now : { ...now, [field]: true }));
+  };
+
+  const allProblems = arriveProblems(values, todayIso());
+  const canSubmit = Object.keys(allProblems).length === 0;
+  const shownError = (field: ArriveField): string | undefined => (submitted || touched[field] ? allProblems[field] : undefined);
+  const optionalProblems: ArriveProblems = submitted
+    ? allProblems
+    : {
+        ...(allProblems.pincode === undefined ? {} : { pincode: allProblems.pincode }),
+        ...(allProblems.altPhone === undefined ? {} : { altPhone: allProblems.altPhone }),
+        ...(allProblems.emergencyPhone === undefined ? {} : { emergencyPhone: allProblems.emergencyPhone }),
+      };
 
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = arriveProblems(values, todayIso());
-    setProblems(found);
+    setSubmitted(true);
     setFailure(undefined);
-    if (Object.keys(found).length > 0) {
+    if (!canSubmit) {
       if (
-        found.ageOrBirth !== undefined ||
-        found.email !== undefined ||
-        found.pincode !== undefined ||
-        Object.keys(found).some((k) => !["contactName", "relation", "firstName", "phone", "reasons", "consentCare"].includes(k))
+        allProblems.pincode !== undefined ||
+        Object.keys(allProblems).some(
+          (k) => !["contactName", "relation", "firstName", "phone", "email", "ageOrBirth", "sex", "reasons", "consentCare"].includes(k),
+        )
       ) {
         setMoreOpen(true);
       }
-      setFailure("Please fix the highlighted fields above.");
+      setFailure("Please complete the highlighted fields above.");
       return;
     }
     setBusy(true);
@@ -164,6 +179,16 @@ function ArriveForm({
     });
   };
 
+  const contactNameError = shownError("contactName");
+  const relationError = shownError("relation");
+  const firstNameError = shownError("firstName");
+  const phoneError = shownError("phone");
+  const emailError = shownError("email");
+  const ageOrBirthError = shownError("ageOrBirth");
+  const sexError = shownError("sex");
+  const reasonsError = shownError("reasons");
+  const consentCareError = shownError("consentCare");
+
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-5 rounded-card border border-border bg-surface p-5">
       <div className="flex flex-col gap-2" role="group" aria-label="Who is this for">
@@ -174,38 +199,143 @@ function ArriveForm({
       </div>
       {values.forSelf ? null : (
         <>
-          <Field label="Your name" {...(problems.contactName === undefined ? {} : { error: problems.contactName })} required>
-            <TextInput className="h-12 text-base" autoComplete="name" value={values.contactName} onChange={(event) => { set({ contactName: event.currentTarget.value }); }} />
+          <Field label="Your name" {...(contactNameError === undefined ? {} : { error: contactNameError })} required>
+            <TextInput
+              className="h-12 text-base"
+              autoComplete="name"
+              value={values.contactName}
+              onChange={(event) => { set({ contactName: event.currentTarget.value }); }}
+              onBlur={() => { touch("contactName"); }}
+            />
           </Field>
           <div className="flex flex-col gap-2" role="group" aria-label="You are the patient's">
-            <p className="text-sm font-medium text-text">You are the patient&apos;s…</p>
+            <p className="text-sm font-medium text-text">
+              You are the patient&apos;s… <span aria-hidden="true" className="text-danger-text">*</span>
+            </p>
             <div className="flex flex-wrap gap-2">
               {page.relations.map((relation) => (
-                <Chip large key={relation.code} label={relation.label} on={values.relation === relation.code} onToggle={() => { set({ relation: relation.code }); }} />
+                <Chip
+                  large
+                  key={relation.code}
+                  label={relation.label}
+                  on={values.relation === relation.code}
+                  onToggle={() => {
+                    touch("relation");
+                    set({ relation: relation.code });
+                  }}
+                />
               ))}
             </div>
-            {problems.relation === undefined ? null : <p role="alert" className="text-sm text-danger-text">{problems.relation}</p>}
+            {relationError === undefined ? null : <p role="alert" className="text-sm text-danger-text">{relationError}</p>}
           </div>
         </>
       )}
-      <Field label={values.forSelf ? "First name" : "Patient's first name"} {...(problems.firstName === undefined ? {} : { error: problems.firstName })} required>
-        <TextInput className="h-12 text-base" autoComplete={values.forSelf ? "given-name" : "off"} value={values.firstName} onChange={(event) => { set({ firstName: event.currentTarget.value }); }} onBlur={() => { set({ firstName: tidyNameCase(values.firstName) }); }} />
+      <Field label={values.forSelf ? "First name" : "Patient's first name"} {...(firstNameError === undefined ? {} : { error: firstNameError })} required>
+        <TextInput
+          className="h-12 text-base"
+          autoComplete={values.forSelf ? "given-name" : "off"}
+          value={values.firstName}
+          onChange={(event) => { set({ firstName: event.currentTarget.value }); }}
+          onBlur={() => {
+            touch("firstName");
+            set({ firstName: tidyNameCase(values.firstName) });
+          }}
+        />
       </Field>
       <Field label="Last name" hint="Optional.">
-        <TextInput className="h-12 text-base" autoComplete={values.forSelf ? "family-name" : "off"} value={values.lastName} onChange={(event) => { set({ lastName: event.currentTarget.value }); }} onBlur={() => { set({ lastName: tidyNameCase(values.lastName) }); }} />
+        <TextInput
+          className="h-12 text-base"
+          autoComplete={values.forSelf ? "family-name" : "off"}
+          value={values.lastName}
+          onChange={(event) => { set({ lastName: event.currentTarget.value }); }}
+          onBlur={() => { set({ lastName: tidyNameCase(values.lastName) }); }}
+        />
       </Field>
-      <Field label="Mobile number" hint="The clinic calls this number if needed." {...(problems.phone === undefined ? {} : { error: problems.phone })} required>
-        <PhoneInput className="h-12 text-base" autoComplete="tel-national" value={values.phone} onValueChange={(digits) => { set({ phone: digits }); }} />
+      <Field label="Mobile number" hint="The clinic calls this number if needed." {...(phoneError === undefined ? {} : { error: phoneError })} required>
+        <PhoneInput
+          className="h-12 text-base"
+          autoComplete="tel-national"
+          value={values.phone}
+          onValueChange={(digits) => {
+            set({ phone: digits });
+            if (digits.length >= 10) touch("phone");
+          }}
+          onBlur={() => { touch("phone"); }}
+        />
       </Field>
-      <div className="flex flex-col gap-2" role="group" aria-label="What brings you in">
-        <p className="text-sm font-medium text-text">What brings you in?</p>
+      <Field label="Email" hint="For visit summaries and receipts." {...(emailError === undefined ? {} : { error: emailError })} required>
+        <TextInput
+          className="h-12 text-base"
+          type="email"
+          autoComplete="email"
+          placeholder="name@example.com"
+          value={values.email}
+          onChange={(event) => { set({ email: event.currentTarget.value }); }}
+          onBlur={() => { touch("email"); }}
+        />
+      </Field>
+      <Field label="Age or date of birth" hint="Like 34, or 12/05/1990." {...(ageOrBirthError === undefined ? {} : { error: ageOrBirthError })} required>
+        <TextInput
+          className="h-12 text-base"
+          inputMode="text"
+          autoComplete="off"
+          value={values.ageOrBirth}
+          onChange={(event) => { set({ ageOrBirth: event.currentTarget.value }); }}
+          onBlur={() => { touch("ageOrBirth"); }}
+        />
+      </Field>
+      <div className="flex flex-col gap-2" role="group" aria-label="Sex">
+        <p className="text-sm font-medium text-text">
+          Sex <span aria-hidden="true" className="text-danger-text">*</span>
+        </p>
         <div className="flex flex-wrap gap-2">
-          {page.reasons.map((reason) => (
-            <Chip large key={reason.code} label={reason.label} on={values.reasons.includes(reason.code)} onToggle={() => { set({ reasons: toggled(values.reasons, reason.code) }); }} />
+          {[
+            ["female", "Female"],
+            ["male", "Male"],
+            ["other", "Other"],
+          ].map(([code, label]) => (
+            <Chip
+              large
+              key={code}
+              label={label ?? ""}
+              on={values.sex === code}
+              onToggle={() => {
+                touch("sex");
+                set({ sex: code ?? "" });
+              }}
+            />
           ))}
         </div>
-        <TextInput className="h-12 text-base" aria-label="Anything else, in a few words" placeholder="Anything else, in a few words" maxLength={200} value={values.reasonText} onChange={(event) => { set({ reasonText: event.currentTarget.value }); }} />
-        {problems.reasons === undefined ? null : <p role="alert" className="text-sm text-danger-text">{problems.reasons}</p>}
+        {sexError === undefined ? null : <p role="alert" className="text-sm text-danger-text">{sexError}</p>}
+      </div>
+      <div className="flex flex-col gap-2" role="group" aria-label="What brings you in">
+        <p className="text-sm font-medium text-text">
+          What brings you in? <span aria-hidden="true" className="text-danger-text">*</span>
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {page.reasons.map((reason) => (
+            <Chip
+              large
+              key={reason.code}
+              label={reason.label}
+              on={values.reasons.includes(reason.code)}
+              onToggle={() => {
+                touch("reasons");
+                set({ reasons: toggled(values.reasons, reason.code) });
+              }}
+            />
+          ))}
+        </div>
+        <TextInput
+          className="h-12 text-base"
+          aria-label="Anything else, in a few words"
+          placeholder="Anything else, in a few words"
+          maxLength={200}
+          value={values.reasonText}
+          onChange={(event) => { set({ reasonText: event.currentTarget.value }); }}
+          onBlur={() => { touch("reasons"); }}
+        />
+        {reasonsError === undefined ? null : <p role="alert" className="text-sm text-danger-text">{reasonsError}</p>}
       </div>
 
       <details
@@ -215,25 +345,14 @@ function ArriveForm({
       >
         <summary className="min-h-10 cursor-pointer text-base font-medium text-text">A few more details (optional)</summary>
         <div className="mt-3 flex flex-col gap-5">
-          <Field label="Age or date of birth" hint="Like 34, or 12/05/1990." {...(problems.ageOrBirth === undefined ? {} : { error: problems.ageOrBirth })}>
-            <TextInput className="h-12 text-base" inputMode="text" autoComplete="off" value={values.ageOrBirth} onChange={(event) => { set({ ageOrBirth: event.currentTarget.value }); }} />
-          </Field>
-          <div className="flex flex-col gap-2" role="group" aria-label="Sex">
-            <p className="text-sm font-medium text-text">Sex</p>
-            <div className="flex flex-wrap gap-2">
-              {[
-                ["female", "Female"],
-                ["male", "Male"],
-                ["other", "Other"],
-              ].map(([code, label]) => (
-                <Chip large key={code} label={label ?? ""} on={values.sex === code} onToggle={() => { set({ sex: values.sex === code ? "" : (code ?? "") }); }} />
-              ))}
-            </div>
-          </div>
-          <Field label="Email" {...(problems.email === undefined ? {} : { error: problems.email })}>
-            <TextInput className="h-12 text-base" type="email" autoComplete="email" value={values.email} onChange={(event) => { set({ email: event.currentTarget.value }); }} />
-          </Field>
-          <PinCodeFields large compact value={values.pin} onChange={(pin) => { set({ pin }); }} lookup={lookup} {...(problems.pincode === undefined ? {} : { pinError: problems.pincode })} />
+          <PinCodeFields
+            large
+            compact
+            value={values.pin}
+            onChange={(pin) => { set({ pin }); }}
+            lookup={lookup}
+            {...(optionalProblems.pincode === undefined ? {} : { pinError: optionalProblems.pincode })}
+          />
           <Field label="Address">
             <TextInput className="h-12 text-base" autoComplete="street-address" placeholder="House, building and street" value={values.line1} onChange={(event) => { set({ line1: event.currentTarget.value }); }} />
           </Field>
@@ -246,7 +365,7 @@ function ArriveForm({
             choices={page}
             female={values.sex === "female"}
             mobile={values.phone}
-            problems={problems}
+            problems={optionalProblems}
           />
           <Checkbox label="Send me appointment reminders on WhatsApp or SMS" checked={values.reminders} onChange={(event) => { set({ reminders: event.currentTarget.checked }); }} />
         </div>
@@ -263,17 +382,24 @@ function ArriveForm({
       <Checkbox
         label={
           <>
-            {`I agree to ${page.clinic_name} keeping my health record to treat me. `}
+            {`I agree to ${page.clinic_name} keeping my health record to treat me and accept the clinic's terms, risks and conditions. `}
+            <span aria-hidden="true" className="text-danger-text">*</span>
             {safeNoticeUrl(page.notice_url) === null ? null : (
-              <a href={safeNoticeUrl(page.notice_url) ?? undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline">
-                Privacy notice
-              </a>
+              <>
+                {" "}
+                <a href={safeNoticeUrl(page.notice_url) ?? undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-text underline">
+                  Privacy notice
+                </a>
+              </>
             )}
           </>
         }
         checked={values.consentCare}
-        error={problems.consentCare}
-        onChange={(event) => { set({ consentCare: event.currentTarget.checked }); }}
+        error={consentCareError}
+        onChange={(event) => {
+          touch("consentCare");
+          set({ consentCare: event.currentTarget.checked });
+        }}
       />
       {page.notice_text == null || page.notice_text === "" ? null : (
         <details className="text-sm text-muted">
@@ -286,9 +412,14 @@ function ArriveForm({
           {failure}
         </p>
       )}
-      <Button type="submit" className="h-14 text-base" disabled={busy}>
-        {busy ? "Sending…" : "Continue"}
-      </Button>
+      <div className="flex flex-col gap-1.5">
+        <Button type="submit" className="h-14 text-base" disabled={busy || !canSubmit}>
+          {busy ? "Sending…" : "Continue"}
+        </Button>
+        {!busy && !canSubmit ? (
+          <p className="text-center text-xs text-muted">Fill in all required fields and accept the terms, risks and conditions to continue.</p>
+        ) : null}
+      </div>
     </form>
   );
 }

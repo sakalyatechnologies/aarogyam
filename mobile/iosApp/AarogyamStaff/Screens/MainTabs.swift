@@ -140,7 +140,8 @@ struct MainTabs: View {
                     } else {
                         RoutesA.today(
                             graph: graph, clinic: clinic, onOpenPatient: { todayPath.append(PatientRoute(id: $0)) },
-                            onOpenSchedule: { scheduleRequest = $0; selected = .schedule }, onAddExpense: { addExpense = true }
+                            onOpenSchedule: { scheduleRequest = $0; selected = .schedule },
+                            onOpenNotification: { openNotification($0, nav: nav) }, onAddExpense: { addExpense = true }
                         )
                     }
                 }
@@ -203,6 +204,36 @@ struct MainTabs: View {
         todayVisit = nil
         let tabs = nav.tabs
         selected = tabs.contains(.today) ? .today : (tabs.first ?? .today)
+    }
+
+    /// Opens the screen a tapped notification row names; falls back safely when the role lacks a tab.
+    private func openNotification(_ destination: NotificationDestination, nav: NavModel) {
+        switch destination {
+        case .patient(let id):
+            selected = .today
+            todayPath = [PatientRoute(id: id)]
+        case .schedule(let segment):
+            if nav.tabs.contains(.schedule) {
+                scheduleRequest = segment
+                selected = .schedule
+            } else {
+                selected = .today
+            }
+        case .tasks where TodayV10Logic.showsTasks(permissions: clinic.permissions):
+            selected = .today
+            tasksOpen = true
+        case .labs where nav.tabs.contains(.more):
+            selected = .more
+            morePath = [.labs]
+        case .timeOff where nav.tabs.contains(.more) && nav.tiles.contains(.timeOff):
+            selected = .more
+            morePath = [.timeOff]
+        case .stock where nav.tabs.contains(.more) && nav.tiles.contains(.stock):
+            selected = .more
+            morePath = [.stock]
+        default:
+            selected = .today
+        }
     }
 
     /// Opens the screen a tapped push names; Today when the role has no such screen.

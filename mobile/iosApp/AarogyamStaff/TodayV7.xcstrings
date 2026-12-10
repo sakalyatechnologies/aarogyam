@@ -4114,19 +4114,111 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queue"
+            "value": "Check-ins"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "कतार"
+            "value": "चेक-इन"
           }
         },
         "mr": {
           "stringUnit": {
             "state": "translated",
-            "value": "रांग"
+            "value": "चेक-इन"
+          }
+        }
+      }
+    },
+    "t7.notif.filter.tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasks"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कार्य"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "कामे"
+          }
+        }
+      }
+    },
+    "t7.notif.done": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पूर्ण"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पूर्ण"
+          }
+        }
+      }
+    },
+    "t7.notif.tap_profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to open profile"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्रोफ़ाइल खोलने के लिए टैप करें"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "प्रोफाइल उघडण्यासाठी टॅप करा"
+          }
+        }
+      }
+    },
+    "t7.notif.days_left": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@d left"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ दिन शेष"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ दिवस बाकी"
           }
         }
       }

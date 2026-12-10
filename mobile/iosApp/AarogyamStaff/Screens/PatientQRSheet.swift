@@ -2,8 +2,8 @@ import AarogyamShared
 import SakalyaUI
 import SwiftUI
 
-/// "Patient QR": one sheet for the two codes patients scan. Check in is the self check-in code (settings.manage today);
-/// Book appointment is the clinic's public booking page. A single allowed tab shows without the control.
+/// "Patient QR" (Option A · Full-Height `.large` Hero Sheet): opens at full height immediately so
+/// 100% of the QR code, scan hint, Share, and Print actions fit on screen with zero scrolling.
 struct PatientQRSheet: View {
     let graph: AppGraph
     let clinic: ClinicContext
@@ -20,7 +20,7 @@ struct PatientQRSheet: View {
 
     var body: some View {
         SkSheetScaffold(String(localized: "home.qr.title"), subtitle: clinic.session.clinic.name) {
-            VStack(spacing: 14) {
+            VStack(spacing: 12) {
                 if tabs.count > 1 {
                     Picker(String(localized: "pqr.tabs"), selection: $tab) {
                         ForEach(tabs, id: \.self) { Text(label($0)) }
@@ -38,7 +38,7 @@ struct PatientQRSheet: View {
                 }
             }
         }
-        .skSheet()
+        .skGlassSheet(large: true)
     }
 
     private func label(_ tab: PatientQrTab) -> String {
@@ -49,14 +49,36 @@ struct PatientQRSheet: View {
     }
 }
 
-/// The white tile a QR sits on.
-private struct QRTile: View {
+/// Centered white hero card holding the crisp QR image and a 1-line scan hint (Option A).
+private struct QRHeroCard: View {
     let image: UIImage
     let label: String
+    let hint: String
+    var dimmed: Bool = false
+    @Environment(\.skTheme) private var theme
+
     var body: some View {
-        Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
-            .frame(maxWidth: 240).padding(16).background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .accessibilityLabel(label)
+        let r = theme.roles
+        VStack(spacing: 10) {
+            Image(uiImage: image)
+                .interpolation(.none)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 216, height: 216)
+                .accessibilityLabel(label)
+            Text(hint)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(r.onSurfaceVariant.color)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(r.outline.color.opacity(0.18), lineWidth: 1))
+        .shadow(color: .black.opacity(0.06), radius: 14, y: 6)
+        .opacity(dimmed ? 0.4 : 1)
     }
 }
 
@@ -71,7 +93,7 @@ private struct PosterButton: View {
     }
 }
 
-/// Check in: the self check-in code. The switch and "Make a new QR" are for settings.manage only.
+/// Check in: hero QR + side-by-side Share & Print + compact admin card underneath (Option A).
 private struct CheckInQRTab: View {
     let holder: SelfCheckInHolder
     let state: SelfCheckInState
@@ -82,11 +104,10 @@ private struct CheckInQRTab: View {
 
     var body: some View {
         let r = theme.roles
-        VStack(spacing: 14) {
-            Text("pqr.checkin.about").font(.footnote).foregroundStyle(r.onSurfaceVariant.color).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: 12) {
             switch onEnum(of: state) {
             case .loading, .notAllowed:
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 32)
             case .failed(let failed):
                 Text(failed.error.message).font(.footnote.weight(.semibold)).foregroundStyle(r.error.color)
                 SkPillButton(String(localized: "try_again"), variant: .tonal) { holder.load() }
@@ -105,36 +126,70 @@ private struct CheckInQRTab: View {
 
     @ViewBuilder private func content(_ loaded: SelfCheckInStateLoaded) -> some View {
         let r = theme.roles
-        if canManage {
-            Toggle(isOn: Binding(get: { loaded.enabled }, set: { holder.setEnabled(on: $0) })) {
-                Text("selfcheckin.switch").font(.body.weight(.semibold)).foregroundStyle(r.onSurface.color)
-            }
-            .tint(r.primary.color).disabled(loaded.saving)
-        }
         if let error = loaded.error {
             Text(error.message).font(.footnote.weight(.semibold)).foregroundStyle(r.error.color)
         }
         if loaded.enabled, let url = loaded.url, let image = QRCode.image(for: url) {
-            QRTile(image: image, label: String(localized: "selfcheckin.code"))
+            QRHeroCard(
+                image: image,
+                label: String(localized: "selfcheckin.code"),
+                hint: String(localized: "pqr.poster.checkin")
+            )
             HStack(spacing: 8) {
                 if let link = URL(string: url) {
                     ShareLink(item: link) {
-                        Text("selfcheckin.share").font(.system(size: 14, weight: .bold)).foregroundStyle(r.onPrimary.color)
-                            .frame(maxWidth: .infinity, minHeight: 46).background(r.primary.color, in: Capsule())
+                        Label {
+                            Text("selfcheckin.share")
+                        } icon: {
+                            Image(systemName: "square.and.arrow.up")
+                        }
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(r.onPrimary.color)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .background(r.primary.color, in: Capsule())
                     }
                 }
-                if canManage {
-                    SkPillButton(String(localized: "selfcheckin.new_key"), variant: .tonal, wide: true) { confirming = true }.disabled(loaded.saving)
+                PosterButton(url: url, clinicName: clinicName, caption: String(localized: "pqr.poster.checkin"))
+            }
+        } else if !loaded.enabled {
+            Text("selfcheckin.off")
+                .font(.footnote)
+                .foregroundStyle(r.onSurfaceVariant.color)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .background(r.card.color, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+        if canManage {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: Binding(get: { loaded.enabled }, set: { holder.setEnabled(on: $0) })) {
+                    Text("selfcheckin.switch").font(.subheadline.weight(.semibold)).foregroundStyle(r.onSurface.color)
+                }
+                .tint(r.primary.color)
+                .disabled(loaded.saving)
+                if loaded.enabled {
+                    Divider()
+                    Button(role: .destructive) {
+                        confirming = true
+                    } label: {
+                        Label {
+                            Text("selfcheckin.new_key")
+                        } icon: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .font(.footnote.weight(.semibold))
+                    }
+                    .disabled(loaded.saving)
                 }
             }
-            PosterButton(url: url, clinicName: clinicName, caption: String(localized: "pqr.poster.checkin"))
-        } else if !loaded.enabled {
-            Text("selfcheckin.off").font(.footnote).foregroundStyle(r.onSurfaceVariant.color)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(r.card.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(r.outline.color.opacity(0.25), lineWidth: 1))
         }
     }
 }
 
-/// Book appointment: the clinic's public booking page, with the link, Copy and Share.
+/// Book appointment: hero QR + Share & Print + Copy link, all fitting with zero scroll (Option A).
 private struct BookQRTab: View {
     let url: String?
     let clinicName: String
@@ -143,25 +198,51 @@ private struct BookQRTab: View {
 
     var body: some View {
         let r = theme.roles
-        VStack(spacing: 14) {
-            Text("pqr.book.about").font(.footnote).foregroundStyle(r.onSurfaceVariant.color).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(spacing: 12) {
             if let url, let image = QRCode.image(for: url) {
-                QRTile(image: image, label: String(localized: "pqr.book.code"))
-                Text(url).font(.system(size: 12, design: .monospaced)).foregroundStyle(r.onSurface.color)
-                    .multilineTextAlignment(.center).textSelection(.enabled)
+                QRHeroCard(
+                    image: image,
+                    label: String(localized: "pqr.book.code"),
+                    hint: String(localized: "pqr.poster.book")
+                )
                 HStack(spacing: 8) {
-                    SkPillButton(String(localized: copied ? "pqr.copied" : "pqr.copy"), variant: .tonal, wide: true) {
-                        UIPasteboard.general.string = url
-                        copied = true
-                    }
                     if let link = URL(string: url) {
                         ShareLink(item: link) {
-                            Text("selfcheckin.share").font(.system(size: 14, weight: .bold)).foregroundStyle(r.onPrimary.color)
-                                .frame(maxWidth: .infinity, minHeight: 46).background(r.primary.color, in: Capsule())
+                            Label {
+                                Text("selfcheckin.share")
+                            } icon: {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(r.onPrimary.color)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(r.primary.color, in: Capsule())
                         }
                     }
+                    PosterButton(url: url, clinicName: clinicName, caption: String(localized: "pqr.poster.book"))
                 }
-                PosterButton(url: url, clinicName: clinicName, caption: String(localized: "pqr.poster.book"))
+                HStack(spacing: 10) {
+                    Text(url)
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(r.onSurfaceVariant.color)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 4)
+                    Button {
+                        UIPasteboard.general.string = url
+                        copied = true
+                    } label: {
+                        Text(copied ? "pqr.copied" : "pqr.copy")
+                            .font(.footnote.weight(.bold))
+                            .foregroundStyle(r.primary.color)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(r.card.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(r.outline.color.opacity(0.25), lineWidth: 1))
             } else {
                 Text("pqr.book.unavailable").font(.footnote).foregroundStyle(r.onSurfaceVariant.color)
             }

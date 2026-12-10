@@ -5,6 +5,7 @@ import com.aarogyam.staff.api.badges
 import com.aarogyam.staff.api.cancelInvitation
 import com.aarogyam.staff.api.inbox
 import com.aarogyam.staff.api.lowStock
+import com.aarogyam.staff.api.markNotificationRead
 import com.aarogyam.staff.api.model.Avatar
 import com.aarogyam.staff.api.model.NewConversationBody
 import com.aarogyam.staff.api.notifications
@@ -105,9 +106,40 @@ data class AlertRow(
     val tokenNumber: Int? = null,
     val patientNumber: String? = null,
     val doctor: String? = null,
-    /** The patient a tap opens (a plan reply's `/patients/{id}`); null when the row opens nothing. */
+    /** The patient a tap opens (`/patients/{id}` or payment's patient); null when the row opens another screen. */
     val patientId: String? = null,
+    /** Server-provided in-app route (`/patients/{id}`, `/tasks`, `/labs`, `/time-off`, `/queue`, etc.). */
+    val href: String? = null,
+    /** True once someone handled the notification's action. */
+    val handled: Boolean = false,
+    /** Task title (`task_*`) or stock item name (`stock_alert`). */
+    val subject: String? = null,
+    /** Task due time (`due_at`), booking start (`appointment.starts_at`), or due date (`due_on`). */
+    val whenAt: String? = null,
+    /** Invoice number (`INV-1042`) or lab order number (`LAB-088`). */
+    val refNumber: String? = null,
+    /** Lab vendor name (`lab_overdue`) or recall kind (`recall_due`). */
+    val subtitle: String? = null,
+    /** Balance due or payment collected, in paise. */
+    val amountPaise: Long? = null,
+    /** Days of stock cover left (`stock_alert`). */
+    val daysCover: Double? = null,
 )
+
+/**
+ * Drops redundant `patient_waiting` rows when a `patient_arrived` row already exists for the same
+ * queue token, keeping the richer `patient_arrived` row (which opens the patient profile directly).
+ */
+fun dedupeAlerts(rows: List<AlertRow>): List<AlertRow> {
+    val arrivedTokens =
+        rows
+            .asSequence()
+            .filter { it.kind == "patient_arrived" && it.tokenId != null }
+            .mapNotNull { it.tokenId }
+            .toSet()
+    if (arrivedTokens.isEmpty()) return rows
+    return rows.filterNot { it.kind == "patient_waiting" && it.tokenId != null && it.tokenId in arrivedTokens }
+}
 
 /** Loads one list once (again on [refresh]) when [permission] is held. */
 abstract class SimpleListHolder<T>(
@@ -119,7 +151,7 @@ abstract class SimpleListHolder<T>(
     /** Other permissions that also open the list (the queue alerts reach doctors and billing). */
     private val orPermissions: List<String> = emptyList(),
 ) {
-    private val mutableState = MutableStateFlow<ListState<T>>(ListState.Loading)
+    protected val mutableState = MutableStateFlow<ListState<T>>(ListState.Loading)
     val state: StateFlow<ListState<T>> = mutableState.asStateFlow()
 
     protected abstract suspend fun fetch(): Outcome<List<T>, com.sakalya.mobile.core.ApiError>
@@ -337,22 +369,31 @@ class NotificationsStateHolder(
     override suspend fun fetch() =
         when (val answer = clinic.api.notifications()) {
             is Outcome.Success -> {
-                Outcome.Success(
+                val mapped =
                     answer.value.items.map {
                         val token = it.queueToken
                         AlertRow(
-                            it.id,
-                            it.kind,
-                            it.read,
+                            id = it.id,
+                            kind = it.kind,
+                            read = it.read,
                             // The feed is ordered by latest activity, so show when the row last rose.
-                            it.remindedAt ?: it.createdAt,
-                            it.appointment?.id.orEmpty(),
+                            at = it.remindedAt ?: it.createdAt,
+                            appointmentId = it.appointment?.id.orEmpty(),
                             tokenId = token?.id,
                             tokenNumber = token?.number,
-                            patientId = PushTap.patientIdFor(it.href),
+                            doctor = it.appointment?.practitionerName,
+                            patientId = PushTap.patientIdFor(it.href) ?: it.payment?.patientId,
+                            href = it.href,
+                            handled = it.handled != null,
+                            subject = it.title ?: it.itemName,
+                            whenAt = it.dueAt ?: it.appointment?.startsAt ?: it.labOrder?.dueOn ?: it.recall?.dueOn,
+                            refNumber = it.invoice?.number ?: it.labOrder?.number,
+                            subtitle = it.labOrder?.vendorName ?: it.recall?.kind,
+                            amountPaise = it.invoice?.balancePaise ?: it.invoice?.totalPaise ?: it.payment?.amountPaise,
+                            daysCover = it.daysCover,
                         )
-                    },
-                )
+                    }
+                Outcome.Success(dedupeAlerts(mapped))
             }
 
             is Outcome.Failure -> {
@@ -360,7 +401,26 @@ class NotificationsStateHolder(
             }
         }
 
+    /** Marks one notification read optimistically and persists it on the server. */
+    fun markRead(id: String) {
+        mutableState.update { current ->
+            if (current is ListState.Loaded) {
+                ListState.Loaded(current.items.map { if (it.id == id && !it.read) it.copy(read = true) else it })
+            } else {
+                current
+            }
+        }
+        scope.launch { clinic.api.markNotificationRead(id) }
+    }
+
     fun readAll() {
+        mutableState.update { current ->
+            if (current is ListState.Loaded) {
+                ListState.Loaded(current.items.map { if (!it.read) it.copy(read = true) else it })
+            } else {
+                current
+            }
+        }
         scope.launch { if (clinic.api.readAllNotifications() is Outcome.Success) refresh() }
     }
 }
